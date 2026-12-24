@@ -1,4 +1,4 @@
-jest.mock('../app/_services/firebase', () => ({ db: {} }));
+jest.mock('../src/services/firebase', () => ({ db: {} }));
 jest.mock('firebase/firestore', () => ({}));
 
 import {
@@ -10,7 +10,7 @@ import {
   snapToStreet,
   streetBearing,
   SignReport,
-} from '../app/_services/ambassador';
+} from '../src/services/ambassador';
 
 // A straight east–west street drawn west → east along latitude 45.42
 const LAT = 45.42;

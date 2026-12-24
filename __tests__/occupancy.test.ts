@@ -4,7 +4,7 @@ import {
   MAX_HOLD_MINUTES,
   TIMER_GRACE_MINUTES,
   UNTIMED_HOLD_MINUTES,
-} from '../app/_services/occupancy';
+} from '../src/services/occupancy';
 
 const START = new Date('2026-11-03T12:00:00Z');
 const minutesAfter = (date: Date, minutes: number) => new Date(date.getTime() + minutes * 60_000);

@@ -17,8 +17,8 @@ import {
   parseOverpassElements,
   REGION_BBOX,
   runOverpassQuery,
-} from '../app/_services/overpass';
-import type { DatasetSpot, ParkFreeDataset, OverlayKind } from '../app/_services/dataset';
+} from '../src/services/overpass';
+import type { DatasetSpot, ParkFreeDataset, OverlayKind } from '../src/services/dataset';
 import { curbFeatures, hasCurbAnswer, OsmWay } from './curbs';
 
 const OUT_FILE = join(__dirname, '..', 'assets', 'data', 'parkfree-data.json');

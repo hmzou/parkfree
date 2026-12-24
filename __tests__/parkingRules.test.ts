@@ -6,8 +6,8 @@ import {
   ottawaDefaultLeaveBy,
   parseMaxstayMinutes,
   allowedStayMinutes,
-} from '../app/_services/parkingRules';
-import { ParkingSpot } from '../app/_types';
+} from '../src/services/parkingRules';
+import { ParkingSpot } from '../src/types';
 
 // Local-time dates. Nov 2 2026 is a Monday, Dec 2 2026 a Wednesday.
 const at = (month: number, day: number, hour: number, minute = 0) =>

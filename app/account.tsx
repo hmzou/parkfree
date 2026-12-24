@@ -14,9 +14,9 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { t } from './_i18n';
-import { useLocale } from './_contexts/LocaleContext';
-import { useAuth } from './_contexts/AuthContext';
+import { t } from '../src/i18n';
+import { useLocale } from '../src/contexts/LocaleContext';
+import { useAuth } from '../src/contexts/AuthContext';
 import {
   ProviderId,
   authErrorKey,
@@ -32,7 +32,7 @@ import {
   signUpWithEmail,
   updateDisplayName,
   validateSignUp,
-} from './_services/auth';
+} from '../src/services/auth';
 
 type Mode = 'start' | 'signIn' | 'signUp' | 'reset';
 

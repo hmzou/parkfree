@@ -4,9 +4,9 @@ import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { LocaleProvider } from './_contexts/LocaleContext';
-import { LanguagePicker } from './_components/LanguagePicker';
-import { AuthProvider } from './_contexts/AuthContext';
+import { LocaleProvider } from '../src/contexts/LocaleContext';
+import { LanguagePicker } from '../src/components/LanguagePicker';
+import { AuthProvider } from '../src/contexts/AuthContext';
 
 SplashScreen.preventAutoHideAsync();
 

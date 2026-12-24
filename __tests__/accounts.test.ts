@@ -1,15 +1,15 @@
-jest.mock('../app/_services/firebase', () => ({ auth: {}, db: {} }));
+jest.mock('../src/services/firebase', () => ({ auth: {}, db: {} }));
 jest.mock('firebase/auth', () => ({
   EmailAuthProvider: {},
   GoogleAuthProvider: class {},
   OAuthProvider: class {},
 }));
 jest.mock('firebase/firestore', () => ({}));
-jest.mock('../app/_services/occupancy', () => jest.requireActual('../app/_services/occupancy'));
+jest.mock('../src/services/occupancy', () => jest.requireActual('../src/services/occupancy'));
 
-import { authErrorKey, availableProviders, isEmail, validateSignUp } from '../app/_services/auth';
-import { takenStreetSpots } from '../app/_hooks/useSpots';
-import type { ParkingSpot } from '../app/_types';
+import { authErrorKey, availableProviders, isEmail, validateSignUp } from '../src/services/auth';
+import { takenStreetSpots } from '../src/hooks/useSpots';
+import type { ParkingSpot } from '../src/types';
 
 describe('validateSignUp', () => {
   const ok = { name: 'Hamza', email: 'h@example.com', password: 'parking123', confirm: 'parking123' };

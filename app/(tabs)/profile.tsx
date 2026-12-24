@@ -8,14 +8,14 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { t } from '../_i18n';
-import { useSessionContext } from '../_contexts/SessionContext';
-import { useLocale } from '../_contexts/LocaleContext';
-import { countUserSessions } from '../_services/firebase';
-import { legendItems, MAP_COLORS } from '../_components/mapStyle';
+import { t } from '../../src/i18n';
+import { useSessionContext } from '../../src/contexts/SessionContext';
+import { useLocale } from '../../src/contexts/LocaleContext';
+import { countUserSessions } from '../../src/services/firebase';
+import { legendItems, MAP_COLORS } from '../../src/components/mapStyle';
 import { router } from 'expo-router';
-import { useAuth } from '../_contexts/AuthContext';
-import { ambassadorLevel, countMySignReports } from '../_services/ambassador';
+import { useAuth } from '../../src/contexts/AuthContext';
+import { ambassadorLevel, countMySignReports } from '../../src/services/ambassador';
 
 const APP_VERSION = '1.0.0';
 

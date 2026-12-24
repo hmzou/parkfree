@@ -4,8 +4,8 @@ import {
   nearestFreeSpots,
   parseOverpassElements,
   OverpassElement,
-} from '../app/_services/overpass';
-import { ParkingSpot } from '../app/_types';
+} from '../src/services/overpass';
+import { ParkingSpot } from '../src/types';
 
 // Downtown Ottawa and downtown Gatineau (Hull)
 const OTTAWA = { lat: 45.4215, lon: -75.6972 };
@@ -102,7 +102,7 @@ describe('fetchFreeParkingSpots', () => {
   let fetchSpots: typeof fetchFreeParkingSpots;
   beforeEach(() => {
     jest.isolateModules(() => {
-      fetchSpots = require('../app/_services/overpass').fetchFreeParkingSpots;
+      fetchSpots = require('../src/services/overpass').fetchFreeParkingSpots;
     });
   });
   afterEach(() => { global.fetch = realFetch; });

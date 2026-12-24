@@ -1,4 +1,4 @@
-import { streetStayMinutes, streetVerdict } from '../app/_services/parkingRules';
+import { streetStayMinutes, streetVerdict } from '../src/services/parkingRules';
 
 // Local times; the rules use the device clock
 const at = (y: number, mo: number, d: number, h: number, mi = 0) => new Date(y, mo - 1, d, h, mi);
