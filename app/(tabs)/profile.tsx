@@ -11,6 +11,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FeedbackModal } from '../../src/components/FeedbackModal';
 import { LegendRow } from '../../src/components/MapLegend';
 import { legendItems } from '../../src/components/mapStyle';
 import { Button, COLORS } from '../../src/components/ui';
@@ -61,6 +62,7 @@ export default function ProfileScreen() {
   const { userId, session } = useSessionContext();
   const { locale, setLocale } = useLocale();
   const warnMinutes = useWarnMinutes();
+  const [writing, setWriting] = useState(false);
 
   const { account } = useAuth();
   const [signs, setSigns] = useState<{ uid: string; count: number } | null>(null);
@@ -200,6 +202,17 @@ export default function ProfileScreen() {
         </View>
 
         {legendItems(true, true).map(item => <LegendRow key={item.key} item={item} />)}
+      </View>
+
+      {/* Feedback card */}
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Ionicons name="chatbubble-ellipses-outline" size={22} color="#00C853" />
+          <Text style={styles.cardTitle}>{t('feedback.title')}</Text>
+        </View>
+        <Text style={styles.rowLabel}>{t('feedback.blurb')}</Text>
+        <Button label={t('feedback.open')} icon="create-outline" onPress={() => setWriting(true)} />
+        <FeedbackModal visible={writing} onClose={() => setWriting(false)} />
       </View>
 
       {/* About card */}

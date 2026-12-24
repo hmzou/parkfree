@@ -7,8 +7,8 @@ half-configured is ever shown to users.
 
 | Method | What it needs | Status |
 |---|---|---|
-| Email + password | Firebase switch (step 1) | Code done |
-| Google | Firebase switch + 1 EAS variable (step 2) | Code done |
+| Email + password | Firebase switch (step 1) | On in Firebase, code done |
+| Google | Firebase switch + 1 EAS variable (step 2) | On in Firebase, code done, EAS variable missing |
 | Microsoft | Azure app registration + Firebase switch + 1 EAS variable (step 3) | Code done |
 | Apple | Apple Developer membership (step 4) | Code done, iOS only |
 
