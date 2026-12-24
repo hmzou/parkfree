@@ -523,3 +523,27 @@ export async function submitUserSpot(
     verified: false,
   }), 'New spot');
 }
+
+// ─── Feedback ─────────────────────────────────────────────────────────────────
+
+export type FeedbackKind = 'idea' | 'problem' | 'other';
+
+/** firestore.rules refuses anything longer */
+export const FEEDBACK_MAX_LENGTH = 1000;
+
+/** A message to the makers of the app. Only they can read it, in the Firebase console. */
+export async function submitFeedback(feedback: {
+  kind: FeedbackKind;
+  message: string;
+  appVersion: string;
+  platform: string;
+  locale: string;
+}): Promise<void> {
+  const { uid } = await ensureAnonymousAuth();
+  await withTimeout(addDoc(collection(db, 'feedback'), {
+    ...feedback,
+    // Tells repeated messages apart without naming the sender
+    by: await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${uid}_feedback`),
+    createdAt: serverTimestamp(),
+  }), 'Feedback');
+}

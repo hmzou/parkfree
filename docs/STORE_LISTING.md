@@ -6,7 +6,7 @@ Everything the App Store and Google Play ask for, ready to paste.
 
 | Field | English | Français |
 |---|---|---|
-| App name (≤30) | ParkFree – Ottawa Parking | ParkFree – Stationnement Ottawa |
+| App name (≤30) | ParkFree – Ottawa Parking | ParkFree: Stationnement Ottawa |
 | Apple subtitle (≤30) | Free street parking, at a glance | Stationnement gratuit, d'un coup d'œil |
 | Play short description (≤80) | See where you can park for free in Ottawa — and until when. | Voyez où stationner gratuitement à Ottawa, et jusqu'à quand. |
 | Category | Navigation (Apple) / Maps & Navigation (Play) | |
@@ -76,7 +76,7 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 | Personal info → Name, Email address | Collected if you make an account; account management; optional |
 | Personal info → User IDs | Collected (Firebase user ID); app functionality |
 | Photos | Collected only when a driver adds a sign to the map; app functionality; optional |
-| App activity → Other user-generated content | Collected (reports, corrections, sign reports); app functionality; optional |
+| App activity → Other user-generated content | Collected (reports, corrections, sign reports, feedback); app functionality; optional |
 | Used for ads or tracking? | No |
 
 Content rating questionnaire: Utility/Navigation, no violence, no purchases. User-generated content: sign photos are reviewed and are not shown to other users; the map only shows the rule. Target audience: 18+.

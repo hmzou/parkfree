@@ -108,6 +108,18 @@ await allowed('correcting a colour', setDoc(doc(alice, 'mapCorrections', id('c1'
 await refused('an unknown colour', setDoc(doc(alice, 'mapCorrections', id('c2')), correction({ shouldBe: 'pink' })));
 await refused('reading corrections', getDoc(doc(alice, 'mapCorrections', id('c1'))));
 
+const feedback = (extra = {}) => ({
+  kind: 'idea', message: 'Show bike racks', appVersion: '1.0.0', platform: 'android', locale: 'en',
+  by: sha('alice_feedback'), createdAt: serverTimestamp(), ...extra,
+});
+await allowed('sending feedback', setDoc(doc(alice, 'feedback', id('f1')), feedback()));
+await refused('feedback without signing in', setDoc(doc(nobody, 'feedback', id('f2')), feedback()));
+await refused('empty feedback', setDoc(doc(alice, 'feedback', id('f3')), feedback({ message: '' })));
+await refused('endless feedback', setDoc(doc(alice, 'feedback', id('f4')), feedback({ message: 'x'.repeat(1001) })));
+await refused('feedback as someone else', setDoc(doc(bob, 'feedback', id('f5')), feedback()));
+await refused('feedback with a user id in it', setDoc(doc(alice, 'feedback', id('f6')), feedback({ userId: 'alice' })));
+await refused('reading feedback', getDoc(doc(alice, 'feedback', id('f1'))));
+
 const photo = (userId, extra = {}) => ({
   userId, image: 'x'.repeat(1000), ...at, accuracyMeters: 8, headingDeg: null, sideMethod: 'position',
   createdAt: serverTimestamp(), ...extra,

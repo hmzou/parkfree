@@ -210,6 +210,23 @@
     "reminderHint": "Combien de temps avant la limite faut-il vous prévenir?",
     "privacy": "Politique de confidentialité"
   },
+  "feedback": {
+    "title": "Commentaires",
+    "blurb": "Une idée, un problème, quelque chose que vous aimez? Dites-le-nous. Votre message va à l’équipe de ParkFree, pas aux autres conducteurs.",
+    "open": "Envoyer un commentaire",
+    "kind": "De quoi s’agit-il?",
+    "idea": "Idée",
+    "problem": "Problème",
+    "other": "Autre",
+    "message": "Votre message",
+    "placeholder": "Que faut-il ajouter, corriger ou changer?",
+    "private": "Nous ne pouvons pas répondre ici : n’indiquez pas de renseignements personnels.",
+    "send": "Envoyer",
+    "sending": "Envoi en cours…",
+    "sent": "Commentaire envoyé",
+    "sentDetail": "Merci! Nous lisons tous les messages.",
+    "failed": "Non envoyé"
+  },
   "reports": {
     "reportTaken": "Cette place est occupée",
     "thanks": "Merci pour votre signalement!",
