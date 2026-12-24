@@ -26,10 +26,14 @@ export interface SignSymbol extends Box {
   action: SignAction | null;
   /** What a green ring or a blue square shows, if it isn't a P. Only means something below a crossed-out P. */
   shows?: 'wheelchair' | 'car';
+  /** How wide it is in pixels, on the closest look at it */
+  pixels?: number;
 }
 
 /** Pixels on the picture's long side: enough for a sign across the street */
 export const PICTURE_SIZE = 960;
+/** The same for a close-up of one sign */
+export const CLOSE_UP_SIZE = 640;
 /** A ring smaller than this share of the picture's long side is too far away to read. */
 const MIN_SIZE = 0.025;
 const DIRECTIONS = 48;
@@ -159,6 +163,11 @@ function letterP(u: number, v: number): number {
   return u > 0.29 ? 4 : 0;
 }
 
+/** Some signs, many of Quebec's among them, have a narrower P. Measured from photos. */
+function narrowP(u: number, v: number): number {
+  return letterP(u * 1.4 + 0.076, v);
+}
+
 function octagon(u: number, v: number): number {
   return Math.abs(u) < 0.53 && Math.abs(v) < 0.53 && Math.abs(u) + Math.abs(v) < 0.75 ? 1 : 0;
 }
@@ -222,7 +231,9 @@ export function findSymbols({ width, height, rgb }: SignPicture): SignSymbol[] {
         const at = indexAt(u, v);
         return at >= 0 && mask[at] === color;
       };
-      const place = { x: blob.left / width, y: blob.top / height, width: w / width, height: h / height };
+      const place = {
+        x: blob.left / width, y: blob.top / height, width: w / width, height: h / height, pixels: Math.min(w, h),
+      };
       if (color === BLUE) {
         if (isWheelchairSquare(isColor)) symbols.push({ color: 'blue', action: null, shows: 'wheelchair', ...place });
         continue;
@@ -281,7 +292,9 @@ export function findSymbols({ width, height, rgb }: SignPicture): SignSymbol[] {
       // On an upright sign the slash runs at 45 degrees
       const turned = color === GREEN ? 0 : ((slash.tilt - 45) * Math.PI) / 180;
       const fromSide = w / h < 0.85;
-      const letter = contrast < 0.25 ? 0 : likeness(cells, letterP, turned, fromSide);
+      // A letter on a green awning can look like a narrow P, and "parking allowed" is the wrong thing to guess
+      const letters = color === RED ? [letterP, narrowP] : [letterP];
+      const letter = contrast < 0.25 ? 0 : Math.max(...letters.map(shape => likeness(cells, shape, turned, fromSide)));
       const block = contrast < 0.25 || color === GREEN ? 0 : likeness(cells, octagon, turned, fromSide);
 
       let action: SignAction | null = null;

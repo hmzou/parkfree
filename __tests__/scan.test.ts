@@ -1,13 +1,14 @@
 import { cityRecordNotes } from '../src/services/signs/cityRecord';
 import { decodeSign, encodeSign, SignPlate } from '../src/services/signs/plate';
 import type { SignLine } from '../src/services/signs/post';
-import { correctScan, needsCheck, newPlate, provinceOf, rulesHere, scanPlates } from '../src/services/signs/scan';
+import { findSymbols } from '../src/services/signs/symbol';
+import { correctScan, isTooFar, needsCheck, newPlate, provinceOf, rulesHere, scanPlates } from '../src/services/signs/scan';
 import { streetParking } from '../src/services/streetParking';
 import { setLocale } from '../src/i18n';
 import { letterP, photo, RED } from './support/signPhoto';
 
 const line = (text: string, y: number): SignLine => ({ text, x: 0.3, y, width: 0.3, height: 0.04 });
-const scan = (...lines: string[]) => scanPlates({ lines: lines.map((text, i) => line(text, 0.1 + i * 0.05)), picture: null });
+const scan = (...lines: string[]) => scanPlates({ lines: lines.map((text, i) => line(text, 0.1 + i * 0.05)), symbols: [] });
 
 describe('a scanned photo', () => {
   it('gives an answer when everything on the sign is clear', () => {
@@ -31,6 +32,23 @@ describe('a scanned photo', () => {
     expect(rulesHere([correctScan(plate, { text: 'NO PARKING\n9 AM - 5 PM\nMON-FRI' })])).toHaveLength(1);
   });
 
+  it('knows when a photo from closer would tell', () => {
+    const at = (pixels: number, text = '9h-17h') => scanPlates({
+      lines: [line(text, 0.4)], symbols: [{ color: 'red', action: 'noParking', x: 0.35, y: 0.1, width: 0.2, height: 0.2, pixels }],
+    })[0];
+    expect(isTooFar(at(90))).toBe(false);
+    expect(isTooFar(at(90, '9h-'))).toBe(true);
+    // Another photo of a large sign shows the same words
+    expect(isTooFar(at(200, '9h-'))).toBe(false);
+    // Hours, but no symbol in sight. Words say it all on a sign without one.
+    expect(isTooFar(scan('8 AM - 4 PM', 'MON-FRI')[0])).toBe(true);
+    expect(isTooFar(scan('NO PARKING', '8 AM -')[0])).toBe(false);
+    // The driver would rather say it, or has no photo
+    expect(isTooFar(correctScan(at(90, '9h-'), { text: '9h-1' }))).toBe(false);
+    expect(isTooFar(newPlate())).toBe(false);
+    expect(isTooFar(scanPlates({ lines: null, symbols: [{ color: 'red', action: null, x: 0.35, y: 0.1, width: 0.2, height: 0.2, pixels: 40 }] })[0])).toBe(false);
+  });
+
   it('never takes a lone P for permission to park', () => {
     const [plate] = scan('P', '9h-17h');
     expect(rulesHere([{ ...plate, confirmed: true }])).toBeNull();
@@ -40,7 +58,7 @@ describe('a scanned photo', () => {
 
   it('never answers from the symbols alone when nothing could read the words', () => {
     const picture = photo([{ ring: RED, inside: letterP, slash: true, radius: 34, x: 120, y: 80 }]);
-    const [plate] = scanPlates({ lines: null, picture });
+    const [plate] = scanPlates({ lines: null, symbols: findSymbols(picture) });
     expect(plate.action).toBe('noParking');
     expect(rulesHere([plate])).toBeNull();
     expect(rulesHere([correctScan(plate, { seen: { action: 'noStopping', reserved: null } })])).toBeNull();
@@ -53,8 +71,8 @@ describe('a scanned photo', () => {
     expect(plate.doubts).toEqual(['words']);
     expect(rulesHere([plate])).toBeNull();
     expect(rulesHere([correctScan(plate, { text: '2 HR' })])).toHaveLength(1);
-    // A crossed-out P often stands alone: it forbids parking at any time
-    expect(rulesHere([correctScan(newPlate(), { seen: { action: 'noParking', reserved: null } })])).toHaveLength(1);
+    // Nor is a crossed-out P picked by hand "at all times" until the driver says so
+    expect(rulesHere([correctScan(newPlate(), { seen: { action: 'noParking', reserved: null } })])).toBeNull();
   });
 
   it('leaves out signs for the other side of the post, clear or not', () => {

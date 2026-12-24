@@ -7,7 +7,7 @@ The map colours every street by what a driver may do there right now: free (and 
 ## What it does
 
 - **Street rules by the minute:** city by-laws, holidays, meter hours, permit areas and winter overnight bans, each with its source.
-- **Sign scanner:** photograph a parking sign and get it explained. Signs are matched with the official Ontario and Quebec lists. The words are read on the phone (ML Kit on Android, Vision on iOS); in a browser you type them.
+- **Sign scanner:** photograph a parking sign and get it explained. Signs are matched with the official Ontario and Quebec lists. The words are read on the phone (ML Kit on Android, Vision on iOS). A sign that is small on the photo is read again from close up, and if that isn't enough the app asks for a closer photo. In a browser you pick the sign yourself.
 - **Search:** 16,000 places offline, and addresses through Mapbox.
 - **I parked here:** remembers the car, reminds you before the limit, and keeps a parking record to contest a ticket.
 - **Reports:** spots that are full, wrong colours, new spots and signs.

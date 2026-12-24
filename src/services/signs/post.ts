@@ -71,6 +71,9 @@ function inReadingOrder(pieces: Piece[]): Piece[] {
 
 interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[] }
 
+/** The words under a ring this wide, in pixels, came out right on photos of real signs, made smaller step by step. */
+const READABLE = 60;
+
 const isEmpty = (plate: ParsedPlate) => (
   plate.times.length === 0 && plate.limit === null && !plate.season && plate.except.length === 0 && plate.doubts.length === 0
 );
@@ -105,9 +108,6 @@ function settle(symbol: SignSymbol | null, { action, actionFrom }: ParsedPlate):
   return words && action === 'noParking' ? { action, actionFrom } : { action: null, actionFrom: null };
 }
 
-/** Below this share of the photo's long side, the words under a symbol can be too small to read */
-const FAR_SYMBOL = 0.045;
-
 function finish({ symbol, reserved, lines }: Draft, picked: SignAction | null = null): ReadPlate {
   const text = lines.join('\n');
   const plate = parsePlate(text);
@@ -118,8 +118,7 @@ function finish({ symbol, reserved, lines }: Draft, picked: SignAction | null = 
   const others = plate.except.filter(group => group !== 'permit' && group !== 'other' && group !== reserved);
   const doubts = new Set(plate.doubts);
   // Parking signs always say how long, when or for whom, and small letters can't be read from afar
-  const far = symbol && Math.min(symbol.width, symbol.height) < FAR_SYMBOL;
-  if (isEmpty(plate) && (action === 'parking' || far)) doubts.add('words');
+  if (isEmpty(plate) && (action === 'parking' || (symbol?.pixels ?? READABLE) < READABLE)) doubts.add('words');
   // "7H" where nobody may park is no time limit, but what's left of "7H-9H"
   if (action && action !== 'parking' && plate.limit !== null && plate.except.length === 0) doubts.add('hours');
   return {
@@ -151,7 +150,7 @@ export function correctPlate(plate: ReadPlate, { text = plate.text, seen }: Corr
 
 /** Nothing on it yet, for a sign described by hand. */
 export function emptyPlate(): ReadPlate {
-  return finish({ symbol: null, reserved: null, lines: [] });
+  return { ...finish({ symbol: null, reserved: null, lines: [] }), doubts: ['words'] };
 }
 
 /** Below another symbol of about its size, with room for no more than the word "except" in between */
@@ -168,8 +167,11 @@ function meaningful(symbols: SignSymbol[]): SignSymbol[] {
   // by itself. Reserved spaces have a wheelchair or an electric car under a crossed-out P.
   const real = symbols.filter(symbol => symbol.color === 'red' || symbol.action !== null
     || (symbol.shows && symbols.some(above => above.color === 'red' && above.action !== 'noStopping' && isJustUnder(symbol, above))));
-  const largest = Math.max(0, ...real.map(symbol => symbol.height));
-  return real.filter(symbol => symbol.height > largest * 0.4);
+  const known = real.filter(symbol => symbol.action !== null);
+  const nearest = (known.length > 0 ? known : real).reduce<SignSymbol | null>((a, b) => (a && a.height >= b.height ? a : b), null);
+  if (!nearest) return [];
+  const onSamePost = ({ x, width }: Box) => x < nearest.x + nearest.width && x + width > nearest.x;
+  return real.filter(symbol => symbol.height > nearest.height * (onSamePost(symbol) ? 0.4 : 0.6));
 }
 
 /** Without the maker's codes, such as "PP-AJ" in tiny print, which look like days cut short. */
