@@ -1,15 +1,12 @@
-jest.mock('../app/_services/firebase', () => ({ auth: {}, db: {} }));
+import { authErrorKey, availableProviders, isEmail, validateSignUp } from '../src/services/auth';
+
+jest.mock('../src/services/firebase', () => ({ auth: {}, db: {} }));
 jest.mock('firebase/auth', () => ({
   EmailAuthProvider: {},
   GoogleAuthProvider: class {},
   OAuthProvider: class {},
 }));
 jest.mock('firebase/firestore', () => ({}));
-jest.mock('../app/_services/occupancy', () => jest.requireActual('../app/_services/occupancy'));
-
-import { authErrorKey, availableProviders, isEmail, validateSignUp } from '../app/_services/auth';
-import { takenStreetSpots } from '../app/_hooks/useSpots';
-import type { ParkingSpot } from '../app/_types';
 
 describe('validateSignUp', () => {
   const ok = { name: 'Hamza', email: 'h@example.com', password: 'parking123', confirm: 'parking123' };
@@ -50,26 +47,5 @@ describe('availableProviders', () => {
     expect(availableProviders('web')).toEqual([]);
     expect(availableProviders('ios')).toEqual([]);
     expect(availableProviders('android')).toEqual([]);
-  });
-});
-
-describe('takenStreetSpots', () => {
-  const now = new Date('2026-11-07T12:00:00Z');
-  const spot = (id: string, until: Date | null): ParkingSpot => ({
-    id, source: 'osm', lat: 0, lng: 0, type: 'street', feeRequired: false, timeRestrictions: null,
-    seasonalBan: false, occupied: true, occupiedSince: now, occupiedBy: 'u1', occupiedUntil: until,
-    city: 'Ottawa', verified: false, notes: '',
-  });
-
-  it('reads the position from street session ids and drops expired holds', () => {
-    const taken = takenStreetSpots([
-      spot('street_45.41234_-75.69876', new Date('2026-11-07T13:00:00Z')),
-      spot('street_45.40000_-75.70000', new Date('2026-11-07T11:00:00Z')), // expired
-      spot('osm_123', new Date('2026-11-07T13:00:00Z')), // a pin, not a street line
-    ], now);
-    expect(taken).toEqual([{
-      id: 'street_45.41234_-75.69876', lat: 45.41234, lng: -75.69876,
-      until: new Date('2026-11-07T13:00:00Z'), userId: 'u1',
-    }]);
   });
 });

@@ -12,6 +12,8 @@ function googleIosUrlScheme(): string | null {
   return `com.googleusercontent.apps.${GOOGLE_IOS_CLIENT_ID.replace('.apps.googleusercontent.com', '')}`;
 }
 
+const CAMERA_USE = 'ParkFree uses the camera to read the parking signs you photograph.';
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'ParkFree',
@@ -21,23 +23,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
-  splash: {
-    image: './assets/splash.png',
-    resizeMode: 'contain',
-    backgroundColor: '#00C853',
-  },
   assetBundlePatterns: ['**/*'],
   ios: {
     supportsTablet: false,
     bundleIdentifier: 'com.parkfree.app',
     usesAppleSignIn: APPLE_SIGN_IN,
     infoPlist: {
-      NSCameraUsageDescription:
-        'ParkFree uses the camera when you photograph a parking sign as an ambassador.',
+      NSCameraUsageDescription: CAMERA_USE,
       NSLocationWhenInUseUsageDescription:
         'ParkFree needs your location to find free parking near you.',
-      NSLocationAlwaysAndWhenInUseUsageDescription:
-        'ParkFree needs your location to notify you when your parking timer expires.',
       ITSAppUsesNonExemptEncryption: false,
     },
   },
@@ -53,7 +47,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'CAMERA',
       'RECEIVE_BOOT_COMPLETED',
       'VIBRATE',
+      // Reminders on the minute. Android leaves it off until the driver allows it, see src/services/native.ts
+      'SCHEDULE_EXACT_ALARM',
     ],
+    // For React Native's developer menu only; debug builds add it themselves
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
   },
   web: {
     favicon: './assets/favicon.png',
@@ -62,13 +60,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     'expo-dev-client',
     'expo-localization',
+    // Apps built with the iOS 27 SDK have to use scenes. SDK 58 does so by itself.
+    ['expo-build-properties', { ios: { enableSceneSupport: true } }],
     [
-      'expo-build-properties',
-      {
-        android: {
-          kotlinVersion: '1.9.25',
-        },
-      },
+      'expo-splash-screen',
+      { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#00C853' },
     ],
     [
       'expo-notifications',
@@ -80,14 +76,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-location',
       {
-        locationAlwaysAndWhenInUsePermission:
-          'ParkFree needs your location to find free parking near you.',
+        // Only ever used while the app is open
+        locationWhenInUsePermission: 'ParkFree needs your location to find free parking near you.',
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
       },
     ],
     [
       'expo-image-picker',
       {
-        cameraPermission: 'ParkFree uses the camera when you photograph a parking sign as an ambassador.',
+        cameraPermission: CAMERA_USE,
         photosPermission: false,
         microphonePermission: false,
       },
@@ -96,12 +94,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...(googleIosUrlScheme()
       ? [['@react-native-google-signin/google-signin', { iosUrlScheme: googleIosUrlScheme() }] as [string, object]]
       : GOOGLE_WEB_CLIENT_ID ? ['@react-native-google-signin/google-signin'] : []),
-    [
-      '@rnmapbox/maps',
-      {
-        RNMapboxMapsDownloadToken: process.env.MAPBOX_SECRET_TOKEN ?? '',
-      },
-    ],
+    '@rnmapbox/maps',
   ],
   extra: {
     mapboxAccessToken: process.env.MAPBOX_ACCESS_TOKEN,

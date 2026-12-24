@@ -1,0 +1,230 @@
+import { normaliseSign, ParsedPlate, parsePlate } from './parse';
+import type { Group, SignAction, SignPlate } from './plate';
+import type { Box, SignSymbol } from './symbol';
+
+/**
+ * Puts together everything read from a photo of a post: which words belong to
+ * which symbol, and where one plate ends and the next begins.
+ */
+export interface SignLine extends Box { text: string }
+
+export interface ReadPlate extends ParsedPlate {
+  /** The words it was read from, one line each */
+  text: string;
+  /** What else it was read from, so a correction can start again from there */
+  symbol: SignSymbol | null;
+  /** Whom the wheelchair or the car below a crossed-out P keeps the space for */
+  reserved: Group | null;
+}
+
+type Piece = Box & ({ text: string } | { symbol: SignSymbol });
+
+const middle = ({ y, height }: Box) => y + height / 2;
+
+/** Posts next to each other: pieces that stand above one another belong together. */
+function posts(pieces: Piece[]): Piece[][] {
+  const groups: { left: number; right: number; pieces: Piece[] }[] = [];
+  for (const piece of [...pieces].sort((a, b) => a.x - b.x)) {
+    const group = groups[groups.length - 1];
+    if (group && piece.x < group.right) {
+      group.pieces.push(piece);
+      group.right = Math.max(group.right, piece.x + piece.width);
+    } else {
+      groups.push({ left: piece.x, right: piece.x + piece.width, pieces: [piece] });
+    }
+  }
+  // Words with a space between them on the same line are no post of their own
+  const standsAlone = (group: Piece[]) => group.some(a => group.some(b => middle(b) - middle(a) > (a.height + b.height) / 2));
+  return groups.length > 1 && groups.every(group => standsAlone(group.pieces)) ? groups.map(group => group.pieces) : [pieces];
+}
+
+/** Side by side on the same post: split into columns, each read from top to bottom. */
+function columns(pieces: Piece[]): Piece[][] {
+  const symbols = pieces.filter(piece => 'symbol' in piece);
+  const pair = symbols.flatMap((a, i) => symbols.slice(i + 1).map(b => [a, b] as const)).find(([a, b]) => (
+    Math.abs(middle(a) - middle(b)) < Math.min(a.height, b.height) * 0.6
+    && Math.abs(a.x - b.x) > Math.max(a.width, b.width)
+  ));
+  if (!pair) return [pieces];
+  const [left, right] = pair[0].x < pair[1].x ? pair : [pair[1], pair[0]];
+  const border = (left.x + left.width + right.x) / 2;
+  const isLeft = (piece: Box) => piece.x + piece.width / 2 < border;
+  return [pieces.filter(isLeft), pieces.filter(piece => !isLeft(piece))];
+}
+
+/** Top to bottom, with words on the same line joined from left to right. */
+function inReadingOrder(pieces: Piece[]): Piece[] {
+  const rows: Piece[][] = [];
+  for (const piece of [...pieces].sort((a, b) => middle(a) - middle(b))) {
+    const row = rows[rows.length - 1];
+    const last = row?.[row.length - 1];
+    const sameRow = last && 'text' in piece && 'text' in last
+      && middle(piece) - middle(last) < Math.min(piece.height, last.height) * 0.5;
+    if (sameRow) row.push(piece);
+    else rows.push([piece]);
+  }
+  return rows.map(row => {
+    const words = row.flatMap(piece => ('text' in piece ? [piece] : [])).sort((a, b) => a.x - b.x);
+    return words.length > 1 ? { ...words[0], text: words.map(word => word.text).join(' ') } : row[0];
+  });
+}
+
+interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[] }
+
+const isEmpty = (plate: ParsedPlate) => (
+  plate.times.length === 0 && plate.limit === null && !plate.season && plate.except.length === 0 && plate.doubts.length === 0
+);
+
+/** True if these words start a plate of their own under what's been read so far. */
+function startsPlate(draft: Draft, text: string): boolean {
+  const next = parsePlate(text);
+  const before = parsePlate(draft.lines.join('\n'));
+  const action = draft.symbol ? draft.symbol.action ?? 'noParking' : before.action;
+  switch (next.actionFrom) {
+    case 'words':
+      // Whom the plate lets off, or "NO PARKING" under its own symbol or once more in French
+      if (next.except.length > 0) return false;
+      if (before.actionFrom === 'words' && next.action !== before.action) return true;
+      return !isEmpty(before) && (next.action !== action || !isEmpty(next));
+    // "2 H" can't belong to a plate that forbids, unless it's for those it lets off
+    case 'limit': return action !== null && action !== 'parking' && before.except.length === 0 && next.doubts.length === 0;
+    // Right under a symbol, a lone P is that symbol's own letter
+    case 'letter': return !isEmpty(before);
+    default: return false;
+  }
+}
+
+/** What symbol and words say together. Null when it takes a person to tell. */
+function settle(symbol: SignSymbol | null, { action, actionFrom }: ParsedPlate): Pick<ParsedPlate, 'action' | 'actionFrom'> {
+  const words = actionFrom === 'words';
+  if (!symbol) return { action, actionFrom };
+  if (symbol.color === 'green') return words ? { action, actionFrom } : { action: symbol.action, actionFrom: 'symbol' };
+  // Only the words "no stopping" or "no standing" can say more than a crossed-out symbol
+  if (words && (action === 'noStopping' || action === 'noStanding')) return { action, actionFrom };
+  if (symbol.action) return { action: symbol.action, actionFrom: 'symbol' };
+  return words && action === 'noParking' ? { action, actionFrom } : { action: null, actionFrom: null };
+}
+
+/** Below this share of the photo's long side, the words under a symbol can be too small to read */
+const FAR_SYMBOL = 0.045;
+
+function finish({ symbol, reserved, lines }: Draft, picked: SignAction | null = null): ReadPlate {
+  const text = lines.join('\n');
+  const plate = parsePlate(text);
+  const { action, actionFrom } = picked
+    ? { action: picked, actionFrom: 'person' as const }
+    : settle(symbol, plate);
+  // Next to a wheelchair, "by permit only" is about the accessible permit
+  const others = plate.except.filter(group => group !== 'permit' && group !== 'other' && group !== reserved);
+  const doubts = new Set(plate.doubts);
+  // Parking signs always say how long, when or for whom, and small letters can't be read from afar
+  const far = symbol && Math.min(symbol.width, symbol.height) < FAR_SYMBOL;
+  if (isEmpty(plate) && (action === 'parking' || far)) doubts.add('words');
+  // "7H" where nobody may park is no time limit, but what's left of "7H-9H"
+  if (action && action !== 'parking' && plate.limit !== null && plate.except.length === 0) doubts.add('hours');
+  return {
+    ...plate,
+    action,
+    actionFrom,
+    except: reserved ? [reserved, ...others] : plate.except,
+    doubts: [...doubts],
+    limit: action === 'parking' ? plate.limit : null,
+    paid: action === 'parking' && plate.paid,
+    text,
+    symbol,
+    reserved,
+  };
+}
+
+export interface Correction {
+  text?: string;
+  /** The symbol the driver sees on the sign */
+  seen?: Pick<ReadPlate, 'reserved'> & { action: SignAction };
+}
+
+/** The plate again, after the driver corrected its words or picked its symbol. */
+export function correctPlate(plate: ReadPlate, { text = plate.text, seen }: Correction): ReadPlate {
+  const picked = seen?.action ?? (plate.actionFrom === 'person' ? plate.action : null);
+  const reserved = seen ? seen.reserved : plate.reserved;
+  return finish({ symbol: plate.symbol, reserved, lines: text.split('\n') }, picked);
+}
+
+/** Nothing on it yet, for a sign described by hand. */
+export function emptyPlate(): ReadPlate {
+  return finish({ symbol: null, reserved: null, lines: [] });
+}
+
+/** Below another symbol of about its size, with room for no more than the word "except" in between */
+function isJustUnder(below: Box, above: Box): boolean {
+  const gap = below.y - (above.y + above.height);
+  return gap > -above.height * 0.2 && gap < above.height
+    && below.height > above.height * 0.5 && below.height < above.height * 1.5
+    && Math.abs(below.x + below.width / 2 - (above.x + above.width / 2)) < above.width * 0.5;
+}
+
+/** The symbols of the sign in front, without what only looks like one or stands further down the street. */
+function meaningful(symbols: SignSymbol[]): SignSymbol[] {
+  // Leaves, green paint and even the letter O make green rings, so one without a P says nothing
+  // by itself. Reserved spaces have a wheelchair or an electric car under a crossed-out P.
+  const real = symbols.filter(symbol => symbol.color === 'red' || symbol.action !== null
+    || (symbol.shows && symbols.some(above => above.color === 'red' && above.action !== 'noStopping' && isJustUnder(symbol, above))));
+  const largest = Math.max(0, ...real.map(symbol => symbol.height));
+  return real.filter(symbol => symbol.height > largest * 0.4);
+}
+
+/** Without the maker's codes, such as "PP-AJ" in tiny print, which look like days cut short. */
+function withoutCodes(lines: SignLine[]): SignLine[] {
+  const heights = lines.map(line => line.height).sort((a, b) => a - b);
+  const usual = heights[Math.floor(heights.length / 2)];
+  return lines.filter(({ text, height }) => height > usual * 0.3 || !/^\s*[A-Z]{2}\s?-\s?[A-Z]{2}\s*$/.test(text));
+}
+
+/** The plates on a post, top to bottom. */
+export function parsePost(read: SignLine[], found: SignSymbol[] = []): ReadPlate[] {
+  const lines = withoutCodes(read);
+  const symbols = meaningful(found);
+  const pieces: Piece[] = [
+    ...lines.filter(line => normaliseSign(line.text) !== '').map(line => ({ ...line })),
+    ...symbols.map(symbol => ({ x: symbol.x, y: symbol.y, width: symbol.width, height: symbol.height, symbol })),
+  ];
+  const perPost = posts(pieces).map(post => columns(post).flatMap(column => {
+    const drafts: Draft[] = [];
+    for (const piece of inReadingOrder(column)) {
+      const draft = drafts[drafts.length - 1];
+      if ('symbol' in piece) {
+        if (draft && piece.symbol.shows) {
+          draft.reserved = piece.symbol.shows === 'car' ? 'electric' : 'accessible';
+        } else if (draft && !draft.symbol && drafts.length === 1 && parsePlate(draft.lines.join('\n')).action === null) {
+          // Words above the first symbol, such as a street name or a zone
+          draft.symbol = piece.symbol;
+        } else {
+          drafts.push({ symbol: piece.symbol, reserved: null, lines: [] });
+        }
+      } else if (!draft || startsPlate(draft, piece.text)) {
+        drafts.push({ symbol: null, reserved: null, lines: [piece.text] });
+      } else {
+        draft.lines.push(piece.text);
+      }
+    }
+    return drafts.map(draft => ({ plate: finish(draft), silent: !draft.symbol }));
+  }));
+  // A shop front or a street name next to the post says nothing about parking
+  const speaks = perPost.filter(post => post.some(({ plate, silent }) => plate.action !== null || !silent || !isEmpty(plate)));
+  return (speaks.length > 0 ? speaks : perPost).flat().map(({ plate }) => plate);
+}
+
+/** The same for words typed by hand, one line of the sign per line. */
+export function parseTyped(text: string): ReadPlate[] {
+  return parsePost(text.split('\n').map((line, i) => ({ text: line, x: 0, y: i, width: 1, height: 0.8 })));
+}
+
+/** Ready to judge once every plate says what it's about. A lone P doesn't: it could be crossed out. */
+export function completePlates(plates: ReadPlate[]): SignPlate[] | null {
+  if (plates.length === 0) return null;
+  const complete: SignPlate[] = [];
+  for (const { action, actionFrom, limit, paid, times, season, except, schoolDays, tow } of plates) {
+    if (action === null || actionFrom === 'letter') return null;
+    complete.push({ action, limit, paid, times, season, except, schoolDays, tow });
+  }
+  return complete;
+}

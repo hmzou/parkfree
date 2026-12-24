@@ -71,11 +71,12 @@ the anonymous user, so parking history made before signing up is kept.
 
 ## 5. Database rules
 
-The rules for sign photos and sign reports (ambassadors) must be deployed, or
-posting a sign fails:
+The app and its database rules belong together: deploy them when the version
+that needs them goes out. With older rules, adding signs and reporting full
+spots fails:
 
 ```bash
-npx firebase-tools deploy --only firestore:rules
+npx firebase-tools deploy --only firestore
 ```
 
 ## What an account includes
@@ -87,6 +88,6 @@ npx firebase-tools deploy --only firestore:rules
 - Sign out (the app keeps working anonymously).
 - **Delete account** in the app: deletes the account, parking history, parking
   records, sign photos and sign reports (required by Google Play and Apple).
-  Web page for the same: `docs/delete-account.html`.
-- Ambassadors must have an account; the database rejects sign photos from
-  anonymous users.
+  Web page for the same: `docs/delete-account.md`.
+- Adding a sign to the map needs an account; the database rejects sign photos
+  from anonymous users. Scanning a sign does not.
