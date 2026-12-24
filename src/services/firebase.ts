@@ -45,7 +45,8 @@ function createAuth(firebaseApp: FirebaseApp): Auth {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-    const { getReactNativePersistence } = require('@firebase/auth/dist/rn/index.js') as {
+    // Only the React Native build of firebase/auth has this, so its types omit it
+    const { getReactNativePersistence } = require('firebase/auth') as {
       getReactNativePersistence: (storage: typeof AsyncStorage) => Persistence;
     };
     return initializeAuth(firebaseApp, {

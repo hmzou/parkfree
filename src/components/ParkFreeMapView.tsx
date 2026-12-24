@@ -258,8 +258,8 @@ export const ParkFreeMapView = forwardRef<ParkFreeMapViewHandle, Props>(({
               filter={['in', ['geometry-type'], ['literal', ['LineString', 'MultiLineString']]]}
               style={{
                 lineColor: ['get', 'color'],
-                lineWidth: LINE_WIDTH,
-                lineOpacity: LINE_OPACITY,
+                lineWidth: LINE_WIDTH as any,
+                lineOpacity: LINE_OPACITY as any,
                 lineCap: 'round',
                 lineSortKey: LINE_SORT_KEY as any,
                 lineOffset: LINE_OFFSET as any,
