@@ -1,0 +1,141 @@
+/**
+ * Tries firestore.rules against the Firestore emulator, with the documents the
+ * app writes and the ones it must never accept. Start the emulator on port 8080
+ * with this repo's rules, then: node scripts/check-rules.mjs
+ */
+import { createHash } from 'node:crypto';
+import { initializeApp } from 'firebase/app';
+import {
+  collection, connectFirestoreEmulator, deleteDoc, doc, getCountFromServer, getDoc, getDocs, getFirestore, query,
+  serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc, where, writeBatch,
+} from 'firebase/firestore';
+
+setLogLevel('silent');
+function connect(name, mockUserToken) {
+  const db = getFirestore(initializeApp({ projectId: 'demo-parkfree', apiKey: 'demo' }, name));
+  connectFirestoreEmulator(db, '127.0.0.1', 8080, mockUserToken ? { mockUserToken } : {});
+  return db;
+}
+const user = (sub, provider) => connect(sub, { sub, firebase: { sign_in_provider: provider, identities: {} } });
+const alice = user('alice', 'anonymous');
+const bob = user('bob', 'anonymous');
+const carol = user('carol', 'google.com');
+const dave = user('dave', 'password');
+const nobody = connect('nobody');
+const admin = connect('admin', 'owner');
+
+let failures = 0;
+async function check(expected, name, promise) {
+  const result = await promise.then(() => 'allowed', err => (err.code === 'permission-denied' ? 'refused' : String(err)));
+  if (result !== expected) failures++;
+  console.log(`${result === expected ? 'ok  ' : 'FAIL'} ${name}: ${result}`);
+}
+const allowed = (name, promise) => check('allowed', name, promise);
+const refused = (name, promise) => check('refused', name, promise);
+
+const sha = text => createHash('sha256').update(text).digest('hex');
+const at = { lat: 45.41234, lng: -75.69876 };
+const near = uid => sha(`${uid}_${Math.floor(at.lat * 100)}:${Math.floor(at.lng * 100)}`);
+const inHours = hours => Timestamp.fromMillis(Date.now() + hours * 3_600_000);
+const run = Date.now();
+const id = name => `${name}_${run}`;
+
+const session = (userId, spotId, extra = {}) => ({
+  record: { road: 'Bank St', city: 'Ottawa', kind: 'street' }, spotId, userId, ...at, startTime: serverTimestamp(),
+  endTime: null, active: true, leaveBy: inHours(3), spotType: 'street', spotCity: 'Ottawa', label: 'Bank St',
+  hitLimit: false, ...extra,
+});
+const hold = (occupiedBy, extra = {}) => ({
+  occupied: true, occupiedSince: serverTimestamp(), occupiedBy, occupiedUntil: inHours(3), ...extra,
+});
+
+const street = id('street');
+await allowed('start parking', setDoc(doc(alice, 'sessions', id('a1')), session('alice', street)));
+await refused('parking as someone else', setDoc(doc(bob, 'sessions', id('x1')), session('alice', street)));
+await refused('parking with a made-up start time', setDoc(doc(alice, 'sessions', id('x2')), session('alice', street, { startTime: inHours(-5) })));
+await refused('parking with unknown fields', setDoc(doc(alice, 'sessions', id('x3')), session('alice', street, { extra: 1 })));
+await refused("reading another driver's session", getDoc(doc(bob, 'sessions', id('a1'))));
+
+const spot = db => doc(db, 'spots', street);
+await refused("holding a spot with another driver's session", setDoc(spot(bob), hold(id('a1'))));
+await refused('holding a spot for 26 hours', setDoc(spot(alice), hold(id('a1'), { occupiedUntil: inHours(26) })));
+await refused('extra fields on a spot', setDoc(spot(alice), hold(id('a1'), { feeRequired: true })));
+await refused('one session holding a second spot', setDoc(doc(alice, 'spots', id('other')), hold(id('a1'))));
+await allowed('showing the spot as taken', setDoc(spot(alice), hold(id('a1'))));
+await allowed('seeing taken spots', getDocs(query(collection(nobody, 'spots'), where('occupiedUntil', '>', Timestamp.now()))));
+await allowed('another driver parks there too', setDoc(doc(bob, 'sessions', id('b1')), session('bob', street)));
+await refused('taking over a held spot', setDoc(spot(bob), hold(id('b1'))));
+await refused("freeing another driver's spot", deleteDoc(spot(bob)));
+await refused('moving a session afterwards', updateDoc(doc(alice, 'sessions', id('a1')), { lat: 45 }));
+await allowed('leaving', updateDoc(doc(alice, 'sessions', id('a1')), { endTime: serverTimestamp(), active: false, hitLimit: false }));
+await allowed('freeing the spot after leaving', deleteDoc(spot(alice)));
+await allowed('the next driver takes it', setDoc(spot(bob), hold(id('b1'))));
+
+const old = id('old');
+await setDoc(doc(admin, 'spots', old), { occupied: true, occupiedBy: 'someone', occupiedUntil: inHours(-1), feeRequired: false });
+await setDoc(doc(alice, 'sessions', id('a2')), session('alice', old));
+await allowed('taking a spot whose old hold ran out', setDoc(doc(alice, 'spots', old), hold(id('a2'))));
+
+const lot = id('lot');
+const marker = { startedAt: serverTimestamp(), until: inHours(3) };
+await setDoc(doc(alice, 'sessions', id('a3')), session('alice', lot, { spotType: 'lot' }));
+await allowed('counting as parked in a lot', setDoc(doc(alice, 'spotOccupants', lot, 'users', id('a3')), marker));
+await refused('forging a second car in a lot', setDoc(doc(alice, 'spotOccupants', lot, 'users', id('fake')), marker));
+await refused("removing another driver's car", deleteDoc(doc(bob, 'spotOccupants', lot, 'users', id('a3'))));
+await allowed('leaving a lot', deleteDoc(doc(alice, 'spotOccupants', lot, 'users', id('a3'))));
+
+const full = (db, reportId, extra = {}) => setDoc(doc(db, 'occupancyReports', reportId), { spotId: lot, reportedAt: serverTimestamp(), ...extra });
+await allowed('"this spot is full"', full(alice, sha(`alice_${lot}`)));
+await allowed('the same again later', full(alice, sha(`alice_${lot}`)));
+await refused('a second report under another id', full(alice, sha(`bob_${lot}`)));
+await refused('a report with a user id in it', full(bob, sha(`bob_${lot}`), { userId: 'bob' }));
+
+const suggestion = (extra = {}) => ({
+  ...at, type: 'street', notes: '', timeRestrictions: null, city: 'Ottawa', by: near('alice'),
+  createdAt: serverTimestamp(), verified: false, ...extra,
+});
+await allowed('suggesting a spot', setDoc(doc(alice, 'user_spots', id('u1')), suggestion()));
+await refused('verifying your own spot', setDoc(doc(alice, 'user_spots', id('u2')), suggestion({ verified: true })));
+await refused('an endless note', setDoc(doc(alice, 'user_spots', id('u3')), suggestion({ notes: 'x'.repeat(1001) })));
+await refused('reading an unverified spot', getDoc(doc(bob, 'user_spots', id('u1'))));
+await allowed('reading verified spots', getDocs(query(collection(nobody, 'user_spots'), where('verified', '==', true))));
+
+const correction = (extra = {}) => ({
+  kind: 'street', road: null, ...at, shouldBe: 'paid', by: near('alice'), createdAt: serverTimestamp(), ...extra,
+});
+await allowed('correcting a colour', setDoc(doc(alice, 'mapCorrections', id('c1')), correction()));
+await refused('an unknown colour', setDoc(doc(alice, 'mapCorrections', id('c2')), correction({ shouldBe: 'pink' })));
+await refused('reading corrections', getDoc(doc(alice, 'mapCorrections', id('c1'))));
+
+const photo = (userId, extra = {}) => ({
+  userId, image: 'x'.repeat(1000), ...at, accuracyMeters: 8, headingDeg: null, sideMethod: 'position',
+  createdAt: serverTimestamp(), ...extra,
+});
+const report = (uid, extra = {}) => ({
+  sign: 'N|2:510-690|401-1201||', ...at, side: 'right', road: 'Bank St', city: 'Ottawa',
+  stretch: [{ lng: -75.699, lat: 45.412 }, { lng: -75.698, lat: 45.413 }], by: near(uid), createdAt: serverTimestamp(), ...extra,
+});
+function submit(db, name, photoData, reportData) {
+  const batch = writeBatch(db);
+  if (photoData) batch.set(doc(db, 'signPhotos', id(name)), photoData);
+  if (reportData) batch.set(doc(db, 'signReports', id(name)), reportData);
+  return batch.commit();
+}
+await allowed('adding a sign', submit(carol, 's1', photo('carol'), report('carol')));
+await refused('adding a sign without an account', submit(alice, 's2', photo('alice'), report('alice')));
+await refused('a report without its photo', submit(carol, 's3', null, report('carol')));
+await refused('a photo without its report', submit(carol, 's4', photo('carol'), null));
+await refused('a public report with a user id', submit(carol, 's5', photo('carol'), report('carol', { userId: 'carol' })));
+await refused('free text instead of a sign', submit(carol, 's6', photo('carol'), report('carol', { sign: 'No parking <b>ever</b>' })));
+await refused('posing as another reporter', submit(carol, 's7', photo('carol'), report('dave')));
+await allowed('reading signs without signing in', getDoc(doc(nobody, 'signReports', id('s1'))));
+await refused("opening another driver's photo", getDoc(doc(dave, 'signPhotos', id('s1'))));
+await refused("removing another driver's sign", deleteDoc(doc(dave, 'signReports', id('s1'))));
+await allowed('counting your own signs', getCountFromServer(query(collection(carol, 'signPhotos'), where('userId', '==', 'carol'))));
+await refused('leaving a public report without an owner', deleteDoc(doc(carol, 'signPhotos', id('s1'))));
+await allowed('removing your sign', deleteDoc(doc(carol, 'signReports', id('s1'))));
+await allowed('and then its photo', deleteDoc(doc(carol, 'signPhotos', id('s1'))));
+await refused('changing business parking', setDoc(doc(carol, 'businessParking', 'x'), { capacity: 1 }));
+
+console.log(failures ? `${failures} wrong` : 'All as expected');
+process.exit(failures ? 1 : 0);
