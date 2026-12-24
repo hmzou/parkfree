@@ -5,13 +5,15 @@ import { DAY_MINUTES, EVERY_DAY, Group, SignAction, SignPlate, SignTimes } from 
  * on what a camera reads, so accents, spacing and digits can be off. Whatever it
  * can't be sure of ends up in `doubts` or `unread` for the driver to check.
  */
-export type Doubt = 'hours' | 'days' | 'season';
+export type Doubt = 'hours' | 'days' | 'season'
+  /** The sign was too far away for its words */
+  | 'words';
 
 export interface ParsedPlate extends Omit<SignPlate, 'action'> {
   /** Null when neither the words nor a time limit tell; the symbol has to */
   action: SignAction | null;
-  /** 'letter' is a lone P, which is also what a camera reads on a crossed-out one */
-  actionFrom: 'words' | 'symbol' | 'limit' | 'letter' | null;
+  /** 'letter' is a lone P, which is also what a camera reads on a crossed-out one. 'person' picked it by hand. */
+  actionFrom: 'words' | 'symbol' | 'limit' | 'letter' | 'person' | null;
   doubts: Doubt[];
   /** Words that mean nothing to the parser */
   unread: string[];
@@ -45,11 +47,20 @@ function fixSpelling(word: string): string {
   return close.length > 0 && new Set(close.map(known => known.slice(0, 5))).size === 1 ? close[0] : word;
 }
 
+/** Russian and Greek letters that look like ours: iPhones read "ЗAM" for "3AM" */
+const LOOK_ALIKES: Record<string, string> = {};
+[
+  ['АВЕЗКМНОРСТУХІЈЅ', 'ABE3KMHOPCTYXIJS'],
+  ['авеокмнрстухіј', 'abeokmhpctyxij'],
+  ['ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ', 'ABEZHIKMNOPTYX'],
+].forEach(([foreign, ours]) => [...foreign].forEach((letter, i) => { LOOK_ALIKES[letter] = ours[i]; }));
+
 /** Capitals without accents, and the letters and digits a camera mixes up put right. */
 export function normaliseSign(text: string): string {
   return text
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0370-\u04ff]/g, letter => LOOK_ALIKES[letter] ?? letter)
     // A small l among capitals is an I
     .replace(/([A-Z])l(?![a-z])/g, '$1I')
     .replace(/(^|[^A-Za-z])l(?=[A-Z])/g, '$1I')
@@ -60,10 +71,15 @@ export function normaliseSign(text: string): string {
     .replace(/(\d)O(?=[\dH:\s-]|$)/g, '$10')
     .replace(/(^|[^A-Z])O(?=\d)/g, '$10')
     .replace(/(^|[^A-Z'])[IL|](?=\d?\s?(?:H\b|H\d|:\d|[AP]\.?M|MIN|-\s?\d))/g, '$11')
-    .replace(/(\d)\s?N(?=[0-5]\d)/g, '$1H')
+    .replace(/(\d)\s?N(?=[0-5]\d|\s?-)/g, '$1H')
+    .replace(/(\d)B(?=H|:|\s?[AP]\.?M)/g, '$18')
+    .replace(/(\d)S(?=\s?MIN)/g, '$15')
     .replace(/([A-Z])0(?=[A-Z ]|$)/g, '$1O')
     .replace(/[|]/g, ' ')
     .replace(/([A-Z]{3,})1(?!\d)/g, (whole, word) => (SPELLINGS.includes(`${word}I`) ? `${word}I` : whole))
+    // "SEPT1-JUNE30", "23HLUN"
+    .replace(/([A-Z]{3,})(?=\d)/g, '$1 ')
+    .replace(/(\dH)(?=[A-Z]{3})(?!OUR|EUR)/g, '$1 ')
     .replace(/[A-Z]+/g, fixSpelling)
     .replace(/\s+/g, ' ')
     .trim();
@@ -112,6 +128,9 @@ const ACTIONS: [pattern: RegExp, action: SignAction][] = [
   [/\\+ ?A(?![A-Z])|\bNO STOPPING\b|\bARRETS? (?:EST )?INTERDITS?\b|\b(?:DEFENSE|INTERDICTION|INTERDIT) D(?:E S)?'? ?ARRETER\b/g, 'noStopping'],
   [/\bNO STANDING\b|\bIMMOBILISATION INTERDITE\b/g, 'noStanding'],
   [/\\+ ?P(?![A-Z])|\bNO PARKING\b|\bPARKING (?:IS )?PROHIBITED\b|\bSTATIONNEMENT (?:EST )?(?:INTERDIT|PROHIBE)\b|\b(?:DEFENSE|INTERDICTION|INTERDIT) DE STATIONNER\b/g, 'noParking'],
+  [/\bNE (?:PAS )?STATIONNER(?: PAS)?\b|\bDO(?: NOT|N'?T) PARK\b/g, 'noParking'],
+  // Kept clear for fire trucks, by by-law
+  [/\bFIRE (?:ROUTE|LANE|ACCESS)\b|\b(?:VOIE|ROUTE|CHEMIN|PARCOURS|ACCES)(?: D'? ?ACCES)?(?: RESERVEE?)?(?: (?:POUR|AUX|DES|LES|D)\b)* ?'? ?(?:INCENDIES?|POMPIERS?)\b/g, 'noParking'],
   [/\bPARKING (?:IS )?(?:PERMITTED|ALLOWED)\b|\bSTATIONNEMENT (?:EST )?(?:PERMIS|AUTORISE)\b(?! AVEC)/g, 'parking'],
 ];
 const PAID = /\bP ?\$|\$ ?\/ ?H\b|\bPAY(?: (?:AND|&) DISPLAY| BY (?:PHONE|PLATE|CELL)| PARKING| HERE| AT)?\b|\bPAID\b|\bPAYEZ(?: ET AFFICHEZ)?\b|\bPAYANT\b|\bTARIFE\b|\bHORODATEURS?\b|\bPARC(?:O|H)?METRES?\b|\bMETER(?:ED|S)?\b/g;
@@ -129,8 +148,26 @@ const GROUP_WORDS: [pattern: RegExp, group: Group][] = [
   [/\b(?:POLICE|DIPLOMAT(?:S|IC|IQUES?|ES?)?|CD|EMBASSY|AMBASSADES?|CONSUL(?:AR|ATE|AT|AIRES?)|HOTELS?|GARDERIES?|DAY ?CARE|AMBULANCES?|CLERGY|CLERGE|MEDIAS?|CLIENTS?|CUSTOMERS?|VISITORS?|VISITEURS?|EMPLOYEE?S?|EMPLOYES?|FUNERA(?:L|IRES?)|AUTORISES?|AUTHORIZED)\b/g, 'other'],
 ];
 
+/** Who says so, how to park and what it costs to ignore the sign: nothing about when or for whom */
+const ASIDES = new RegExp([
+  "\\b(?:BY ORDER|PAR ORDRE)\\b(?:[ ,.:]+(?:OF|DU|DE|DES|THE|LA|LE|CHIEF|CHEF|DIRECTEUR|DIRECTOR|SERVICE|POLICE|CITY|VILLE|DIRECTION|MANAGEMENT|OWNER|PROPRIETAIRE)\\b)*",
+  "\\b(?:UNAUTHORIZED|NON[ -]AUTORISE(?:E?S?))\\b",
+  "\\b(?:(?:BACK|HEAD|FACE|NOSE)[ -]?IN )?(?:ANGLED?|PARALLEL|DIAGONAL) PARKING\\b(?: ONLY\\b)?",
+  "\\bSTATIONNEMENT (?:EN |A )?(?:ANGLE|OBLIQUE|PARALLELE|EPI|BIAIS|MARCHE ARRIERE|45)\\b(?: SEULEMENT\\b)?",
+].join('|'), 'g');
+
 const EXCEPT = /\b(?:EXCEPT(?:E|ED|ES|ING|IONS?)?|EXC|EXEMPT(?:E|ED|ES|S)?|SAUF|UNLESS)\b/;
-const RESERVED = /\b(?:RESERVED?|ONLY|SEULEMENT|EXCLUSI(?:F|VE|VEMENT|VELY)|UNIQUEMENT)\b/;
+const RESERVED = /\b(?:RESERVE(?:D|E?S?)|ONLY|SEULEMENT|EXCLUSI(?:F|VE|VEMENT|VELY)|UNIQUEMENT)\b/;
+/** Numbers that say who, where or how much, not when */
+const OTHER_NUMBERS = new RegExp([
+  // A phone number
+  "(?:\\b1[ -])?\\(?\\b\\d{3}\\)?[ .-]*\\d{3}[ .-]*\\d{4}\\b",
+  "\\b(?:ZONES?|SECTEURS?|SECTORS?|AREA|PERMIS|PERMITS?|NO|NUMERO|VIGNETTES?|ROUTE|HWY|HIGHWAY|FINE|AMENDE|SPACES?|PLACES?)\\b[\\s#.:$]*\\d+",
+  "[#$]\\s?\\d+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?\\s?(?:\\$|M\\b|METRES?|METERS?|PIEDS|FEET|FT|KM|TONNES?|T\\b|KG|SPACES?|PLACES?|SECTEURS?|ZONES?|VEHICULES?|VEHICLES?|AUTOBUS|BUS(?:ES)?|TAXIS?)",
+  `\\d{1,2}\\s*${MONTH}|${MONTH}\\s*\\d{1,2}`,
+  // A house number, but not "1830-24H"
+  "\\bS3R\\b|(?:^|[^-\\d])\\d{3,}(?!\\d|\\s?-)",
+].join('|'), 'g');
 const HOLIDAYS = /\b(?:(?:PUBLIC |STATUTORY )?HOLIDAYS?|(?:JOURS? )?FERIES?)\b/g;
 const SCHOOL = /\bSCHOOL (?:DAYS?|YEAR|HOURS)\b|\bJOURS? (?:D'? ?ECOLES?|DE CLASSE|SCOLAIRES?)\b|\b(?:PERIODE|ANNEE|CALENDRIER) SCOLAIRE\b/g;
 const TOW = /\bTOW(?:ED|ING)?(?:[ -]?AWAY)?\b(?: ZONE)?|\b(?:ZONE DE )?(?:REMORQUAGE|TOUAGE|REMORQUES?)\b/g;
@@ -141,7 +178,8 @@ const NOISE = new Set((
   'PARKING STATIONNEMENT ZONE ZONES MAX MAXIMUM MINIMUM LIMIT LIMITE TIME DUREE HOUR HOURS HEURE HEURES THE FOR AND WITH BY OF ON IN IS OR '
   + 'LES DES DU DE LA LE AUX AU ET AVEC POUR SUR OU PAR EST SECTEUR SECTEURS SECTOR AREA STAND ARRET STOP SIGN VEHICULE VEHICULES VEHICLE VEHICLES '
   + 'SIDE SIDES THIS COTE COTES DEUX BOTH FINE AMENDE VOITURE VOITURES CARS CAR STREET RUE WINTER HIVER SNOW NEIGE ROUTE DISPLAY AFFICHEZ PHONE '
-  + 'MARCHE PICTO PICTOGRAMME JOURS JOUR DAYS DAY SEMAINE WEEK WHILE EN TEMPORAIRE TEMPORARY PERSONNES PERSONS ENTRE BETWEEN FROM NON NOT'
+  + 'MARCHE PICTO PICTOGRAMME JOURS JOUR DAYS DAY SEMAINE WEEK WHILE EN TEMPORAIRE TEMPORARY PERSONNES PERSONS ENTRE BETWEEN FROM NON NOT '
+  + 'HERE ICI VIOLATORS CONTREVENANTS WILL SERONT TICKETED TAGGED OWNER OWNERS EXPENSE FRAIS DEPENS PROPRIETAIRE PROPRIETAIRES'
 ).split(' '));
 
 // ─── Reading ──────────────────────────────────────────────────────────────────
@@ -190,6 +228,16 @@ function monthOf(name: string): number {
   return MONTHS.find(([pattern]) => new RegExp(`^(?:${pattern})\\b`).test(name))?.[1] ?? 0;
 }
 
+/** "1 MARS AU 1 DEI": next to another date, a short word one letter off is a month too */
+function fixMonth(text: string): string {
+  const short = ['JAN', 'FEB', 'FEV', 'MARS', 'APR', 'AVR', 'MAY', 'MAI', 'JUN', 'JUIN', 'JUL', 'JUIL', 'AUG', 'AOUT', 'SEP', 'SEPT', 'OCT', 'NOV', 'DEC'];
+  return text.replace(new RegExp(`(\\d{1,2} ${MONTH}${TO}\\d{1,2} )([A-Z]{3,4})\\b`, 'g'), (whole, before: string, word: string) => {
+    if (monthOf(word) > 0) return whole;
+    const close = new Set(short.filter(name => almostSame(word, name)).map(monthOf));
+    return close.size === 1 ? before + short.find(name => almostSame(word, name)) : whole;
+  });
+}
+
 const DATE = '(\\d{1,2})\\s?(?:ER|ST|ND|RD|TH|E)?\\s*';
 /** A day number, not the start of "8H" or "7-9" */
 const DATE_END = '(\\d{1,2})(?:ST|ND|RD|TH|ER)?(?![\\dH:]|\\s?(?:H\\b|H\\d|-\\s?\\d|[AP]\\.?\\s?M\\b|MIN))';
@@ -208,6 +256,8 @@ function readSeason(reading: Reading): void {
       reading.doubts.add('season');
       return ' ';
     }
+    // "1 AVRIL AU DEC": a sign names both days or neither
+    if (!d1 !== !d2) reading.doubts.add('season');
     const season: [number, number] = [from * 100 + first, to * 100 + last];
     if (reading.season && season.join() !== reading.season.join()) reading.doubts.add('season');
     reading.season ??= season;
@@ -275,7 +325,8 @@ function clockRange(from: Clock, to: Clock): { start: number; end: number; sure:
   }
   start %= DAY_MINUTES;
   if (end <= start) end += DAY_MINUTES;
-  return { start, end, sure };
+  // No sign says 7:42, or rules from 18:30 to 14:30
+  return { start, end, sure: sure && start % 5 === 0 && end % 5 === 0 && end - start < 20 * 60 };
 }
 
 const CLOCK = '(NOON|MIDI|MIDNIGHT|MINUIT|\\d{1,2}(?:\\s?[H:.]\\s?[0-5]\\d(?!\\d|\\s?[H:])|\\s?H(?:EURES?|OURS?|RS?)?(?![A-Z]))?(?:\\s?[AP]\\.?\\s?M\\b\\.?)?)';
@@ -291,13 +342,27 @@ function readHours(reading: Reading): void {
     if (!sure) reading.doubts.add('hours');
     return reading.mark({ type: 'hours', start, end });
   });
+  // "8AM 4PM" on two lines: the dash between them went missing
+  reading.take(new RegExp(`${CLOCK}\\s+${CLOCK}(?![\\d:])`, 'g'), ([, a, b], before) => {
+    const from = readClock(a);
+    const to = readClock(b);
+    if (!from?.unit || !to?.unit || /[\d:$]/.test(before)) return null;
+    reading.doubts.add('hours');
+    const { start, end } = clockRange(from, to);
+    return reading.mark({ type: 'hours', start, end });
+  });
+  // Half of a range
+  if (/\b\d{1,2}(?:[:.]\d\d)?\s?[AP]\.?\s?M\b/.test(reading.text)) reading.doubts.add('hours');
 }
 
 /** "2 H", "60 MIN" or "1 H 30", once the hours of the day are out of the way */
 function readLimit(reading: Reading): void {
   const use = (minutes: number) => {
-    // Bilingual signs say it twice; two different limits need a person
-    if (reading.limit !== null && reading.limit !== minutes) reading.doubts.add('hours');
+    // Bilingual signs say it twice; two different limits need a person, and so does "1 MIN".
+    // "7H" is rather half of a range than how long you may stay.
+    if ((reading.limit !== null && reading.limit !== minutes) || minutes < 5 || minutes % 5 > 0 || (minutes > 240 && minutes < 720)) {
+      reading.doubts.add('hours');
+    }
     reading.limit = Math.min(reading.limit ?? Infinity, minutes);
     return ' ';
   };
@@ -318,17 +383,40 @@ function dayOf(name: string): number {
   return DAYS.find(([pattern]) => new RegExp(`^(?:${pattern})\\b`).test(name))![1];
 }
 
+/** Next to a day or an hour, any other short word may be a day that was misread */
+const SHORT_WORDS = 'ET|AND|OU|OR|DE|DU|DES|LES|LE|LA|AUX|THE|FOR|SUR|PAR|BY|OF|ON|IN|EN|EXC|MAX|FIN|END|NON|NOT|NO|DAY|BUS|STO|PAY|ONLY|CAR|TOW|AWAY';
+
+function daysBetween(first: number, last: number): number[] {
+  const days = [first];
+  for (let day = first; day !== last;) days.push(day = (day + 1) % 7);
+  return days;
+}
+
 function readDays(reading: Reading): void {
   for (const [pattern, days] of DAY_SETS) reading.take(pattern, () => reading.mark({ type: 'days', days }));
-  reading.take(new RegExp(`\\b(${DAY})${TO}(${DAY})`, 'g'), ([, first, last]) => {
-    const days: number[] = [];
-    for (let day = dayOf(first); ; day = (day + 1) % 7) {
-      days.push(day);
-      if (day === dayOf(last)) break;
-    }
-    return reading.mark({ type: 'days', days });
+  reading.take(new RegExp(`\\b(${DAY})${TO}(${DAY})`, 'g'), ([, first, last]) => (
+    reading.mark({ type: 'days', days: daysBetween(dayOf(first), dayOf(last)) })
+  ));
+  // "LUN I VEN" or "MON FRI": what stood between them was misread or missed
+  reading.take(new RegExp(`\\b(${DAY})(\\s+(?!ET\\b|AND\\b|OU\\b|OR\\b)[A-Z0-9]{1,2}\\.?)?\\s*(${DAY})`, 'g'), ([, first, between, last]) => {
+    const [from, to] = [dayOf(first), dayOf(last)];
+    if (!between && (from !== 1 || (to > 0 && to < 5))) return null;
+    reading.doubts.add('days');
+    // Written in full, "LUNDI VENDREDI" can be two days
+    return reading.mark({ type: 'days', days: between || first.length < 5 ? daysBetween(from, to) : [from, to] });
   });
   reading.take(new RegExp(`\\b(${DAY})`, 'g'), ([, name]) => reading.mark({ type: 'days', days: [dayOf(name)] }));
+  // "JN. AU VEN", "MON-F" or "LU. MAR. MER.": a day next to these is missing
+  const halves = new RegExp([
+    `(?:\\bA[UO]?|\\bTO|[A-Z0-9]-)\\s+(${MARK})`,
+    `\\b(?!(?:${SHORT_WORDS})\\b)[A-Z]{2,3}\\.?\\s+(?:(?:ET|AND)\\s+)?(${MARK})`,
+    `(${MARK})(?=\\s*(?:A[UO]?\\b|TO\\b|-[A-Z0-9])|\\s+(?:(?:ET|AND)\\s+)?(?!(?:${SHORT_WORDS})\\b)[A-Z]{2,3}(?![A-Z0-9]))`,
+  ].join('|'), 'g');
+  for (const [, ...marks] of reading.text.matchAll(halves)) {
+    const mark = marks.find(Boolean)!;
+    const isDay = reading.items[mark.charCodeAt(0) - FIRST_MARK].type === 'days';
+    if (isDay || !reading.items.some(item => item.type === 'days')) reading.doubts.add('days');
+  }
 
   // "EXCEPT SUNDAYS" is every day but those, "EXCEPT 9H-17H" is every hour but those
   reading.take(new RegExp(`${EXCEPT.source}\\s*:?\\s*(?:DE |FROM |BETWEEN |ENTRE )?((?:${MARK}[\\s,/&]*(?:ET |AND )?)+)`, 'g'), ([, run]) => {
@@ -424,7 +512,8 @@ function buildTimes(reading: Reading): SignTimes[] {
 
 /** One plate. For everything on a post, see post.ts. */
 export function parsePlate(text: string): ParsedPlate {
-  const reading = new Reading(` ${normaliseSign(text)} `);
+  const reading = new Reading(fixMonth(` ${normaliseSign(text)} `));
+  reading.has(ASIDES);
 
   let action: SignAction | null = null;
   for (const [pattern, meaning] of ACTIONS) {
@@ -444,7 +533,7 @@ export function parsePlate(text: string): ParsedPlate {
 
   const words = reading.text.replace(new RegExp(MARK, 'g'), ' ');
   const exceptAt = words.search(EXCEPT);
-  const isReserved = RESERVED.test(words);
+  const reservedAt = words.search(RESERVED);
   const groups: Group[] = [];
   for (const [pattern, group] of GROUP_WORDS) {
     if (reading.has(pattern)) groups.push(group);
@@ -455,18 +544,28 @@ export function parsePlate(text: string): ParsedPlate {
   if (new RegExp(`\\b${MONTH}`).test(words)) reading.doubts.add('season');
   const unread = reading.text.replace(EXCEPT, ' ').replace(RESERVED, ' ')
     .replace(new RegExp(MARK, 'g'), ' ')
-    .split(/[^A-Z]+/)
+    // Letters of another alphabet are words too, just none this can read
+    .split(/[^A-Z\u0370-\u1fff]+/)
     .filter(word => word.length > 2 && !NOISE.has(word));
-  if (except.length === 0 && ((exceptAt >= 0 && /[A-Z]{3}/.test(words.slice(exceptAt).replace(EXCEPT, ''))) || isReserved)) {
+  // "EXCEPT SUNDAY" is about the times. Anything else, or nothing it could read, is about someone
+  const forTimes = reading.inverted || reading.items.some(item => item.type === 'days' && item.excluded);
+  if (except.length === 0 && (reservedAt >= 0
+    || (exceptAt >= 0 && (!forTimes || /[A-Z]{3}/.test(words.slice(exceptAt).replace(EXCEPT, '')))))) {
     except.push('other');
   }
 
   let actionFrom: ParsedPlate['actionFrom'] = action ? 'words' : null;
   if (!action && (reading.limit !== null || paid)) [action, actionFrom] = ['parking', 'limit'];
   if (!action && letter) [action, actionFrom] = ['parking', 'letter'];
-  // Parking for some people only is no parking for everyone else
-  const forSome = except.length > 0 && exceptAt < 0;
+  // Parking for some people only is no parking for everyone else. "DAYCARE ONLY, EXCEPT SUNDAYS" is still for daycares only
+  const forSome = except.length > 0 && (exceptAt < 0 || (reservedAt >= 0 && reservedAt < exceptAt));
   if (forSome && (action === 'parking' || action === null)) [action, actionFrom] = ['noParking', 'words'];
+
+  // Digits left over next to the times were part of them: "9H-16F30", "P 02R 10H-20H"
+  const extra = words.replace(OTHER_NUMBERS, ' ');
+  if ((times.length > 0 || paid || letter ? /\d/ : /\d\s?-|-\s?\d/).test(extra)) reading.doubts.add('hours');
+  // "7H" where nobody may park is no time limit, but what's left of "7H-9H"
+  if (action && action !== 'parking' && reading.limit !== null && except.length === 0) reading.doubts.add('hours');
 
   return {
     action,

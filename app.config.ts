@@ -12,6 +12,8 @@ function googleIosUrlScheme(): string | null {
   return `com.googleusercontent.apps.${GOOGLE_IOS_CLIENT_ID.replace('.apps.googleusercontent.com', '')}`;
 }
 
+const CAMERA_USE = 'ParkFree uses the camera to read the parking signs you photograph.';
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'ParkFree',
@@ -27,8 +29,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: 'com.parkfree.app',
     usesAppleSignIn: APPLE_SIGN_IN,
     infoPlist: {
-      NSCameraUsageDescription:
-        'ParkFree uses the camera when you photograph a parking sign as an ambassador.',
+      NSCameraUsageDescription: CAMERA_USE,
       NSLocationWhenInUseUsageDescription:
         'ParkFree needs your location to find free parking near you.',
       ITSAppUsesNonExemptEncryption: false,
@@ -46,6 +47,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'CAMERA',
       'RECEIVE_BOOT_COMPLETED',
       'VIBRATE',
+      // Reminders on the minute. Android leaves it off until the driver allows it, see src/services/native.ts
+      'SCHEDULE_EXACT_ALARM',
     ],
   },
   web: {
@@ -55,6 +58,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     'expo-dev-client',
     'expo-localization',
+    // Apps built with the iOS 27 SDK have to use scenes. SDK 58 does so by itself.
+    ['expo-build-properties', { ios: { enableSceneSupport: true } }],
     [
       'expo-splash-screen',
       { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#00C853' },
@@ -78,7 +83,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-image-picker',
       {
-        cameraPermission: 'ParkFree uses the camera when you photograph a parking sign as an ambassador.',
+        cameraPermission: CAMERA_USE,
         photosPermission: false,
         microphonePermission: false,
       },

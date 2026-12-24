@@ -5,9 +5,10 @@ import type { SignAction } from './plate';
  * ring with a slash forbids, a green ring allows. What's inside is compared with
  * the two shapes the official signs use, the letter P and the "no stopping"
  * octagon, so "no left turn" and the like aren't taken for a parking sign.
+ * Below a crossed-out P, a wheelchair or a car says whom the space is kept for.
  *
- * Works on a small copy of the photo (about 320 pixels on its long side), so it
- * runs in a few milliseconds on any phone, with nothing sent anywhere.
+ * Works on a small copy of the photo (PICTURE_SIZE), on the phone itself, with
+ * nothing sent anywhere.
  */
 export interface SignPicture {
   width: number;
@@ -20,13 +21,17 @@ export interface SignPicture {
 export interface Box { x: number; y: number; width: number; height: number }
 
 export interface SignSymbol extends Box {
-  color: 'red' | 'green';
+  color: 'red' | 'green' | 'blue';
   /** Null when the ring is clear but what's inside isn't */
   action: SignAction | null;
+  /** What a green ring or a blue square shows, if it isn't a P. Only means something below a crossed-out P. */
+  shows?: 'wheelchair' | 'car';
 }
 
+/** Pixels on the picture's long side: enough for a sign across the street */
+export const PICTURE_SIZE = 960;
 /** A ring smaller than this share of the picture's long side is too far away to read. */
-const MIN_SIZE = 0.05;
+const MIN_SIZE = 0.025;
 const DIRECTIONS = 48;
 /** The part of the disc the ring itself never reaches */
 const INNER = 0.66;
@@ -38,9 +43,10 @@ const APART = 0.06;
 
 const RED = 1;
 const GREEN = 2;
+const BLUE = 3;
 
 /** Sign colours, from fresh to sun-faded and from full sun to dusk. The shape tests weed out everything else. */
-function colorOf(r: number, g: number, b: number): 0 | typeof RED | typeof GREEN {
+function colorOf(r: number, g: number, b: number): 0 | typeof RED | typeof GREEN | typeof BLUE {
   const max = Math.max(r, g, b);
   const range = max - Math.min(r, g, b);
   if (max < 28 || range < 16 || range / max < 0.2) return 0;
@@ -49,7 +55,9 @@ function colorOf(r: number, g: number, b: number): 0 | typeof RED | typeof GREEN
     return hue > -42 && hue < 20 && range / max > 0.24 ? RED : 0;
   }
   const hue = max === g ? 120 + (60 * (b - r)) / range : 240 + (60 * (r - g)) / range;
-  return hue > 95 && hue < 190 ? GREEN : 0;
+  if (hue > 95 && hue < 190) return GREEN;
+  // Darker than the sky
+  return hue > 200 && hue < 245 && range / max > 0.45 ? BLUE : 0;
 }
 
 interface Blob { left: number; right: number; top: number; bottom: number; count: number }
@@ -118,6 +126,19 @@ function lineShare(isColor: (u: number, v: number) => boolean, tilt: number): nu
   return found / steps;
 }
 
+/** Ontario's wheelchair: a square, blue to its corners, with something lighter in the middle. */
+function isWheelchairSquare(isColor: (u: number, v: number) => boolean): boolean {
+  let edge = 0;
+  let figure = 0;
+  const steps = 12;
+  for (let i = 0; i < steps; i++) {
+    const along = -0.84 + (1.68 * i) / (steps - 1);
+    for (const [u, v] of [[along, -0.84], [along, 0.84], [-0.84, along], [0.84, along]]) if (isColor(u, v)) edge++;
+    for (let j = 0; j < steps; j++) if (!isColor(along * 0.75, -0.63 + (1.26 * j) / (steps - 1))) figure++;
+  }
+  return edge / (steps * 4) > 0.85 && figure / (steps * steps) > 0.1 && figure / (steps * steps) < 0.7;
+}
+
 function percentile(values: number[], share: number): number {
   return values[Math.min(values.length - 1, Math.floor(values.length * share))];
 }
@@ -144,27 +165,33 @@ function octagon(u: number, v: number): number {
 
 interface Cell { u: number; v: number; dark: boolean }
 
-/** How well the dark cells match a shape, allowing for a tilted or off-centre photo. 1 is perfect. */
-function likeness(cells: Cell[], partAt: (u: number, v: number) => number): number {
+/**
+ * How well the dark cells match a shape, 1 being perfect. `turned` is how far the
+ * sign is turned, in radians. A sign seen from the side can also lean.
+ */
+function likeness(cells: Cell[], partAt: (u: number, v: number) => number, turned: number, fromSide: boolean): number {
   let best = 0;
-  for (const turn of [-0.12, 0, 0.12]) {
+  for (const turn of [turned - 0.12, turned, turned + 0.12]) {
     const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
-    for (const du of [-0.06, 0, 0.06]) {
-      for (const dv of [-0.06, 0, 0.06]) {
-        const right = [0, 0, 0, 0, 0];
-        const total = [0, 0, 0, 0, 0];
-        for (const { u, v, dark } of cells) {
-          const part = partAt(u * cos + v * sin + du, v * cos - u * sin + dv);
-          total[part]++;
-          if (dark === (part > 0)) right[part]++;
+    for (const lean of fromSide ? [-0.3, -0.15, 0, 0.15, 0.3] : [0]) {
+      for (const du of [-0.06, 0, 0.06]) {
+        for (const dv of [-0.06, 0, 0.06]) {
+          const right = [0, 0, 0, 0, 0];
+          const total = [0, 0, 0, 0, 0];
+          for (const { u, v, dark } of cells) {
+            const down = v * cos - u * sin;
+            const part = partAt(u * cos + v * sin + lean * down + du, down + dv);
+            total[part]++;
+            if (dark === (part > 0)) right[part]++;
+          }
+          const darkTotal = cells.length - total[0];
+          if (total[0] === 0 || darkTotal === 0) continue;
+          // An arrow has the stem and the top bar of a P, but not the rest of it
+          if (total.some((count, part) => part > 0 && count > 2 && right[part] < count / 2)) continue;
+          // Dark and light count the same, or a mostly white disc would match anything mostly white
+          const darkRight = right[1] + right[2] + right[3] + right[4];
+          best = Math.max(best, (right[0] / total[0] + darkRight / darkTotal) / 2);
         }
-        const darkTotal = cells.length - total[0];
-        if (total[0] === 0 || darkTotal === 0) continue;
-        // An arrow has the stem and the top bar of a P, but not the rest of it
-        if (total.some((count, part) => part > 0 && count > 2 && right[part] < count / 2)) continue;
-        // Dark and light count the same, or a mostly white disc would match anything mostly white
-        const darkRight = right[1] + right[2] + right[3] + right[4];
-        best = Math.max(best, (right[0] / total[0] + darkRight / darkTotal) / 2);
       }
     }
   }
@@ -177,7 +204,7 @@ export function findSymbols({ width, height, rgb }: SignPicture): SignSymbol[] {
 
   const smallest = Math.max(12, MIN_SIZE * Math.max(width, height));
   const symbols: SignSymbol[] = [];
-  for (const color of [RED, GREEN] as const) {
+  for (const color of [RED, GREEN, BLUE] as const) {
     for (const blob of blobsOf(mask, width, height, color)) {
       const w = blob.right - blob.left + 1;
       const h = blob.bottom - blob.top + 1;
@@ -195,6 +222,11 @@ export function findSymbols({ width, height, rgb }: SignPicture): SignSymbol[] {
         const at = indexAt(u, v);
         return at >= 0 && mask[at] === color;
       };
+      const place = { x: blob.left / width, y: blob.top / height, width: w / width, height: h / height };
+      if (color === BLUE) {
+        if (isWheelchairSquare(isColor)) symbols.push({ color: 'blue', action: null, shows: 'wheelchair', ...place });
+        continue;
+      }
       if (ringShare(isColor) < 0.85) continue;
 
       // Grain in a dark photo evens out over a few pixels
@@ -230,7 +262,7 @@ export function findSymbols({ width, height, rgb }: SignPicture): SignSymbol[] {
       // Stop signs and "do not enter" are solid
       if (samples.length < 20 || colored / inside > 0.6) continue;
 
-      const tilts = [30, 35, 40, 45, 50, 55, 60].map(tilt => ({ tilt, share: lineShare(isColor, tilt) }));
+      const tilts = [15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75].map(tilt => ({ tilt, share: lineShare(isColor, tilt) }));
       const slash = tilts.reduce((best, next) => (next.share > best.share ? next : best));
       const hasSlash = slash.share >= 0.6 && slash.share > lineShare(isColor, -45) + 0.2;
       // A red ring that crosses nothing out, or a crossed-out green one, is another kind of sign
@@ -246,8 +278,11 @@ export function findSymbols({ width, height, rgb }: SignPicture): SignSymbol[] {
         .map(({ u, v, light }) => ({ u, v, dark: light < (black + white) / 2 }));
       // With nothing darker than the rest there is no shape to compare
       const contrast = (white - black) / Math.max(white, 1);
-      const letter = contrast < 0.25 ? 0 : likeness(cells, letterP);
-      const block = contrast < 0.25 || color === GREEN ? 0 : likeness(cells, octagon);
+      // On an upright sign the slash runs at 45 degrees
+      const turned = color === GREEN ? 0 : ((slash.tilt - 45) * Math.PI) / 180;
+      const fromSide = w / h < 0.85;
+      const letter = contrast < 0.25 ? 0 : likeness(cells, letterP, turned, fromSide);
+      const block = contrast < 0.25 || color === GREEN ? 0 : likeness(cells, octagon, turned, fromSide);
 
       let action: SignAction | null = null;
       if (Math.max(letter, block) >= ENOUGH && Math.abs(letter - block) >= APART) {
@@ -255,14 +290,11 @@ export function findSymbols({ width, height, rgb }: SignPicture): SignSymbol[] {
         else action = color === GREEN ? 'parking' : 'noParking';
       }
 
-      symbols.push({
-        color: color === RED ? 'red' : 'green',
-        action,
-        x: blob.left / width,
-        y: blob.top / height,
-        width: w / width,
-        height: h / height,
-      });
+      // Quebec draws the wheelchair in black and the electric car in the ring's own green
+      const shows = color === RED || action ? undefined
+        : colored / inside > 0.15 ? 'car'
+        : contrast > 0.25 ? 'wheelchair' : undefined;
+      symbols.push({ color: color === RED ? 'red' : 'green', action, ...(shows ? { shows } : {}), ...place });
     }
   }
   return symbols.sort((a, b) => a.y - b.y || a.x - b.x);
