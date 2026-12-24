@@ -1,6 +1,6 @@
-import { setLocale } from '../app/_i18n';
-import { buildStreetRecord, recordLines, recordText } from '../app/_services/parkingRecord';
-import { ParkingSession } from '../app/_types';
+import { setLocale } from '../src/i18n';
+import { buildStreetRecord, recordLines, recordText } from '../src/services/parkingRecord';
+import { ParkingSession } from '../src/types';
 
 const start = new Date(2026, 5, 10, 10, 0);
 

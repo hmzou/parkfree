@@ -17,11 +17,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
-import { t } from './_i18n';
-import { useLocale } from './_contexts/LocaleContext';
-import { useAuth } from './_contexts/AuthContext';
-import { getBundledDataset } from './_services/dataset';
-import { detectCity } from './_services/overpass';
+import { t } from '../src/i18n';
+import { useLocale } from '../src/contexts/LocaleContext';
+import { useAuth } from '../src/contexts/AuthContext';
+import { getBundledDataset } from '../src/services/dataset';
+import { detectCity } from '../src/services/overpass';
 import {
   CurbSide,
   RULES_WITH_HOURS,
@@ -34,8 +34,8 @@ import {
   snapToStreet,
   streetBearing,
   submitSignReport,
-} from './_services/ambassador';
-import { MAP_COLORS } from './_components/mapStyle';
+} from '../src/services/ambassador';
+import { MAP_COLORS } from '../src/components/mapStyle';
 
 const PHOTO_WIDTH = 960;
 

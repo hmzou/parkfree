@@ -9,12 +9,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSessionContext } from '../_contexts/SessionContext';
-import { useLocale } from '../_contexts/LocaleContext';
-import { getSessionHistory } from '../_services/firebase';
-import { ParkingSession } from '../_types';
-import { t, getLocale } from '../_i18n';
-import { ParkingRecordModal } from '../_components/ParkingRecordModal';
+import { useSessionContext } from '../../src/contexts/SessionContext';
+import { useLocale } from '../../src/contexts/LocaleContext';
+import { getSessionHistory } from '../../src/services/firebase';
+import { ParkingSession } from '../../src/types';
+import { t, getLocale } from '../../src/i18n';
+import { ParkingRecordModal } from '../../src/components/ParkingRecordModal';
 
 function formatDate(date: Date): string {
   return date.toLocaleDateString(getLocale() === 'fr' ? 'fr-CA' : 'en-CA', {

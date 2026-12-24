@@ -1,8 +1,8 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { t } from '../_i18n';
-import { SessionProvider } from '../_contexts/SessionContext';
-import { useLocale } from '../_contexts/LocaleContext';
+import { t } from '../../src/i18n';
+import { SessionProvider } from '../../src/contexts/SessionContext';
+import { useLocale } from '../../src/contexts/LocaleContext';
 
 export default function TabsLayout() {
   // Subscribe to locale changes so tab labels update when language is switched.

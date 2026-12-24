@@ -1,4 +1,4 @@
-import { nearestFreeStreet } from '../app/_services/nearestStreet';
+import { nearestFreeStreet } from '../src/services/nearestStreet';
 
 const line = (kind: string, road: string, coords: number[][]): GeoJSON.Feature => ({
   type: 'Feature',
@@ -41,7 +41,7 @@ describe('nearestFreeStreet', () => {
 });
 
 describe('prettyRoad', () => {
-  const { prettyRoad } = require('../app/_services/nearestStreet');
+  const { prettyRoad } = require('../src/services/nearestStreet');
   it('title-cases city road names', () => {
     expect(prettyRoad('GLEBE AVE')).toBe('Glebe Ave');
     expect(prettyRoad("O'CONNOR ST")).toBe("O'Connor St");
@@ -51,7 +51,7 @@ describe('prettyRoad', () => {
 });
 
 describe('prettyRoad possessives', () => {
-  const { prettyRoad } = require('../app/_services/nearestStreet');
+  const { prettyRoad } = require('../src/services/nearestStreet');
   it("keeps a possessive 's lower-case", () => {
     expect(prettyRoad("QUEEN'S WAY")).toBe("Queen's Way");
   });

@@ -12,42 +12,42 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ParkFreeMapView, ParkFreeMapViewHandle } from '../_components/ParkFreeMapView';
-import { SpotBottomSheet } from '../_components/BottomSheet';
-import { TimerBar } from '../_components/TimerBar';
-import { AddSpotModal } from '../_components/AddSpotModal';
-import { LocationSearchBar } from '../_components/LocationSearchBar';
-import { LanguageToggle } from '../_components/LanguagePicker';
-import { SearchResultCard } from '../_components/SearchResultCard';
-import { StayFinder } from '../_components/StayFinder';
-import { OverlayInfoCard, streetUntilText } from '../_components/OverlayInfoCard';
-import { buildSpotRecord, buildStreetRecord } from '../_services/parkingRecord';
-import { WinterBanner } from '../_components/WinterBanner';
-import { DirectionsModal } from '../_components/DirectionsModal';
-import { MAP_COLORS, type OverlayInfo } from '../_components/mapStyle';
+import { ParkFreeMapView, ParkFreeMapViewHandle } from '../../src/components/ParkFreeMapView';
+import { SpotBottomSheet } from '../../src/components/BottomSheet';
+import { TimerBar } from '../../src/components/TimerBar';
+import { AddSpotModal } from '../../src/components/AddSpotModal';
+import { LocationSearchBar } from '../../src/components/LocationSearchBar';
+import { LanguageToggle } from '../../src/components/LanguagePicker';
+import { SearchResultCard } from '../../src/components/SearchResultCard';
+import { StayFinder } from '../../src/components/StayFinder';
+import { OverlayInfoCard, streetUntilText } from '../../src/components/OverlayInfoCard';
+import { buildSpotRecord, buildStreetRecord } from '../../src/services/parkingRecord';
+import { WinterBanner } from '../../src/components/WinterBanner';
+import { DirectionsModal } from '../../src/components/DirectionsModal';
+import { MAP_COLORS, type OverlayInfo } from '../../src/components/mapStyle';
 import { router } from 'expo-router';
 
-import { useLocation } from '../_hooks/useLocation';
-import { useSpots } from '../_hooks/useSpots';
-import { useWinter } from '../_hooks/useWinter';
-import { useSessionContext } from '../_contexts/SessionContext';
-import { useLocale } from '../_contexts/LocaleContext';
-import { useTimer } from '../_hooks/useTimer';
-import { useParkedCar } from '../_hooks/useParkedCar';
+import { useLocation } from '../../src/hooks/useLocation';
+import { useSpots } from '../../src/hooks/useSpots';
+import { useWinter } from '../../src/hooks/useWinter';
+import { useSessionContext } from '../../src/contexts/SessionContext';
+import { useLocale } from '../../src/contexts/LocaleContext';
+import { useTimer } from '../../src/hooks/useTimer';
+import { useParkedCar } from '../../src/hooks/useParkedCar';
 
-import { ParkingSpot, Coordinate } from '../_types';
-import { t } from '../_i18n';
-import { detectCity, haversineMeters, nearestFreeSpots } from '../_services/overpass';
-import { nearestFreeStreet, NearestStreet, prettyRoad } from '../_services/nearestStreet';
-import { formatWhen } from '../_i18n/time';
-import { GeocodingResult } from '../_services/geocoding';
-import { CityLot, fetchCityLots } from '../_services/cityLots';
-import { parkedCarCoordinate } from '../_services/parkedCar';
+import { ParkingSpot, Coordinate } from '../../src/types';
+import { t } from '../../src/i18n';
+import { detectCity, haversineMeters, nearestFreeSpots } from '../../src/services/overpass';
+import { nearestFreeStreet, NearestStreet, prettyRoad } from '../../src/services/nearestStreet';
+import { formatWhen } from '../../src/i18n/time';
+import { GeocodingResult } from '../../src/services/geocoding';
+import { CityLot, fetchCityLots } from '../../src/services/cityLots';
+import { parkedCarCoordinate } from '../../src/services/parkedCar';
 import {
   getBusinessParking,
   subscribeToLotOccupancy,
   BusinessParkingRecord,
-} from '../_services/businessParking';
+} from '../../src/services/businessParking';
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
 
