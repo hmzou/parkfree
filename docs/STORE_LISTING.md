@@ -98,6 +98,19 @@ Content rating questionnaire: Utility/Navigation, no violence, no purchases. Use
 
 Suggested shots: (1) the coloured street map, (2) a street card with "Free now · park until…", (3) the nearest-free-street card, (4) parked with the timer running, (5) the paid-parking card.
 
+## Logo and social pages
+
+The images are in `docs/brand/`: `mark.svg` and `logo-on-dark.svg` / `logo-on-light.svg` (originals), `profile.png` (Instagram and Facebook picture), `facebook-cover.png`, `play-icon.png` and `play-feature-en.png` / `play-feature-fr.png`. The app's own icon, splash screen and notification icon are in `assets/`.
+
+| | Instagram | Facebook page |
+|---|---|---|
+| Name | ParkFree · Ottawa Gatineau | ParkFree |
+| Address | `parkfree.app` | `parkfreeapp` |
+| Category | App page | App page |
+| Bio | Free street parking in Ottawa & Gatineau, at a glance. / Stationnement gratuit, d'un coup d'œil. / Coming soon · Bientôt | Free street parking in Ottawa and Gatineau. Stationnement gratuit à Ottawa et à Gatineau. |
+
+Use the app's own email address on both, never a personal one.
+
 ## Before release — things only the account owner can do
 
 1. **Google Play:** finish developer account setup (identity verification) in Play Console. New personal accounts must run a **closed test with at least 12 testers for 14 days** before they can publish to production.
