@@ -14,6 +14,7 @@ ParkFree helps drivers find free street parking in Ottawa and Gatineau. This pol
 - **Parking sessions.** Start and end time, the place, the time limit, and a parking record: the street name, the rule the map showed you, where that rule came from and how precise your GPS position was. Only you can see them, in History, unless you share a record, for example to contest a ticket.
 - **Signs you add to the map.** Scanning a sign happens on your phone and the photo stays there. Only if you have an account and choose "Add this sign to the map" do we store the photo, where it was taken and which way the phone pointed. Only you and we can see those, to check the sign. What the sign says and the stretch of street it covers are public, without your name.
 - **Reports you choose to send.** "Spot is full", "Wrong colour?" and new spots, with the place you reported. They carry a scrambled code instead of your identity, which lets us spot repeated reports.
+- **Feedback you send.** Your message, the app version, your language and whether you use Android or iPhone, with a scrambled code instead of your identity. Only we can read it.
 
 ## What stays on your phone
 
@@ -62,6 +63,7 @@ ParkFree aide les conducteurs à trouver du stationnement gratuit dans la rue à
 - **Vos sessions de stationnement.** Le début et la fin, l'endroit, l'heure limite et une preuve de stationnement : le nom de la rue, la règle affichée, sa provenance et la précision du GPS. Vous seul les voyez, dans l'Historique, sauf si vous partagez une preuve, par exemple pour contester une contravention.
 - **Les panneaux que vous ajoutez à la carte.** La lecture d'un panneau se fait sur votre téléphone et la photo y reste. Nous conservons la photo, l'endroit et la direction du téléphone seulement si vous avez un compte et choisissez d'ajouter le panneau à la carte. Vous et nous sommes les seuls à les voir, pour vérifier le panneau. Ce que dit le panneau et le tronçon de rue visé sont publics, sans votre nom.
 - **Les signalements que vous envoyez.** Place pleine, mauvaise couleur et nouvelles places, avec l'endroit signalé. Ils portent un code brouillé au lieu de votre identité, qui permet de repérer les signalements répétés.
+- **Les commentaires que vous envoyez.** Votre message, la version de l'application, votre langue et votre type de téléphone (Android ou iPhone), avec un code brouillé au lieu de votre identité. Nous sommes les seuls à les lire.
 
 ## Ce qui reste sur votre téléphone
 

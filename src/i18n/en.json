@@ -210,6 +210,23 @@
     "reminderHint": "How long before the limit should we warn you?",
     "privacy": "Privacy policy"
   },
+  "feedback": {
+    "title": "Feedback",
+    "blurb": "An idea, a problem, or something you like? Tell us. Your message goes to the ParkFree team, not to other drivers.",
+    "open": "Send feedback",
+    "kind": "What is it about?",
+    "idea": "Idea",
+    "problem": "Problem",
+    "other": "Other",
+    "message": "Your message",
+    "placeholder": "What should we add, fix or change?",
+    "private": "We can’t reply here, so please leave out personal details.",
+    "send": "Send",
+    "sending": "Sending…",
+    "sent": "Feedback sent",
+    "sentDetail": "Thank you! We read every message.",
+    "failed": "Not sent"
+  },
   "reports": {
     "reportTaken": "This spot is full",
     "thanks": "Thanks for reporting!",
