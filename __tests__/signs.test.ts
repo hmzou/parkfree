@@ -94,6 +94,10 @@ describe('the words on Quebec signs', () => {
     }
     expect(parsePlate('\\P EXCEPTÉ').except).toEqual(['other']);
     // Nothing missing from these
+    for (const law of ['BY-LAW 2017-301', 'Bylaw No. 118-90', 'TOWN OF VERMILION BY-LAW 16-2004', 'RÈGLEMENT 63-04']) {
+      expect([law, parsePlate(`NO PARKING\nPRIVATE PROPERTY\n${law}`)]).toEqual([law, expect.objectContaining({ doubts: [], times: [] })]);
+    }
+    expect(parsePlate('NO PARKING\nBY-LAW 7-9').doubts).toContain('hours');
     for (const text of ['\\P 9h-23h EXCEPTE S3R (2 SECTEURS)', '\\P LUNDI - 15 AVR AU 15 NOV', 'NO PARKING 9AM-5PM ZONE 5 FINE $50', 'P 15 MIN 7h-9h LUN. MAR. ET JEU.']) {
       expect([text, parsePlate(text).doubts]).toEqual([text, []]);
     }
@@ -104,6 +108,8 @@ describe('the words on Quebec signs', () => {
 describe('what Android phones read', () => {
   it.each([
     ['1Oh30 - 1lh30\nJEUDI\nI AVRIL AU 1DEC.', { times: [{ days: [4], hours: [[630, 690]] }], season: [401, 1201], doubts: [] }],
+    ['10h30- 1lIh30\nJEUDI\nIAVRIL A 1 DEC', { times: [{ days: [4], hours: [[630, 690]] }], season: [401, 1201], doubts: [] }],
+    ['10H30-IIH30\nJEUDI', { times: [{ days: [4], hours: [[630, 690]] }], doubts: [] }],
     ['12h30-15h30\nJEUDI\nIAVRIL AU 1 DEC', { times: [{ days: [4], hours: [[750, 930]] }], season: [401, 1201], doubts: [] }],
     ['DEFENSE DE\nISTATIONNE"', { action: 'noParking', doubts: [] }],
     ['NE.STATIONNEZ PAS TE\nPAR ORDRE DU CHEF DE POLICES', { action: 'noParking', doubts: [] }],
@@ -174,6 +180,10 @@ describe('a post with several plates', () => {
       [line('LOADING ZONE', 0.5, 0.05), line('Commission scolaire', 0.3, 0.6), line('(867) 873-6555', 0.36, 0.6)],
       [ring('red', 'noParking', 0.3, 0.1), { ...ring('red', null, 0.6, 0.8), width: 0.05, height: 0.04 }],
     )).toBe('N|||delivery|');
+    const near = ring('red', 'noParking', 0.3, 0.1);
+    expect(read([], [near, { ...ring('red', 'noStopping', 0.35, 0.8), width: 0.1, height: 0.08 }])).toBe('N||||');
+    // A small one above it is on the same post
+    expect(read([], [near, { ...ring('red', 'noStopping', 0.1, 0.15), width: 0.1, height: 0.08 }])).toBe('S||||/N||||');
     // One post, with a gap in the line
     expect(read([line('7h', 0.3, 0.1), line('-9h30', 0.3, 0.6)], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:420-570|||');
   });
@@ -190,9 +200,8 @@ describe('a post with several plates', () => {
   });
 
   it('says so when a sign is too far away for its words', () => {
-    const small = { ...ring('red', 'noParking', 0.1), width: 0.03, height: 0.04 };
-    expect(parsePost([], [small])[0].doubts).toEqual(['words']);
-    expect(parsePost([], [ring('red', 'noParking', 0.1)])[0].doubts).toEqual([]);
+    expect(parsePost([], [{ ...ring('red', 'noParking', 0.1), pixels: 40 }])[0].doubts).toEqual(['words']);
+    expect(parsePost([], [{ ...ring('red', 'noParking', 0.1), pixels: 80 }])[0].doubts).toEqual([]);
   });
 
   it('starts again from the symbol when the driver corrects the words', () => {

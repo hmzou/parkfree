@@ -486,12 +486,12 @@
     "byHand": "Décrire le panneau sans photo",
     "again": "Nouvelle photo",
     "reading": "Lecture du panneau…",
-    "nothingFound": "Nous n’avons pas trouvé de panneau de stationnement sur cette photo. Approchez-vous et réessayez, ou décrivez le panneau ci-dessous.",
-    "noReader": "Ce navigateur ne peut pas lire les mots sur une photo. Écrivez-les ci-dessous et nous expliquerons le panneau.",
+    "nothingFound": "Aucun panneau de stationnement trouvé sur cette photo. Approchez-vous pour qu’il la remplisse presque, et réessayez.",
+    "noReader": "Ce navigateur ne peut pas lire les mots sur une photo. Dites-nous ci-dessous ce qu’indique le panneau.",
     "photoFailed": "La photo n’a pas fonctionné. Réessayez.",
     "cameraDenied": "ParkFree a besoin de l’appareil photo pour scanner un panneau. Autorisez-le dans les réglages du téléphone, ou décrivez le panneau sans photo.",
-    "check": "Comparez d’abord avec le panneau",
-    "checkDetail": "Un détail ci-dessous n’est pas clair. Une fois qu’il est exact, nous vous dirons si vous pouvez stationner.",
+    "check": "Comparez avec le panneau",
+    "checkDetail": "Touchez ce qui correspond ci-dessous, et nous vous dirons si vous pouvez stationner.",
     "whichSymbol": "Quel symbole y a-t-il sur le panneau?",
     "crossedOut": "Le P est-il barré en rouge?",
     "symbol": {
@@ -506,8 +506,11 @@
       "hours": "Est-ce bien les heures du panneau? Nous n’avons pas pu toutes les lire clairement.",
       "days": "Est-ce bien les jours du panneau? Nous n’avons pas pu tous les lire clairement.",
       "season": "Est-ce bien les dates du panneau? Nous n’avons pas pu toutes les lire clairement.",
-      "words": "Nous n’avons pas encore les mots de ce panneau, comme une durée ou des heures. Ajoutez-les, ou confirmez qu’il n’y a rien d’autre dessus."
+      "words": "Nous n’avons pu lire aucun mot sur ce panneau, comme des heures ou une durée. Touchez le bon."
     },
+    "whatElse": "Que dit d’autre le panneau?",
+    "usual": "Ou est-ce un de ceux-ci?",
+    "noneOfThese": "Aucun de ceux-ci",
     "right": "C’est exact",
     "correct": "Corriger",
     "official": "Panneau officiel %{code} : %{name}",
@@ -560,8 +563,13 @@
       "sourceON": "Dessins simplifiés. Source : Ontario Traffic Manual, Book 5. Touchez un panneau pour voir l’original.",
       "sourceQC": "Dessins simplifiés. Source : ministère des Transports du Québec. Touchez un panneau pour voir l’original."
     },
+    "closer": "Approchez-vous un peu",
+    "closerDetail": "Le panneau n’est pas assez clair sur cette photo. Placez-vous plus près, face à lui, et nous le lirons pour vous.",
+    "takeCloser": "Reprendre de plus près",
+    "pickMyself": "Choisir le panneau moi-même",
+    "unclear": "Un panneau que nous ne distinguons pas",
     "pick": "Choisissez le symbole du panneau",
-    "pickDetail": "Nous vous dirons ensuite si vous pouvez stationner. Écrivez aussi les mots du panneau : les heures et les jours comptent.",
+    "pickDetail": "Touchez ensuite ce qu’il dit d’autre, comme les heures, et nous vous dirons si vous pouvez stationner.",
     "done": "Terminé",
     "remove": "Retirer ce panneau"
   }

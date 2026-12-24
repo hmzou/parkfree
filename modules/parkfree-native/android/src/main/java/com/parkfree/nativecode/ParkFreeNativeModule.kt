@@ -3,6 +3,7 @@ package com.parkfree.nativecode
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -33,12 +34,15 @@ class ParkFreeNativeModule : Module() {
       }
     }
 
-    AsyncFunction("readText") Coroutine { photo: Uri ->
-      withContext(Dispatchers.Default) { SignReader(context).text(photo) }
+    AsyncFunction("readText") Coroutine { photo: Uri, part: List<Float>? ->
+      withContext(Dispatchers.Default) { SignReader(context).text(photo, part?.let(::toRect)) }
     }
 
-    AsyncFunction("readPixels") Coroutine { photo: Uri, longSide: Int ->
-      withContext(Dispatchers.Default) { SignReader(context).pixels(photo, longSide) }
+    AsyncFunction("readPixels") Coroutine { photo: Uri, longSide: Int, part: List<Float>? ->
+      withContext(Dispatchers.Default) { SignReader(context).pixels(photo, longSide, part?.let(::toRect)) }
     }
   }
+
+  /** From x, y, width and height */
+  private fun toRect(part: List<Float>) = part.let { (x, y, width, height) -> RectF(x, y, x + width, y + height) }
 }

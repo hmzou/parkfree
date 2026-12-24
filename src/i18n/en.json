@@ -486,12 +486,12 @@
     "byHand": "Describe the sign without a photo",
     "again": "New photo",
     "reading": "Reading the sign…",
-    "nothingFound": "We couldn't find a parking sign on this photo. Get closer and try again, or describe the sign below.",
-    "noReader": "This browser can't read the words on a photo. Type them below and we'll explain the sign.",
+    "nothingFound": "No parking sign found on this photo. Get closer, so it fills most of the photo, and try again.",
+    "noReader": "This browser can't read the words on a photo. Tell us below what the sign says.",
     "photoFailed": "The photo didn't work. Try again.",
     "cameraDenied": "ParkFree needs the camera to scan a sign. Allow it in your phone's settings, or describe the sign without a photo.",
-    "check": "Compare this with the sign first",
-    "checkDetail": "Something below isn't clear. Once it's right, we'll tell you if you can park.",
+    "check": "Compare with the sign",
+    "checkDetail": "Tap what matches below, and we'll tell you if you can park.",
     "whichSymbol": "Which symbol is on the sign?",
     "crossedOut": "Is the P crossed out in red?",
     "symbol": {
@@ -506,8 +506,11 @@
       "hours": "Are these the hours on the sign? We couldn't read them all clearly.",
       "days": "Are these the days on the sign? We couldn't read them all clearly.",
       "season": "Are these the dates on the sign? We couldn't read them all clearly.",
-      "words": "We have no words for this sign yet, such as a time limit or hours. Add them, or tell us there's nothing more on it."
+      "words": "We couldn't read any words on this sign, such as hours or a time limit. Tap the right one."
     },
+    "whatElse": "What else does the sign say?",
+    "usual": "Or is it one of these?",
+    "noneOfThese": "None of these",
     "right": "That's right",
     "correct": "Correct it",
     "official": "Official sign %{code}: %{name}",
@@ -560,8 +563,13 @@
       "sourceON": "Simplified drawings. Source: Ontario Traffic Manual, Book 5. Tap a sign to see the original.",
       "sourceQC": "Simplified drawings. Source: Quebec's Ministry of Transport. Tap a sign to see the original."
     },
+    "closer": "Get a little closer",
+    "closerDetail": "The sign isn't clear enough on this photo. Stand closer, facing it, and we'll read it for you.",
+    "takeCloser": "Take a closer photo",
+    "pickMyself": "Pick the sign myself",
+    "unclear": "A sign we can't make out",
     "pick": "Pick the symbol on the sign",
-    "pickDetail": "Then we'll tell you if you can park. Add the words on the sign too: the hours and days matter.",
+    "pickDetail": "Then tap what else it says, such as the hours, and we'll tell you if you can park.",
     "done": "Done",
     "remove": "Remove this sign"
   }

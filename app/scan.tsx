@@ -24,7 +24,7 @@ import { readPhoto } from '../src/services/signs/photo';
 import { pointOnStreet, snapToStreet } from '../src/services/signs/placement';
 import { encodeSign } from '../src/services/signs/plate';
 import { signVerdict } from '../src/services/signs/rules';
-import { newPlate, provinceOf, ruleOf, rulesHere, ScannedPlate, scanPlates } from '../src/services/signs/scan';
+import { isTooFar, needsCheck, newPlate, provinceOf, ruleOf, rulesHere, ScannedPlate, scanPlates } from '../src/services/signs/scan';
 import { streetParking } from '../src/services/streetParking';
 
 type Photo = { uri: string; source: 'camera' | 'gallery' };
@@ -107,9 +107,9 @@ export default function ScanScreen() {
       void (position ?? readPosition()).then(setPhone);
       const seen = await readPhoto(uri);
       const found = scanPlates(seen);
-      setPlates(found.length > 0 ? found : [newPlate()]);
       if (!seen.lines) setNotice('noReader');
-      else if (found.length === 0) setNotice('nothingFound');
+      else if (found.length === 0) return setNotice('nothingFound');
+      setPlates(found.length > 0 ? found : [newPlate()]);
     } catch (err) {
       console.warn('Sign photo failed:', err);
       setNotice('photoFailed');
@@ -148,7 +148,9 @@ export default function ScanScreen() {
   // ─── Screen ─────────────────────────────────────────────────────────────────
 
   const start = !plates && !reading;
-  const noSymbol = plates?.some(plate => plate.here && ruleOf(plate) === null);
+  const unclear = plates?.filter(plate => plate.here && needsCheck(plate)) ?? [];
+  // Another photo comes first: reading the sign is the app's job, not the driver's
+  const question = unclear.some(isTooFar) ? 'closer' : unclear.some(plate => ruleOf(plate) === null) ? 'pick' : 'check';
   return (
     <KeyboardSafe style={styles.root}>
       <ScrollView
@@ -160,7 +162,7 @@ export default function ScanScreen() {
           <CloseButton onPress={close} />
         </View>
 
-        {photo && !start && <Image source={{ uri: photo.uri }} style={styles.photo} resizeMode="contain" accessibilityIgnoresInvertColors />}
+        {photo && (!start || notice === 'nothingFound') && <Image source={{ uri: photo.uri }} style={styles.photo} resizeMode="contain" accessibilityIgnoresInvertColors />}
         {reading && (
           <View style={styles.reading}>
             <ActivityIndicator color={COLORS.accent} />
@@ -176,13 +178,17 @@ export default function ScanScreen() {
 
         {start && (
           <>
-            <Text style={styles.body}>{t('scan.intro')}</Text>
-            {(['close', 'all', 'arrow'] as const).map(tip => (
-              <View key={tip} style={styles.tip}>
-                <Ionicons name="checkmark" size={18} color={COLORS.accent} />
-                <Text style={[styles.body, cardStyles.grow]}>{t(`scan.tip.${tip}`)}</Text>
-              </View>
-            ))}
+            {notice !== 'nothingFound' && (
+              <>
+                <Text style={styles.body}>{t('scan.intro')}</Text>
+                {(['close', 'all', 'arrow'] as const).map(tip => (
+                  <View key={tip} style={styles.tip}>
+                    <Ionicons name="checkmark" size={18} color={COLORS.accent} />
+                    <Text style={[styles.body, cardStyles.grow]}>{t(`scan.tip.${tip}`)}</Text>
+                  </View>
+                ))}
+              </>
+            )}
             <Button label={t('scan.takePhoto')} icon="camera" kind="solid" onPress={() => void scan('camera')} />
             <Button label={t('scan.choosePhoto')} icon="images-outline" onPress={() => void scan('gallery')} />
             <Button label={t('scan.byHand')} icon="create-outline" onPress={describeByHand} />
@@ -198,8 +204,11 @@ export default function ScanScreen() {
               </RulePanel>
             ) : (
               <View style={styles.check}>
-                <Text style={styles.checkTitle}>{t(noSymbol ? 'scan.pick' : 'scan.check')}</Text>
-                <Text style={cardStyles.line}>{t(noSymbol ? 'scan.pickDetail' : 'scan.checkDetail')}</Text>
+                <Text style={styles.checkTitle}>{t(`scan.${question}`)}</Text>
+                <Text style={cardStyles.line}>{t(`scan.${question}Detail`)}</Text>
+                {question === 'closer' && (
+                  <Button label={t('scan.takeCloser')} icon="camera" kind="solid" color={COLORS.warn} onPress={() => void scan('camera')} />
+                )}
               </View>
             )}
 
@@ -308,7 +317,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,179,0,0.12)',
     borderRadius: 10,
     padding: 12,
-    gap: 4,
+    gap: 6,
   },
   checkTitle: {
     color: COLORS.warn,

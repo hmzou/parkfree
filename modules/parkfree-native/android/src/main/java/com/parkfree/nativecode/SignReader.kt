@@ -3,7 +3,10 @@ package com.parkfree.nativecode
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import android.graphics.Matrix
+import android.graphics.Rect
+import android.graphics.RectF
 import android.media.ExifInterface
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
@@ -20,13 +23,18 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Enough detail for a sign's small print from a few metres away, without filling the phone's memory */
 private const val READING_SIZE = 2400
+/** Small print is easier to read enlarged */
+private const val CLOSE_UP_SIZE = 1200
 
-/** Reads a photographed sign on the phone itself. Nothing is sent anywhere. */
+/**
+ * Reads a photographed sign on the phone itself. Nothing is sent anywhere.
+ * A `part` of a photo is given as shares of its width and height, from its top left corner.
+ */
 class SignReader(private val context: Context) {
 
-  /** Lines of text, with their places as shares of the photo's width and height */
-  suspend fun text(photo: Uri): List<Map<String, Any>> {
-    val bitmap = load(photo, READING_SIZE)
+  /** Lines of text, with their places as shares of the width and height of what was read */
+  suspend fun text(photo: Uri, part: RectF?): List<Map<String, Any>> {
+    val bitmap = if (part == null) load(photo, READING_SIZE) else closeUp(photo, part).let { scaled(it, CLOSE_UP_SIZE) }
     return recognise(bitmap).textBlocks.flatMap { it.lines }.mapNotNull { line ->
       line.boundingBox?.let { box ->
         mapOf(
@@ -41,8 +49,10 @@ class SignReader(private val context: Context) {
   }
 
   /** A small copy: width and height in two bytes each, low byte first, then red, green, blue for each pixel */
-  fun pixels(photo: Uri, longSide: Int): ByteArray {
-    val bitmap = load(photo, longSide)
+  fun pixels(photo: Uri, longSide: Int, part: RectF?): ByteArray {
+    val bitmap = if (part == null) load(photo, longSide) else closeUp(photo, part).let {
+      if (max(it.width, it.height) > longSide) scaled(it, longSide) else it
+    }
     val (width, height) = bitmap.width to bitmap.height
     val colors = IntArray(width * height)
     bitmap.getPixels(colors, 0, width, 0, 0, width, height)
@@ -72,20 +82,47 @@ class SignReader(private val context: Context) {
     while (max(size.outWidth, size.outHeight) / (reduced.inSampleSize * 2) >= longSide) reduced.inSampleSize *= 2
     val decoded = open(photo).use { BitmapFactory.decodeStream(it, null, reduced) }
       ?: throw FileNotFoundException("Not a photo: $photo")
-    val degrees = open(photo).use {
-      when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-        else -> 0f
-      }
-    }
     val scale = min(1f, longSide.toFloat() / max(decoded.width, decoded.height))
-    val upright = Matrix().apply {
+    return changed(decoded, scale, turn(photo))
+  }
+
+  /** Part of the photo the right way up, in full detail. Decodes no more than that part. */
+  private fun closeUp(photo: Uri, part: RectF): Bitmap {
+    val degrees = turn(photo)
+    val stored = RectF(part).also { Matrix().apply { setRotate(-degrees, 0.5f, 0.5f) }.mapRect(it) }
+    @Suppress("DEPRECATION") // Its replacement needs Android 12
+    val decoder = open(photo).use { BitmapRegionDecoder.newInstance(it, false) }
+      ?: throw FileNotFoundException("Not a photo: $photo")
+    val (width, height) = decoder.width to decoder.height
+    val area = Rect(
+      (stored.left * width).toInt(), (stored.top * height).toInt(),
+      (stored.right * width).toInt(), (stored.bottom * height).toInt()
+    )
+    if (!area.intersect(0, 0, width, height)) throw IllegalArgumentException("Not a part of the photo: $part")
+    val piece = decoder.decodeRegion(area, null)
+    decoder.recycle()
+    return changed(piece, 1f, degrees)
+  }
+
+  /** How far a stored photo has to be turned clockwise to be upright */
+  private fun turn(photo: Uri): Float = open(photo).use {
+    when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+      ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+      ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+      ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+      else -> 0f
+    }
+  }
+
+  private fun scaled(bitmap: Bitmap, longSide: Int): Bitmap =
+    changed(bitmap, longSide.toFloat() / max(bitmap.width, bitmap.height), 0f)
+
+  private fun changed(bitmap: Bitmap, scale: Float, degrees: Float): Bitmap {
+    val change = Matrix().apply {
       postScale(scale, scale)
       postRotate(degrees)
     }
-    return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, upright, true)
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, change, true)
   }
 
   private suspend fun recognise(bitmap: Bitmap): Text {

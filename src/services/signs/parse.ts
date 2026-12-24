@@ -72,6 +72,8 @@ export function normaliseSign(text: string): string {
     .replace(/[•·*_"“”«»]/g, ' ')
     .replace(/(\d)O(?=[\dH:\s-]|$)/g, '$10')
     .replace(/(^|[^A-Z])O(?=\d)/g, '$10')
+    // "1lIh30" and "IIh30" are both 11h30
+    .replace(/(^|[^A-Z\d'])[1IL|]{2,3}(?=\s?(?:H\b|H\d|:\d\d|[AP]\.?M\b))/g, (_, before) => `${before}11`)
     .replace(/(^|[^A-Z'])[IL|](?=\d?\s?(?:H\b|H\d|:\d|[AP]\.?M|MIN|-\s?\d))/g, '$11')
     // "I AVRIL AU IDEC". MAR is left out: it can be a Tuesday
     .replace(/(^|[^A-Z0-9'])[IL|]\s?(?=(?:JANV|FEV|MARS|AVR|MAI|JUIN|JUIL|AOUT|SEPT|OCT|NOV|DEC)[A-Z]*\b)/g, '$11 ')
@@ -173,6 +175,8 @@ const OTHER_NUMBERS = new RegExp([
   "\\b(?:ZONES?|SECTEURS?|SECTORS?|AREA|PERMIS|PERMITS?|NO|NUMERO|VIGNETTES?|ROUTE|HWY|HIGHWAY|FINE|AMENDE|SPACES?|PLACES?)\\b[\\s#.:$]*\\d+",
   "[#$]\\s?\\d+(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?\\s?(?:\\$|M\\b|METRES?|METERS?|PIEDS|FEET|FT|KM|TONNES?|T\\b|KG|SPACES?|PLACES?|SECTEURS?|ZONES?|VEHICULES?|VEHICLES?|AUTOBUS|BUS(?:ES)?|TAXIS?)",
   `\\d{1,2}\\s*${MONTH}|${MONTH}\\s*\\d{1,2}`,
+  // "BY-LAW 2017-301" or "REGLEMENT 63-04", which no hours look like
+  "\\b(?:BY[ -]?LAWS?|REGLEMENTS?)\\b(?: (?:MUNICIPAL|NUMERO|NUMBER|NO)\\b\\.?)*[\\s#.:]*(?:\\d{3,}(?:\\s?[-/]\\s?\\d+)?|(?:\\d{1,2}\\s?[-/]\\s?\\d{3,}|(?:2[5-9]|[3-9]\\d)\\s?[-/]\\s?\\d\\d))",
   // A house number, but not "1830-24H"
   "\\bS3R\\b|(?:^|[^-\\d])\\d{3,}(?!\\d|\\s?-)",
 ].join('|'), 'g');
@@ -187,6 +191,7 @@ const NOISE = new Set((
   + 'LES DES DU DE LA LE AUX AU ET AVEC POUR SUR OU PAR EST SECTEUR SECTEURS SECTOR AREA STAND ARRET STOP SIGN VEHICULE VEHICULES VEHICLE VEHICLES '
   + 'SIDE SIDES THIS COTE COTES DEUX BOTH FINE AMENDE VOITURE VOITURES CARS CAR STREET RUE WINTER HIVER SNOW NEIGE ROUTE DISPLAY AFFICHEZ PHONE '
   + 'MARCHE PICTO PICTOGRAMME JOURS JOUR DAYS DAY SEMAINE WEEK WHILE EN TEMPORAIRE TEMPORARY PERSONNES PERSONS ENTRE BETWEEN FROM NON NOT '
+  + 'BYLAW BYLAWS LAW LAWS REGLEMENT REGLEMENTS MUNICIPAL PRIVATE PRIVE PRIVEE PROPERTY PROPRIETE TERRAIN CITY TOWN VILLE '
   + 'HERE ICI VIOLATORS CONTREVENANTS WILL SERONT TICKETED TAGGED OWNER OWNERS EXPENSE FRAIS DEPENS PROPRIETAIRE PROPRIETAIRES'
 ).split(' '));
 

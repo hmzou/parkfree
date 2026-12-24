@@ -39,6 +39,18 @@ describe('findSymbols', () => {
     expect(findSymbols(photo([{ ring: BLUE, inside: () => false, slash: false, square: true, ...at }]))).toEqual([]);
   });
 
+  it('knows the narrow P of some red signs, but takes no such letter for permission to park', () => {
+    const narrow: Shape = (u, v) => letterP((u + 0.05) * 1.4, v);
+    expect(actions(photo([{ ring: RED, inside: narrow, slash: true, ...at }]))).toEqual(['noParking']);
+    expect(actions(photo([{ ring: GREEN, inside: narrow, slash: false, ...at }]))).toEqual([null]);
+  });
+
+  it('measures how large a sign is on the photo', () => {
+    const pixelsAt = (radius: number) => findSymbols(photo([{ ring: RED, inside: letterP, slash: true, ...at, radius }]))[0].pixels;
+    expect(Math.abs(pixelsAt(34)! - 68)).toBeLessThan(4);
+    expect(Math.abs(pixelsAt(25)! - 50)).toBeLessThan(4);
+  });
+
   it('is unsure about other crossed-out signs', () => {
     expect(actions(photo([{ ring: RED, inside: turnArrow, slash: true, ...at }]))).toEqual([null]);
     expect(actions(photo([{ ring: RED, inside: () => false, slash: true, ...at }]))).toEqual([null]);

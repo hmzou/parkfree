@@ -1,15 +1,11 @@
 import { readPixels, readText } from '../native';
-import type { SignLine } from './post';
-import { PICTURE_SIZE, SignPicture } from './symbol';
+import { Look, readSigns } from './closeUp';
+import { CLOSE_UP_SIZE, findSymbols, PICTURE_SIZE } from './symbol';
 
-export interface PhotoReading {
-  /** Null when this device can't read text on a photo */
-  lines: SignLine[] | null;
-  picture: SignPicture | null;
-}
-
-/** What the phone itself can see on a photo: lines of text, and its colours. */
-export async function readPhoto(uri: string): Promise<PhotoReading> {
-  const [lines, picture] = await Promise.all([readText(uri), readPixels(uri, PICTURE_SIZE)]);
-  return { lines, picture };
+/** What the phone itself can see on a photo: lines of text, and the symbols of parking signs. */
+export function readPhoto(uri: string): Promise<Look> {
+  return readSigns(async part => {
+    const [lines, picture] = await Promise.all([readText(uri, part), readPixels(uri, part ? CLOSE_UP_SIZE : PICTURE_SIZE, part)]);
+    return { lines, symbols: picture ? findSymbols(picture) : [] };
+  });
 }

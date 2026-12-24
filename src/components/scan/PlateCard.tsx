@@ -4,8 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { getLocale, t } from '../../i18n';
 import { officialSign, Province } from '../../services/signs/catalogue';
 import { plateDetails, plateTitle } from '../../services/signs/describe';
-import type { Group, SignAction } from '../../services/signs/plate';
-import { correctScan, needsCheck, ruleOf, ScannedPlate } from '../../services/signs/scan';
+import type { Group, SignAction, SignPlate } from '../../services/signs/plate';
+import { correctScan, isTooFar, needsCheck, ruleOf, ScannedPlate } from '../../services/signs/scan';
+import { usualSigns } from '../../services/signs/usual';
 import { SignDrawing } from '../SignDrawing';
 import { Button, ButtonRow, cardStyles, CloseButton, COLORS } from '../ui';
 
@@ -29,6 +30,11 @@ const DRAWING = 36;
 const CHOICE_FRAME = DRAWING + 25;
 const LONGEST_WORD = 88;
 
+/** What sets a sign apart from others with its symbol */
+function linesOf(sign: SignPlate): string[] {
+  return [...(sign.action === 'parking' ? [plateTitle(sign)] : []), ...plateDetails(sign)];
+}
+
 interface Props {
   plate: ScannedPlate;
   province: Province;
@@ -42,12 +48,15 @@ interface Props {
 export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange, onRemove }) => {
   const rule = ruleOf(plate);
   const { fontScale } = useWindowDimensions();
-  // Stays open once the symbol is picked: the words come next
-  const [open, setOpen] = useState(rule === null || plate.doubts.includes('words'));
+  const tooFar = isTooFar(plate);
+  // Picking a symbol and typing words is for what neither the photo nor the usual signs could settle
+  const [open, setOpen] = useState(rule === null && !tooFar);
   const unsure = rule !== null && needsCheck(plate);
   // Without its words, "at any time" would be a guess
-  const known = unsure && plate.doubts.includes('words') ? null : rule;
-  const official = known && officialSign(known, province);
+  const wordless = unsure && plate.doubts.includes('words');
+  const known = wordless ? null : rule;
+  const usual = open ? [] : usualSigns(plate, province);
+  const official = known && !unsure && officialSign(known, province);
   const locale = getLocale() === 'fr' ? 'fr' : 'en';
 
   return (
@@ -56,7 +65,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
         {rule && <SignDrawing sign={rule} />}
         <View style={cardStyles.grow}>
           <Text style={cardStyles.title} accessibilityRole="header">
-            {rule ? plateTitle(rule) : t(plate.actionFrom === 'letter' ? 'scan.crossedOut' : 'scan.whichSymbol')}
+            {rule ? plateTitle(rule) : t(tooFar ? 'scan.unclear' : plate.actionFrom === 'letter' ? 'scan.crossedOut' : 'scan.whichSymbol')}
           </Text>
           {known && plateDetails(known).map(line => <Text key={line} style={styles.detail}>{line}</Text>)}
         </View>
@@ -72,23 +81,57 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
         </TouchableOpacity>
       )}
 
-      {unsure && (
+      {tooFar && (
+        <Button
+          label={t('scan.pickMyself')}
+          icon="create-outline"
+          onPress={() => {
+            onChange({ ...plate, small: false });
+            setOpen(rule === null);
+          }}
+        />
+      )}
+      {unsure && !tooFar && (
         <View style={styles.doubts}>
           {plate.doubts.map(doubt => (
             <View key={doubt} style={styles.doubt}>
               <Ionicons name="alert-circle" size={17} color={COLORS.warn} />
-              <Text style={styles.doubtText}>{t(`scan.doubt.${doubt}`)}</Text>
+              <Text style={styles.doubtText}>{t(doubt === 'words' && !plate.symbol ? 'scan.whatElse' : `scan.doubt.${doubt}`)}</Text>
             </View>
           ))}
+          {!wordless && usual.length > 0 && <Text style={styles.label}>{t('scan.usual')}</Text>}
+          {usual.map(sign => (
+            <TouchableOpacity
+              key={sign.text}
+              style={styles.usual}
+              onPress={() => onChange(sign)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+            >
+              <View style={cardStyles.grow}>
+                {linesOf(ruleOf(sign)!).map((line, i) => <Text key={line} style={i > 0 ? styles.detail : styles.usualText}>{line}</Text>)}
+              </View>
+              <Ionicons name="chevron-forward" size={17} color={COLORS.warn} />
+            </TouchableOpacity>
+          ))}
           <ButtonRow>
-            <Button
-              label={t('scan.right')}
-              icon="checkmark"
-              color={COLORS.warn}
-              onPress={() => onChange({ ...plate, confirmed: true })}
-              style={cardStyles.share}
-            />
-            {!open && <Button label={t('scan.correct')} icon="create-outline" onPress={() => setOpen(true)} style={cardStyles.share} />}
+            {!wordless && (
+              <Button
+                label={t('scan.right')}
+                icon="checkmark"
+                color={COLORS.warn}
+                onPress={() => onChange({ ...plate, confirmed: true })}
+                style={cardStyles.share}
+              />
+            )}
+            {!open && (
+              <Button
+                label={t(wordless ? 'scan.noneOfThese' : 'scan.correct')}
+                icon="create-outline"
+                onPress={() => setOpen(true)}
+                style={cardStyles.share}
+              />
+            )}
           </ButtonRow>
         </View>
       )}
@@ -102,7 +145,10 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
                 <TouchableOpacity
                   key={key}
                   style={[styles.choice, { flexBasis: CHOICE_FRAME + LONGEST_WORD * fontScale }, selected && styles.chosen]}
-                  onPress={() => onChange(correctScan(plate, { seen: { action, reserved } }))}
+                  onPress={() => {
+                    onChange(correctScan(plate, { seen: { action, reserved } }));
+                    if (rule === null) setOpen(false);
+                  }}
                   activeOpacity={0.8}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
@@ -133,7 +179,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
           <Text style={styles.link}>{t(open ? 'scan.done' : 'scan.correct')}</Text>
         </TouchableOpacity>
       )}
-      {plate.unread.length > 0 && <Text style={cardStyles.subtitle}>{t('scan.unused', { words: plate.unread.join(', ') })}</Text>}
+      {!tooFar && plate.unread.length > 0 && <Text style={cardStyles.subtitle}>{t('scan.unused', { words: plate.unread.join(', ') })}</Text>}
 
       {several && (
         <View style={styles.here}>
@@ -182,6 +228,23 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 19,
     flex: 1,
+  },
+  usual: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 44,
+    borderWidth: 1.5,
+    borderColor: COLORS.line,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  usualText: {
+    color: COLORS.text,
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: '600',
   },
   choices: {
     flexDirection: 'row',

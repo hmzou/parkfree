@@ -1,8 +1,7 @@
 import type { Province } from './catalogue';
+import type { Look } from './closeUp';
 import type { SignPlate } from './plate';
 import { completePlates, Correction, correctPlate, emptyPlate, parsePost, ReadPlate } from './post';
-import type { PhotoReading } from './photo';
-import { findSymbols } from './symbol';
 
 /** One plate of the scanned post, with what the driver said about it. */
 export interface ScannedPlate extends ReadPlate {
@@ -11,14 +10,22 @@ export interface ScannedPlate extends ReadPlate {
   here: boolean;
   /** The driver compared the doubtful parts with the sign */
   confirmed: boolean;
+  /** The photo shows its symbol small, from the side or not at all */
+  small: boolean;
 }
 
 let lastId = 0;
 
-export function newPlate(plate: ReadPlate = emptyPlate()): ScannedPlate {
+export function newPlate(plate: ReadPlate = emptyPlate(), small = false): ScannedPlate {
   lastId += 1;
-  return { ...plate, id: lastId, here: true, confirmed: false };
+  return { ...plate, id: lastId, here: true, confirmed: false, small };
 }
+
+/** On the test photos, every printed sign that was misread had a ring narrower than this, in pixels. */
+const CLEAR = 120;
+
+/** A sign without a symbol, such as "NO PARKING", is clear once its words are. */
+const isSmall = ({ symbol, action }: ReadPlate) => (symbol ? (symbol.pixels ?? CLEAR) < CLEAR : action === null);
 
 const wordless = (plate: ScannedPlate): ScannedPlate => ({ ...plate, doubts: [...new Set([...plate.doubts, 'words' as const])] });
 
@@ -26,18 +33,18 @@ const wordless = (plate: ScannedPlate): ScannedPlate => ({ ...plate, doubts: [..
  * The plates on a photo. Empty when nothing on it looks like a parking sign.
  * Without a text reader the symbols alone never give an answer: the words matter.
  */
-export function scanPlates({ lines, picture }: PhotoReading): ScannedPlate[] {
-  const plates = parsePost(lines ?? [], picture ? findSymbols(picture) : []);
+export function scanPlates({ lines, symbols }: Pick<Look, 'lines' | 'symbols'>): ScannedPlate[] {
+  const plates = parsePost(lines ?? [], symbols);
   const speaks = plates.some(plate => (
     plate.symbol !== null || plate.action !== null || plate.times.length > 0 || plate.limit !== null || plate.except.length > 0
   ));
   if (!speaks) return [];
-  return plates.map(plate => (lines ? newPlate(plate) : wordless(newPlate(plate))));
+  return plates.map(plate => (lines ? newPlate(plate, isSmall(plate)) : wordless(newPlate(plate))));
 }
 
-/** New words can bring new doubts, so an earlier "that's right" no longer counts. */
+/** New words can bring new doubts, so an earlier "that's right" no longer counts. The driver sees the sign better than any photo. */
 export function correctScan(plate: ScannedPlate, correction: Correction): ScannedPlate {
-  const corrected = { ...plate, ...correctPlate(plate, correction), confirmed: false };
+  const corrected = { ...plate, ...correctPlate(plate, correction), confirmed: false, small: false };
   // Picking the symbol doesn't say what else is on the sign
   return !corrected.text && plate.doubts.includes('words') ? wordless(corrected) : corrected;
 }
@@ -49,6 +56,11 @@ export function ruleOf(plate: ScannedPlate): SignPlate | null {
 
 export function needsCheck(plate: ScannedPlate): boolean {
   return ruleOf(plate) === null || (plate.doubts.length > 0 && !plate.confirmed);
+}
+
+/** Not clear, and a photo from closer can tell */
+export function isTooFar(plate: ScannedPlate): boolean {
+  return plate.small && needsCheck(plate);
 }
 
 /** The rules for the driver's own spot. Null while one of them still needs a look: never guess. */
