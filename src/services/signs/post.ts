@@ -172,14 +172,22 @@ function meaningful(symbols: SignSymbol[]): SignSymbol[] {
   return real.filter(symbol => symbol.height > largest * 0.4);
 }
 
+/** Without the maker's codes, such as "PP-AJ" in tiny print, which look like days cut short. */
+function withoutCodes(lines: SignLine[]): SignLine[] {
+  const heights = lines.map(line => line.height).sort((a, b) => a - b);
+  const usual = heights[Math.floor(heights.length / 2)];
+  return lines.filter(({ text, height }) => height > usual * 0.3 || !/^\s*[A-Z]{2}\s?-\s?[A-Z]{2}\s*$/.test(text));
+}
+
 /** The plates on a post, top to bottom. */
-export function parsePost(lines: SignLine[], found: SignSymbol[] = []): ReadPlate[] {
+export function parsePost(read: SignLine[], found: SignSymbol[] = []): ReadPlate[] {
+  const lines = withoutCodes(read);
   const symbols = meaningful(found);
   const pieces: Piece[] = [
     ...lines.filter(line => normaliseSign(line.text) !== '').map(line => ({ ...line })),
     ...symbols.map(symbol => ({ x: symbol.x, y: symbol.y, width: symbol.width, height: symbol.height, symbol })),
   ];
-  const read = posts(pieces).map(post => columns(post).flatMap(column => {
+  const perPost = posts(pieces).map(post => columns(post).flatMap(column => {
     const drafts: Draft[] = [];
     for (const piece of inReadingOrder(column)) {
       const draft = drafts[drafts.length - 1];
@@ -201,8 +209,8 @@ export function parsePost(lines: SignLine[], found: SignSymbol[] = []): ReadPlat
     return drafts.map(draft => ({ plate: finish(draft), silent: !draft.symbol }));
   }));
   // A shop front or a street name next to the post says nothing about parking
-  const speaks = read.filter(post => post.some(({ plate, silent }) => plate.action !== null || !silent || !isEmpty(plate)));
-  return (speaks.length > 0 ? speaks : read).flat().map(({ plate }) => plate);
+  const speaks = perPost.filter(post => post.some(({ plate, silent }) => plate.action !== null || !silent || !isEmpty(plate)));
+  return (speaks.length > 0 ? speaks : perPost).flat().map(({ plate }) => plate);
 }
 
 /** The same for words typed by hand, one line of the sign per line. */

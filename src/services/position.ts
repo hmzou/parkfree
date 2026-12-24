@@ -33,7 +33,9 @@ export async function readPosition(): Promise<PhonePosition | null> {
   const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
   if (permission?.status !== 'granted') return null;
   const [position, headingDeg] = await Promise.all([
-    within(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest }), POSITION_TIMEOUT_MS),
+    within(Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Highest, mayShowUserSettingsDialog: false,
+    }), POSITION_TIMEOUT_MS),
     readHeading(),
   ]);
   if (!position) return null;

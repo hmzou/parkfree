@@ -73,13 +73,13 @@ function metresApart(a: Coordinate, b: Coordinate): number {
 }
 
 export default function MapScreen() {
-  const { locale } = useLocale();
+  const { locale, hasChosen } = useLocale();
   const insets = useSafeAreaInsets();
   const wide = useWindowDimensions().width >= WIDE_SCREEN;
   const toast = useToast();
   const now = useNow();
 
-  const { coordinate, accuracyMeters, permissionStatus, locating, locate } = useLocation();
+  const { coordinate, accuracyMeters, permissionStatus, locating, locate } = useLocation(hasChosen);
   const { status: winter, context: rules, checked: winterChecked } = useWinter(now);
   const { spots, overlays, streets, signs, takenSpots, reportCounts, dataAsOf } = useSpots(now, rules);
   const { session, stopParking } = useSessionContext();

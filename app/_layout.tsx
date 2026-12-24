@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
@@ -20,11 +21,16 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 function Screens() {
   const { ready } = useLocale();
+  const [icons, setIcons] = useState(false);
+
+  useEffect(() => {
+    void Ionicons.loadFont().catch(() => null).then(() => setIcons(true));
+  }, []);
 
   // Not before the saved language is known, so the first screen isn't in the wrong one
   useEffect(() => {
-    if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
+    if (ready && icons) void SplashScreen.hideAsync();
+  }, [ready, icons]);
 
   return (
     <>
