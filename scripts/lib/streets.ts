@@ -1,0 +1,150 @@
+/**
+ * Turns the raw street lines into one answer per curb: every line gets its
+ * official road name, permit area and winter-ban exemption, and where two
+ * sources cover the same block only the better one is kept.
+ */
+import { OTHER_SIDE } from '../curbs';
+import { compactLine, coveredShare, coveringSource, lineParts, segmentIndex, toLineGeometry } from './geometry';
+import { sameRoad } from './roadNames';
+
+type Street = GeoJSON.Feature;
+type Properties = Record<string, string | number>;
+
+const props = (street: Street) => (street.properties ?? {}) as Properties;
+const withProps = (street: Street, properties: Properties): Street => ({ ...street, properties });
+
+/** Mapped streets and the City's centrelines are rarely farther apart than this */
+const SAME_ROAD_METRES = 12;
+/** Meters are drawn along the curb, not the centreline */
+const CURB_TO_ROAD_METRES = 20;
+/** How much of a block another line must follow to speak for it */
+const HALF = 0.5;
+
+// ─── Names ────────────────────────────────────────────────────────────────────
+
+/** One street, one name: lines take the name of the official road they follow, unless theirs is another road's. */
+export function nameFromRoads(streets: Street[], roads: Street[]): Street[] {
+  const near = segmentIndex(roads.filter(road => props(road).road));
+  return streets.map(street => {
+    const { road, kind } = props(street);
+    const metres = kind === 'paid' || kind === 'free15' ? CURB_TO_ROAD_METRES : SAME_ROAD_METRES;
+    const official = props(coveringSource(street, near, metres, HALF) ?? street).road;
+    if (!official || official === road || (road && !sameRoad(road, official))) return street;
+    return withProps(street, { ...props(street), road: official });
+  });
+}
+
+// ─── Permit areas and winter bans ─────────────────────────────────────────────
+
+/**
+ * Streets where the City lets permit holders stay longer have signs with a limit
+ * for everyone else. That also answers a bigger road nobody has checked: there
+ * is parking, and the signs say for how long.
+ */
+export function markPermitAreas(streets: Street[], permitRoads: Street[]): Street[] {
+  const near = segmentIndex(permitRoads);
+  return streets.map(street => {
+    const own = props(street);
+    const uncheckedRoad = own.kind === 'unknown' && own.basis !== 'osm';
+    if (own.kind !== 'street' && !uncheckedRoad) return street;
+    const zone = coveringSource(street, near, SAME_ROAD_METRES, HALF);
+    if (!zone) return street;
+    const { area, areaFr } = props(zone);
+    return withProps(street, {
+      ...own,
+      ...(uncheckedRoad ? { kind: 'street', basis: 'permit' } : null),
+      permit: area,
+      ...(areaFr && areaFr !== area ? { permitFr: areaFr } : null),
+    });
+  });
+}
+
+/** Commercial blocks where a car may stay during a winter parking ban. */
+export function markBanExempt(streets: Street[], exemptRoads: Street[]): Street[] {
+  const near = segmentIndex(exemptRoads);
+  return streets.map(street => {
+    const own = props(street);
+    if (own.kind !== 'street' && own.kind !== 'paid' && own.kind !== 'free15') return street;
+    return coveredShare(street, near, CURB_TO_ROAD_METRES) >= HALF ? withProps(street, { ...own, banExempt: 1 }) : street;
+  });
+}
+
+// ─── One answer per curb ──────────────────────────────────────────────────────
+
+/**
+ * A mapped parking lane is only free on a public street. The same lanes on a
+ * campus, a government complex or a private road have an owner with other rules.
+ */
+export function onPublicStreets(curbs: Street[], roads: Street[]): Street[] {
+  const near = segmentIndex(roads.filter(road => props(road).kind !== 'noParking'));
+  return curbs.filter(curb => props(curb).kind === 'noParking' || coveredShare(curb, near, SAME_ROAD_METRES) >= HALF);
+}
+
+/** Leaves out each `target` that `sources` cover for at least half its length. */
+function withoutCovered(
+  streets: Street[],
+  isTarget: (own: Properties) => boolean,
+  isSource: (own: Properties) => boolean,
+  metres: number,
+): Street[] {
+  const near = segmentIndex(streets.filter(street => isSource(props(street))));
+  return streets.filter(street => !isTarget(props(street)) || coveredShare(street, near, metres) < HALF);
+}
+
+/** Where only one side of a street is mapped, the other keeps what the city's own data says about the road. */
+export function fillOtherSides(curbs: Street[], roads: Street[]): Street[] {
+  const near = segmentIndex(roads);
+  return curbs.flatMap(curb => {
+    const own = props(curb);
+    if (own.kind !== OTHER_SIDE) return [curb];
+    const road = props(coveringSource(curb, near, SAME_ROAD_METRES, HALF) ?? curb);
+    if (road.kind !== 'street' && road.kind !== 'unknown') return [];
+    return [withProps(curb, { ...road, curb: own.curb })];
+  });
+}
+
+/** `curbs` come from people who read the signs, `roads` from a city-wide default. */
+export function onePerCurb(curbs: Street[], roads: Street[], city: Street[]): Street[] {
+  const isCurb = ({ curb }: Properties) => curb !== undefined;
+  // Mapped curbs replace the default rule of the road they belong to
+  let streets = withoutCovered(
+    [...roads, ...curbs],
+    own => own.kind === 'street' && !isCurb(own),
+    isCurb,
+    SAME_ROAD_METRES,
+  );
+  // A block with meters must not look free as well
+  streets = withoutCovered(
+    [...streets, ...city],
+    own => own.kind === 'street' || (own.kind === 'unknown' && isCurb(own)),
+    own => own.kind === 'paid',
+    CURB_TO_ROAD_METRES,
+  );
+  // A road nobody checked stays out of the way of any answer
+  return withoutCovered(
+    streets,
+    own => own.kind === 'unknown' && !isCurb(own),
+    own => own.kind !== 'unknown' || isCurb(own),
+    SAME_ROAD_METRES,
+  );
+}
+
+// ─── Size ─────────────────────────────────────────────────────────────────────
+
+/** Rounds and simplifies the lines, and joins blocks of a street that say the same. */
+export function joinBlocks(streets: Street[]): Street[] {
+  const joined = new Map<string, { properties: Properties; lines: number[][][] }>();
+  streets.forEach((street, i) => {
+    const lines = lineParts(street.geometry).map(compactLine).filter(line => line.length >= 2);
+    if (lines.length === 0) return;
+    const properties = props(street);
+    // Unnamed lines are different places
+    const key = properties.road ? JSON.stringify(Object.entries(properties).sort(([a], [b]) => (a < b ? -1 : 1))) : `#${i}`;
+    const group = joined.get(key);
+    if (group) group.lines.push(...lines);
+    else joined.set(key, { properties, lines });
+  });
+  return [...joined.values()].map(({ properties, lines }) => ({
+    type: 'Feature', geometry: toLineGeometry(lines), properties,
+  }));
+}

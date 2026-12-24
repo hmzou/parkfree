@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { setLocale } from '../src/i18n';
+import { setLocale, t } from '../src/i18n';
 import { formatDistance } from '../src/i18n/distance';
 import en from '../src/i18n/en.json';
 import fr from '../src/i18n/fr.json';
@@ -61,6 +61,10 @@ describe('texts', () => {
 });
 
 describe('wording', () => {
+  it('ends a sentence with one period', () => {
+    expect(t('rules.meterOnUntil', { time: '5:30 p.m.' })).toBe('Meters run until 5:30 p.m.');
+  });
+
   // Wednesday June 10, 2026
   const noon = new Date(2026, 5, 10, 12, 0);
   const evening = new Date(2026, 5, 10, 20, 0);
@@ -77,9 +81,10 @@ describe('wording', () => {
   });
 
   it('names a place without its street', () => {
-    expect(sessionPlace({ label: 'Glebe Ave · Ottawa', spotType: 'street', spotCity: 'Ottawa' })).toBe('Glebe Ave · Ottawa');
+    expect(sessionPlace({ label: 'av. Glebe Ave.', spotType: 'street', spotCity: 'Ottawa' })).toBe('Glebe Ave · Ottawa');
     expect(sessionPlace({ spotType: 'lot', spotCity: 'Unknown' })).toBe('Parking lot');
     setLocale('fr');
+    expect(sessionPlace({ label: 'av. Glebe Ave.', spotType: 'street', spotCity: 'Ottawa' })).toBe('Avenue Glebe · Ottawa');
     expect(sessionPlace({ label: null, spotType: 'garage', spotCity: 'Gatineau' })).toBe('Garage de stationnement · Gatineau');
   });
 

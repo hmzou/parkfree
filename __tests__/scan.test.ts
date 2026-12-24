@@ -78,7 +78,7 @@ describe("the City's record of the same block", () => {
   const street = (properties: Record<string, unknown>, lat = 45.4): GeoJSON.Feature => ({
     type: 'Feature', properties, geometry: { type: 'LineString', coordinates: [[-75.701, lat], [-75.699, lat]] },
   });
-  const notes = (sign: string, features: GeoJSON.Feature[], road: string | null = 'Bank St') => (
+  const notes = (sign: string, features: GeoJSON.Feature[], road: string | null = 'BANK ST') => (
     cityRecordNotes({ type: 'FeatureCollection', features }, at, road, decodeSign(sign) as SignPlate[])
       .map(({ match, key, params }) => [match, key, ...Object.values(params ?? {})])
   );
@@ -96,7 +96,7 @@ describe("the City's record of the same block", () => {
   });
 
   it('names the permit area in the language of the app', () => {
-    const permit = street({ kind: 'permit', area: 'Glebe', areaFr: 'Glebe (fr)' });
+    const permit = street({ kind: 'street', permit: 'Glebe', permitFr: 'Glebe (fr)' });
     expect(notes('P60|||permit|', [permit])).toEqual([['same', 'scan.record.permitSame', 'Glebe']]);
     setLocale('fr');
     expect(notes('P60||||', [permit])).toEqual([['more', 'scan.record.permit', 'Glebe (fr)']]);
@@ -120,7 +120,7 @@ describe('parking on a street', () => {
     const phone = { coordinate: { latitude: 45.40011, longitude: -75.70022 }, accuracyMeters: 6 };
     const parking = streetParking({ info, verdict, at, phone, dataAsOf: '2026-06-01T00:00:00Z' }, now);
     expect(parking.spotId).toBe('street_45.40000_-75.70000');
-    expect(parking).toMatchObject({ lat: 45.40011, lng: -75.70022, leaveBy: verdict.leaveBy, label: 'Bank St · Ottawa' });
+    expect(parking).toMatchObject({ lat: 45.40011, lng: -75.70022, leaveBy: verdict.leaveBy, label: 'BANK ST' });
     expect(parking.record).toMatchObject({ basis: 'driver', sign: 'P120||||', positionSource: 'gps', accuracyMeters: 6 });
   });
 

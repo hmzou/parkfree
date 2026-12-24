@@ -11,14 +11,16 @@
  *   legacy:   parking:lane:<side>=parallel|diagonal|perpendicular|no_parking|no_stopping|fire_lane|no
  *             parking:condition:<side>=free|ticket|no_parking|residents|…
  *             parking:condition:<side>:maxstay=1 h
+ *             parking:condition:<side>:time_interval=Mo-Fr 08:00-16:00 or apr1-nov30
  * `both` applies to left and right unless a side is tagged on its own.
  */
 
-export type CurbStatus = 'free' | 'paid' | 'no' | 'unknown';
+/** `unclear`: mapped, but the answer depends on the date. `unknown`: nobody mapped this side. */
+export type CurbStatus = 'free' | 'paid' | 'no' | 'unclear' | 'unknown';
 
 export interface CurbSide {
   status: CurbStatus;
-  /** Posted limit as mapped, e.g. "2 h" */
+  /** Posted limit, e.g. "2 h" or "1 h Mon-Fri 8:00-16:00" */
   maxstay?: string;
 }
 
@@ -44,6 +46,19 @@ function sideTag(tags: Record<string, string>, base: string, side: 'left' | 'rig
   return tags[`${base}:${side}${suffix}`] ?? tags[`${base}:both${suffix}`];
 }
 
+const DAYS: Record<string, string> = { mo: 'Mon', tu: 'Tue', we: 'Wed', th: 'Thu', fr: 'Fri', sa: 'Sat', su: 'Sun' };
+
+/** "Mo-Fr 08:00-16:00" as a sign would say it: "Mon-Fri 08:00-16:00". Null for dates and anything else. */
+function postedHours(interval: string): string | null {
+  const match = /^(?:(mo|tu|we|th|fr|sa|su)-(mo|tu|we|th|fr|sa|su)\s+)?(\d{1,2}:\d\d-\d{1,2}:\d\d)$/i.exec(interval.trim());
+  if (!match) return null;
+  const [, from, to, hours] = match;
+  if (!from || (/mo/i.test(from) && /su/i.test(to))) return hours;
+  return `${DAYS[from.toLowerCase()]}-${DAYS[to.toLowerCase()]} ${hours}`;
+}
+
+const CONDITIONAL = ['', ':restriction', ':maxstay', ':fee', ':access'].map(key => `${key}:conditional`);
+
 export function parseCurbSide(tags: Record<string, string>, side: 'left' | 'right'): CurbSide {
   const current = sideTag(tags, 'parking', side);
   const legacy = sideTag(tags, 'parking:lane', side);
@@ -54,17 +69,25 @@ export function parseCurbSide(tags: Record<string, string>, side: 'left' | 'righ
   const maxstay = sideTag(tags, 'parking', side, ':maxstay')
     ?? sideTag(tags, 'parking:condition', side, ':maxstay');
 
+  const interval = sideTag(tags, 'parking:condition', side, ':time_interval');
+
   const value = current ?? legacy;
+  if (CONDITIONAL.some(suffix => sideTag(tags, 'parking', side, suffix))) return { status: 'unclear' };
   if (!value || value === 'separate') return { status: 'unknown' };
   if (PARKING_NO.has(value)) return { status: 'no' };
   if (!PARKING_YES.has(value)) return { status: 'unknown' };
 
   // Parking exists on this side; work out whether a visitor may use it for free
   if (restriction && RESTRICTION_NO.has(restriction)) return { status: 'no' };
-  if (condition && CONDITION_NO.has(condition)) return { status: 'no' };
+  if (condition && CONDITION_NO.has(condition)) return { status: interval ? 'unclear' : 'no' };
   if (access && ['private', 'no', 'customers'].includes(access)) return { status: 'no' };
   if (condition && CONDITION_PRIVATE.has(condition)) return { status: 'no' };
   if (fee === 'yes' || (condition && CONDITION_PAID.has(condition))) return { status: 'paid', maxstay };
+  if (interval) {
+    // A limit with its hours reads like a sign; a season without one can mean either half of the year
+    const hours = postedHours(interval);
+    return maxstay && hours ? { status: 'free', maxstay: `${maxstay} ${hours}` } : { status: 'unclear' };
+  }
   return maxstay ? { status: 'free', maxstay } : { status: 'free' };
 }
 
@@ -78,39 +101,42 @@ export interface OsmWay {
   geometry?: { lat: number; lon: number }[];
 }
 
+const NOT_A_STREET = new Set(['track', 'construction', 'proposed', 'footway', 'path', 'cycleway', 'pedestrian', 'steps']);
+
+/** Lot aisles, driveways and alleys carry the same tags as streets, but what is painted there is somebody's lot. */
+export function isPublicStreet(tags: Record<string, string>): boolean {
+  if (NOT_A_STREET.has(tags.highway) || tags.access === 'private' || tags.access === 'no') return false;
+  return tags.highway !== 'service' || (!!tags.name && !tags.service);
+}
+
 /** Mapbox `line-offset` is positive to the right of the drawing direction. */
 const SIDE_OFFSET: Record<'left' | 'right', number> = { left: -1, right: 1 };
 
+/** A side nobody mapped, on a street whose other side is: it follows the city's own data (see lib/streets.ts). */
+export const OTHER_SIDE = 'otherSide';
+
 /**
- * Map features for one OSM way: one line per side that has an answer, drawn on
- * that curb. Paid sides are left to the city's meter layer (Ottawa) because it
- * carries rates and hours; `unknown` sides draw nothing.
+ * Map features for one OSM way: one line per side, drawn on that curb. Paid
+ * sides are left to the city's meter layer (Ottawa), which has rates and hours.
  */
 export function curbFeatures(way: OsmWay, city: string): GeoJSON.Feature[] {
-  if (!way.tags || !way.geometry || way.geometry.length < 2) return [];
-  const coordinates = way.geometry.map(p => [Number(p.lon.toFixed(5)), Number(p.lat.toFixed(5))]);
-  const road = way.tags.name ?? undefined;
+  if (!way.tags || !way.geometry || way.geometry.length < 2 || !isPublicStreet(way.tags)) return [];
   const sides = parseCurbSides(way.tags);
+  if (sides.left.status === 'unknown' && sides.right.status === 'unknown') return [];
+  const coordinates = way.geometry.map(p => [Number(p.lon.toFixed(5)), Number(p.lat.toFixed(5))]);
   const features: GeoJSON.Feature[] = [];
   for (const side of ['left', 'right'] as const) {
     const { status, maxstay } = sides[side];
-    if (status !== 'free' && status !== 'no') continue;
+    if (status === 'paid') continue;
     const properties: Record<string, string | number> = {
-      kind: status === 'free' ? 'street' : 'noParking',
+      kind: { free: 'street', no: 'noParking', unclear: 'unknown', unknown: OTHER_SIDE }[status],
       basis: 'osm',
       curb: SIDE_OFFSET[side],
       city,
     };
-    if (road) properties.road = road;
+    if (way.tags.name) properties.road = way.tags.name;
     if (maxstay) properties.maxstay = maxstay;
     features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties });
   }
   return features;
-}
-
-/** True when the way gives an answer for at least one side. */
-export function hasCurbAnswer(way: OsmWay): boolean {
-  if (!way.tags) return false;
-  const sides = parseCurbSides(way.tags);
-  return sides.left.status !== 'unknown' || sides.right.status !== 'unknown';
 }

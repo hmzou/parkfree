@@ -6,7 +6,7 @@ import { ParkingSession, ParkingSpot } from '../src/types';
 const start = new Date(2026, 5, 10, 10, 0);
 
 function session(endMinutes: number | null): ParkingSession {
-  const street = { kind: 'street', city: 'Ottawa', basis: 'default', road: 'GLEBE AVE' };
+  const street = { kind: 'street', city: 'Ottawa', basis: 'default', road: 'av. Glebe Ave.' };
   const verdict = streetVerdict(street, start);
   const record = buildStreetRecord(
     street,
@@ -34,7 +34,7 @@ describe('parking record', () => {
   it('snapshots the street, rule and limit', () => {
     const { record } = session(null);
     expect(record).toMatchObject({
-      road: 'Glebe Ave',
+      road: 'av. Glebe Ave.',
       city: 'Ottawa',
       basis: 'default',
       positionSource: 'gps',
@@ -71,6 +71,7 @@ describe('parking record', () => {
     setLocale('fr');
     const text = recordText(session(60));
     expect(text).toContain('Preuve de stationnement');
+    expect(text).toContain('Avenue Glebe, Ottawa');
     expect(text).toContain('GPS du téléphone');
     expect(text).toContain('abc123');
   });

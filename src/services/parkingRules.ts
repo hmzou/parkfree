@@ -200,7 +200,7 @@ export function nearestFreeSpots(
 export interface StreetProps {
   kind?: unknown;
   city?: unknown;
-  /** Who says so: 'default' when it is only the city's rule for unsigned streets */
+  /** Who says so: 'default' when it is only the city's rule for unsigned streets, 'osm' for a mapped curb */
   basis?: unknown;
   /** Posted limit mapped in OpenStreetMap, e.g. "2 h" */
   maxstay?: unknown;
@@ -209,7 +209,7 @@ export interface StreetProps {
   meter?: unknown;
   /** Paid blocks: 5 = Monday to Friday, 6 = also Saturday, 7 = every day */
   daysInEffect?: unknown;
-  /** Permit zone name: signs there usually limit visitors to 1 to 3 h by day */
+  /** Permit area where residents may stay longer: signs there usually limit visitors to 1 to 3 h by day */
   permit?: unknown;
   /** 1 on the commercial streets where parking stays allowed during a winter ban */
   banExempt?: unknown;
@@ -319,7 +319,7 @@ export function isFree(verdict: RuleVerdict): boolean {
   return verdict.level === 'ok' || verdict.level === 'limited';
 }
 
-const PARKING_KINDS = new Set<unknown>(['street', 'permit', 'free15', 'paid', 'sign']);
+const PARKING_KINDS = new Set<unknown>(['street', 'free15', 'paid', 'sign']);
 
 /** Can a car be left here for free right now (within the time limit)? */
 export function isFreeNow(props: StreetProps, now: Date, context: RuleContext = {}): boolean {
@@ -328,7 +328,7 @@ export function isFreeNow(props: StreetProps, now: Date, context: RuleContext = 
 
 /** True when a sign nobody has recorded may set another limit than the one we know. */
 export function restsOnDefault(props: StreetProps): boolean {
-  return props.basis === 'default' || props.kind === 'permit' || !!props.permit || props.kind === 'paid';
+  return props.basis === 'default' || !!props.permit || props.kind === 'paid';
 }
 
 /**

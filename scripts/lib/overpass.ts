@@ -7,8 +7,6 @@ const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
 ];
-// Slightly above the [timeout:25] in the query, so a busy server can still answer
-const ENDPOINT_TIMEOUT_MS = 30_000;
 
 const STREET_PARKING = new Set(['street_side', 'lane', 'on_street', 'layby']);
 
@@ -85,56 +83,47 @@ out center tags;
 // a full timeout on every request.
 let preferredEndpoint = 0;
 
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function askMirror(endpoint: string, query: string, timeoutMs: number): Promise<OverpassElement[]> {
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      // Overpass rejects requests without a descriptive User-Agent (HTTP 406)
+      'User-Agent': 'ParkFree/1.0 (https://github.com/hmzou/parkfree)',
+    },
+    body: `data=${encodeURIComponent(query)}`,
+    // An overloaded mirror can hold the connection open for minutes before answering 504
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const { elements, remark } = await response.json();
+  // A query that ran out of time or memory still answers 200, with part of the elements
+  if (!Array.isArray(elements) || /error|timed out/i.test(remark ?? '')) throw new Error(remark ?? 'no elements');
+  return elements;
+}
+
+/** Asks each mirror in turn, and all of them again after a pause. Throws when none has the whole answer. */
 export async function runOverpassQuery(
   query: string,
-  timeoutMs = ENDPOINT_TIMEOUT_MS,
+  { timeoutMs = 100_000, rounds = 4, pauseMs = 20_000 } = {},
 ): Promise<OverpassElement[]> {
-  const body = `data=${encodeURIComponent(query)}`;
-
-  let lastError: Error | null = null;
-  let elements: OverpassElement[] = [];
-
-  for (let i = 0; i < OVERPASS_ENDPOINTS.length; i++) {
-    const endpointIndex = (preferredEndpoint + i) % OVERPASS_ENDPOINTS.length;
-    const endpoint = OVERPASS_ENDPOINTS[endpointIndex];
-    // An overloaded mirror can hold the connection open for a minute before
-    // answering 504, so give up early and try the next one.
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        // Overpass rejects requests without a descriptive User-Agent (HTTP 406)
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'ParkFree/1.0 (https://github.com/hmzou/parkfree)',
-        },
-        body,
-        signal: controller.signal,
-      });
-
-      if (!response.ok) {
-        lastError = new Error(`Overpass API error: ${response.status}`);
-        continue;
+  let lastError: unknown;
+  for (let round = 0; round < rounds; round++) {
+    if (round > 0) await sleep(pauseMs * round);
+    for (let i = 0; i < OVERPASS_ENDPOINTS.length; i++) {
+      const index = (preferredEndpoint + i) % OVERPASS_ENDPOINTS.length;
+      try {
+        const elements = await askMirror(OVERPASS_ENDPOINTS[index], query, timeoutMs);
+        preferredEndpoint = index;
+        return elements;
+      } catch (err) {
+        lastError = err;
       }
-
-      const json = await response.json();
-      elements = json.elements ?? [];
-      lastError = null;
-      preferredEndpoint = endpointIndex;
-      break;
-    } catch (err) {
-      lastError = controller.signal.aborted
-        ? new Error('Overpass request timed out')
-        : err instanceof Error ? err : new Error('Overpass request failed');
-    } finally {
-      clearTimeout(timer);
     }
   }
-
-  if (lastError) throw lastError;
-
-  return elements;
+  throw new Error(`OpenStreetMap didn't answer: ${(lastError as Error).message}`);
 }
 
 const RESTRICTED_ACCESS = new Set(['private', 'customers', 'permit', 'delivery', 'no']);

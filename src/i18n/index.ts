@@ -24,5 +24,6 @@ export function getLocale(): 'en' | 'fr' {
 }
 
 export function t(key: string, options?: Record<string, string | number>): string {
-  return i18n.t(key, options);
+  // "Meters run until 5:30 p.m.": the abbreviation already ends the sentence
+  return i18n.t(key, options).replace(/([ap]\.m\.)\.(?!\.)/g, '$1');
 }

@@ -3,12 +3,28 @@ import { ActivityIndicator, Keyboard, Platform, StyleSheet, Text, TextInput, Tou
 import { Ionicons } from '@expo/vector-icons';
 import { Coordinate } from '../types';
 import { useLocale } from '../contexts/LocaleContext';
+import { useDataset } from '../hooks/useDataset';
 import { useLatest } from '../hooks/useLatest';
 import { t } from '../i18n';
-import { geocodeSuggestions, GeocodingResult, MIN_QUERY_LENGTH } from '../services/geocoding';
+import type { PlaceKind } from '../services/dataset';
+import { geocodeSuggestions, GeocodingResult, mergeSuggestions, MIN_QUERY_LENGTH, placeSuggestions } from '../services/geocoding';
 import { COLORS } from './ui';
 
 const TYPING_PAUSE_MS = 350;
+
+const PLACE_ICONS: Record<PlaceKind, keyof typeof Ionicons.glyphMap> = {
+  landmark: 'star-outline',
+  health: 'medkit-outline',
+  school: 'school-outline',
+  culture: 'film-outline',
+  sport: 'fitness-outline',
+  park: 'leaf-outline',
+  public: 'people-outline',
+  worship: 'business-outline',
+  food: 'restaurant-outline',
+  shop: 'cart-outline',
+  stay: 'bed-outline',
+};
 
 interface Props {
   /** Results around here come first */
@@ -17,14 +33,17 @@ interface Props {
   onClear?: () => void;
 }
 
-type State =
+/** Addresses come from an online service, a moment after the places on this phone */
+type Addresses =
   | { name: 'idle' | 'loading' | 'failed' }
   | { name: 'done'; results: GeocodingResult[] };
 
 export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onClear }) => {
   useLocale();
+  const { places } = useDataset();
   const [query, setQuery] = useState('');
-  const [state, setState] = useState<State>({ name: 'idle' });
+  const [found, setFound] = useState<GeocodingResult[]>([]);
+  const [addresses, setAddresses] = useState<Addresses>({ name: 'idle' });
   const [open, setOpen] = useState(false);
   const inputRef = useRef<TextInput>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -43,33 +62,40 @@ export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onCle
     stop();
     const request = new AbortController();
     requestRef.current = request;
-    setState({ name: 'loading' });
+    setAddresses({ name: 'loading' });
     try {
       const results = await geocodeSuggestions(text, nearRef.current, request.signal);
       if (requestRef.current !== request) return [];
-      setState({ name: 'done', results });
+      setAddresses({ name: 'done', results });
       return results;
     } catch (err) {
       if (requestRef.current === request) {
         console.warn('Search failed:', err);
-        setState({ name: 'failed' });
+        setAddresses({ name: 'failed' });
       }
       return [];
     }
   }, [stop, nearRef]);
 
+  /** Empties the list below the field */
+  const reset = () => {
+    stop();
+    setFound([]);
+    setAddresses({ name: 'idle' });
+  };
+
   const handleChange = (text: string) => {
     setQuery(text);
     setOpen(true);
     stop();
-    if (text.trim().length < MIN_QUERY_LENGTH) setState({ name: 'idle' });
+    setFound(placeSuggestions(places, text, near));
+    if (text.trim().length < MIN_QUERY_LENGTH) setAddresses({ name: 'idle' });
     else timerRef.current = setTimeout(() => void search(text), TYPING_PAUSE_MS);
   };
 
   const select = (result: GeocodingResult) => {
-    stop();
+    reset();
     setQuery(result.shortName);
-    setState({ name: 'idle' });
     setOpen(false);
     Keyboard.dismiss();
     onSelectResult(result);
@@ -78,21 +104,22 @@ export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onCle
   /** Enter picks the first match, like every other map */
   const submit = async () => {
     if (query.trim().length < MIN_QUERY_LENGTH) return;
-    const results = state.name === 'done' ? state.results : await search(query);
-    if (results[0]) select(results[0]);
+    const best = addresses.name === 'done' ? results[0]
+      : mergeSuggestions(query, placeSuggestions(places, query, near), await search(query))[0];
+    if (best) select(best);
   };
 
   const clear = () => {
-    stop();
+    reset();
     setQuery('');
-    setState({ name: 'idle' });
     inputRef.current?.focus();
     onClear?.();
   };
 
-  const message = state.name === 'failed' ? t('search.failed')
-    : state.name === 'done' && state.results.length === 0 ? t('search.noMatch') : null;
-  const results = state.name === 'done' ? state.results : [];
+  const results = mergeSuggestions(query, found, addresses.name === 'done' ? addresses.results : []);
+  const message = results.length > 0 ? null
+    : addresses.name === 'failed' ? t('search.failed')
+      : addresses.name === 'done' ? t('search.noMatch') : null;
 
   return (
     <View>
@@ -114,7 +141,7 @@ export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onCle
           autoCorrect={false}
           autoCapitalize="words"
         />
-        {state.name === 'loading' ? (
+        {addresses.name === 'loading' ? (
           <ActivityIndicator size="small" color={COLORS.accent} />
         ) : query.length > 0 && (
           <TouchableOpacity onPress={clear} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('search.clear')}>
@@ -134,7 +161,7 @@ export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onCle
               activeOpacity={0.7}
               accessibilityRole="button"
             >
-              <Ionicons name={item.isBusiness ? 'business-outline' : 'location-outline'} size={16} color={COLORS.accent} />
+              <Ionicons name={item.kind ? PLACE_ICONS[item.kind] : 'location-outline'} size={16} color={COLORS.accent} />
               <View style={styles.suggestionText}>
                 <Text style={styles.main} numberOfLines={1}>{item.shortName}</Text>
                 <Text style={styles.sub} numberOfLines={1}>{item.placeName}</Text>

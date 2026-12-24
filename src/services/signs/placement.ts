@@ -1,5 +1,3 @@
-import { prettyRoad } from '../nearestStreet';
-
 /**
  * Which street a photographed sign belongs to, which curb, and how much of it.
  * Worked out from the GPS position and the compass heading at the photo.
@@ -41,6 +39,7 @@ export interface SnappedStreet {
   /** 0..1 along that segment */
   t: number;
   distanceMeters: number;
+  /** As in the map data: `prettyRoad` turns it into the name to show */
   road: string | null;
 }
 
@@ -56,7 +55,7 @@ export function snapToStreet(overlays: GeoJSON.FeatureCollection, at: Pt): Snapp
   for (const feature of overlays.features) {
     const kind = feature.properties?.kind;
     if (!kind || kind === 'cityLot' || kind === 'banAlternate' || kind === 'sign') continue;
-    const road = prettyRoad(feature.properties?.road);
+    const road: string | null = feature.properties?.road ?? null;
     for (const line of lineParts(feature.geometry)) {
       for (let i = 0; i < line.length - 1; i++) {
         const [ax, ay] = toXY(line[i]);

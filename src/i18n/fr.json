@@ -23,7 +23,7 @@
     "noFix": "Position introuvable — centre-ville d’Ottawa affiché. Vérifiez que la localisation est activée.",
     "noFixWeb": "Position introuvable — centre-ville d’Ottawa affiché. Activez le service de localisation pour ce navigateur dans les réglages de l’ordinateur.",
     "locateMe": "Afficher ma position",
-    "nearestFree": "Stationnement gratuit sur %{road}",
+    "nearestFree": "Stationnement gratuit : %{road}",
     "legendStreetDefault": "Gratuit selon la règle par défaut : vérifiez les panneaux",
     "legendStreetUnknown": "Pas encore vérifié : lisez les panneaux",
     "legendTaken": "Occupé : quelqu’un est stationné ici",
@@ -39,7 +39,7 @@
     "outsideArea": "ParkFree couvre Ottawa et Gatineau, et vous êtes à l’extérieur de ce secteur."
   },
   "rules": {
-    "ottawaDefault": "Règlement d’Ottawa : 3 h max sur les rues sans panneau de 7 h à 19 h en semaine, 6 h les fins de semaine et jours fériés.",
+    "ottawaDefault": "Règlement d’Ottawa : max 3 h dans les rues sans panneau, de 7 h à 19 h en semaine, 6 h les fins de semaine et jours fériés. Déplacer l’auto de moins de 300 m ne remet pas la limite à zéro.",
     "posted": "Limite affichée : %{limit}",
     "gatineauNightBan": "Interdiction hivernale à Gatineau (1er déc. – 1er avril) : aucun stationnement sur rue de minuit à 6 h en semaine et de 3 h à 6 h la fin de semaine, sauf avec un permis d’hiver.",
     "gatineauNightBanSoon": "L’interdiction de stationnement de nuit en hiver de Gatineau s’applique (1er déc. – 1er avril), sauf avec un permis d’hiver.",
@@ -86,7 +86,7 @@
   },
   "overlay": {
     "paid": "Stationnement payant sur rue",
-    "paidDetail": "Entre %{from} et %{to}",
+    "paidDetail": "Tronçon : %{from} – %{to}",
     "maxStay": "Durée max %{hours} h",
     "permit": "Zone de permis résidentiel : %{area}",
     "free15": "Stationnement gratuit 15 minutes",
@@ -95,7 +95,7 @@
     "cityLotFree": "%{free} places libres sur %{capacity} en ce moment",
     "cityLotNoCount": "%{capacity} places, pas de compte en direct",
     "source": "Source : données ouvertes de la Ville d’Ottawa",
-    "streetNoDetail": "Autoroute, bretelle ou voie réservée au transport en commun — stationnement toujours interdit.",
+    "streetNoDetail": "Le stationnement est toujours interdit sur les autoroutes, les bretelles et les voies de transport en commun.",
     "paidRate": "%{rate} $/h",
     "paidDays5": "lun.–ven.",
     "paidDays6": "lun.–sam.",
@@ -122,7 +122,11 @@
     "takenDetail": "Un conducteur ParkFree s’est stationné ici récemment.",
     "otherLimit": "Le panneau dit autre chose?",
     "signLimit": "Limite sur le panneau :",
-    "oneReport": "Signalé par un seul conducteur, pas encore confirmé par quelqu’un d’autre."
+    "oneReport": "Signalé par un seul conducteur, pas encore confirmé par quelqu’un d’autre.",
+    "varies": "Selon la date ou l’heure",
+    "variesDetail": "Le panneau prévoit des règles pour certaines dates ou heures, mais les données ne précisent pas lesquelles. Lisez-le avant de vous stationner.",
+    "paidNear": "À proximité : %{road}",
+    "ramp": "Autoroute, bretelle ou voie de transport en commun"
   },
   "car": {
     "saved": "Emplacement enregistré sur ce téléphone",
@@ -358,7 +362,7 @@
       "network": "Pas de connexion. Vérifiez Internet et réessayez.",
       "cancelled": "Connexion annulée.",
       "popupBlocked": "Votre navigateur a bloqué la fenêtre de connexion. Autorisez les fenêtres contextuelles pour ce site et réessayez.",
-      "providerOff": "Ce mode de connexion n’est pas encore activé. Utilisez le courriel pour l’instant.",
+      "providerOff": "Ce mode de connexion n’est pas encore offert. ParkFree fonctionne aussi sans compte.",
       "otherProvider": "Ce courriel est déjà utilisé avec un autre mode de connexion. Utilisez celui-là.",
       "recentLogin": "Par sécurité, reconnectez-vous (ou entrez votre mot de passe) avant de supprimer votre compte.",
       "generic": "Une erreur s’est produite. Veuillez réessayer."
@@ -527,7 +531,7 @@
       "failed": "Le panneau n’a pas été envoyé. Vérifiez votre connexion et réessayez.",
       "privacy": "La photo et votre position sont conservées en privé pour vérifier le panneau. Votre nom n’est jamais affiché.",
       "thanks": "Merci!",
-      "thanksDetail": "Ce côté de %{road} est maintenant coloré pour tous les conducteurs ParkFree."
+      "thanksDetail": "Ce côté est maintenant coloré pour tous les conducteurs ParkFree : %{road}."
     },
     "guide": {
       "open": "Les panneaux officiels expliqués",

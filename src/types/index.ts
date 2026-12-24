@@ -59,7 +59,7 @@ export interface ParkingRecord {
   /** Street name as shown on the map */
   road: string | null;
   city: string;
-  /** Map layer that was tapped: street, permit, paid, free15, or a pin type */
+  /** What was tapped: street, paid, free15, sign, or a pin type */
   kind: string;
   /**
    * 'osm' = mapped curb, 'default' = city default rule, 'city' = city meter or
