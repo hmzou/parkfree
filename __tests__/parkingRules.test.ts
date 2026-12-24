@@ -7,6 +7,8 @@ import {
   parseMaxstayMinutes,
 } from '../src/services/parkingRules';
 import { ParkingSpot } from '../src/types';
+import { setLocale } from '../src/i18n';
+import { formatDuration } from '../src/i18n/time';
 
 // Local-time dates. Nov 2 2026 is a Monday, Dec 2 2026 a Wednesday.
 const at = (month: number, day: number, hour: number, minute = 0) =>
@@ -117,6 +119,13 @@ describe('parseMaxstayMinutes', () => {
     [null, null],
   ])('%s', (input, expected) => {
     expect(parseMaxstayMinutes(input)).toBe(expected);
+  });
+
+  it('reads back a limit the app wrote itself, in both languages', () => {
+    for (const locale of ['fr', 'en'] as const) {
+      setLocale(locale);
+      expect([30, 60, 90, 120, 180].map(minutes => parseMaxstayMinutes(formatDuration(minutes)))).toEqual([30, 60, 90, 120, 180]);
+    }
   });
 });
 

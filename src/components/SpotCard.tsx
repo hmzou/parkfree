@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Coordinate, ParkingSpot } from '../types';
 import { t } from '../i18n';
@@ -12,11 +12,13 @@ import { nearLimit } from '../services/occupancy';
 import { LOT_FULL_RATIO, OccupancyMeter } from './OccupancyMeter';
 import { RULE_TONE, RulePanel } from './RulePanel';
 import { StayPicker } from './StayPicker';
-import { Button, cardStyles, CloseButton, COLORS } from './ui';
+import { Button, ButtonRow, cardStyles, CloseButton, COLORS } from './ui';
 import { pinStyle } from './mapStyle';
 
 /** You have to be at the spot to say you're parked in it */
 const PARK_WITHIN_M = 150;
+/** Longer explanations scroll, so the buttons below stay in view */
+const BODY_HEIGHT = 230;
 
 interface Props {
   spot: ParkingSpot;
@@ -42,6 +44,7 @@ export const SpotCard: React.FC<Props> = ({
   spot, now, userCoordinate, reportCount, nearby, businessLot,
   onPark, carRemembered, onToggleCar, onDirections, onSelectSpot, onDismiss,
 }) => {
+  const { fontScale } = useWindowDimensions();
   const [chosenLeaveBy, setChosenLeaveBy] = useState<Date | null | undefined>(undefined);
   const [report, setReport] = useState<'idle' | 'sending' | 'done' | 'failed'>('idle');
 
@@ -77,7 +80,12 @@ export const SpotCard: React.FC<Props> = ({
         <CloseButton onPress={onDismiss} />
       </View>
 
-      <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={{ maxHeight: BODY_HEIGHT * fontScale, flexGrow: 0 }}
+        contentContainerStyle={styles.bodyContent}
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
+      >
         {spot.occupied && (
           <View style={styles.notice}>
             <Ionicons name="car" size={17} color="#FF9100" />
@@ -138,7 +146,7 @@ export const SpotCard: React.FC<Props> = ({
         </Text>
       ))}
 
-      <View style={cardStyles.row}>
+      <ButtonRow>
         <Button style={cardStyles.share} icon="navigate" label={t('actions.getDirections')} onPress={onDirections} />
         {onToggleCar && (
           <Button
@@ -149,7 +157,7 @@ export const SpotCard: React.FC<Props> = ({
             onPress={onToggleCar}
           />
         )}
-      </View>
+      </ButtonRow>
 
       {!spot.occupied && (
         <TouchableOpacity
@@ -170,10 +178,6 @@ export const SpotCard: React.FC<Props> = ({
 const styles = StyleSheet.create({
   edge: {
     borderLeftWidth: 4,
-  },
-  body: {
-    maxHeight: 230,
-    flexGrow: 0,
   },
   bodyContent: {
     gap: 10,

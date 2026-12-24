@@ -10,7 +10,7 @@ import { RuleContext, StreetProps, streetVerdict } from '../services/parkingRule
 import { verdictShort } from '../services/verdictText';
 import type { NearestStreet } from '../services/nearestStreet';
 import { MAP_COLORS } from './mapStyle';
-import { Button, cardStyles, CloseButton, COLORS } from './ui';
+import { Button, ButtonRow, cardStyles, CloseButton, COLORS } from './ui';
 
 export function streetName(street: NearestStreet): string {
   return street.road ?? t('spot.street');
@@ -96,7 +96,7 @@ export const SearchResultCard: React.FC<SearchProps> = ({
               <Text style={cardStyles.subtitle}>{best.detail}</Text>
             </View>
           </View>
-          <View style={cardStyles.row}>
+          <ButtonRow>
             <Button style={cardStyles.share} icon="eye" label={t('search.viewSpot')} onPress={best.show} />
             <Button
               style={cardStyles.share}
@@ -105,7 +105,7 @@ export const SearchResultCard: React.FC<SearchProps> = ({
               label={t('actions.getDirections')}
               onPress={() => onDirections(best.target)}
             />
-          </View>
+          </ButtonRow>
         </>
       ) : (
         <Text style={cardStyles.line}>{t('search.noNearbySpots')}</Text>

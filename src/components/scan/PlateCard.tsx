@@ -7,7 +7,7 @@ import { plateDetails, plateTitle } from '../../services/signs/describe';
 import type { Group, SignAction } from '../../services/signs/plate';
 import { correctScan, needsCheck, ruleOf, ScannedPlate } from '../../services/signs/scan';
 import { SignDrawing } from '../SignDrawing';
-import { Button, cardStyles, CloseButton, COLORS } from '../ui';
+import { Button, ButtonRow, cardStyles, CloseButton, COLORS } from '../ui';
 
 interface Choice { action: SignAction; reserved: Group | null; key: string }
 
@@ -80,7 +80,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
               <Text style={styles.doubtText}>{t(`scan.doubt.${doubt}`)}</Text>
             </View>
           ))}
-          <View style={cardStyles.row}>
+          <ButtonRow>
             <Button
               label={t('scan.right')}
               icon="checkmark"
@@ -89,7 +89,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
               style={cardStyles.share}
             />
             {!open && <Button label={t('scan.correct')} icon="create-outline" onPress={() => setOpen(true)} style={cardStyles.share} />}
-          </View>
+          </ButtonRow>
         </View>
       )}
 

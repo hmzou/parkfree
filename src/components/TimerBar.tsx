@@ -85,7 +85,6 @@ export const TimerBar: React.FC<Props> = ({ session, onLeave, onFindCar }) => {
               {sessionPlace(session)}
             </Text>
           </View>
-          {notShared && <Text style={styles.offline}>{t('session.onPhoneOnly')}</Text>}
         </View>
 
         {onFindCar && (
@@ -105,6 +104,7 @@ export const TimerBar: React.FC<Props> = ({ session, onLeave, onFindCar }) => {
           <Text style={styles.leaveBtnText}>{t('actions.leaving')}</Text>
         </TouchableOpacity>
       </View>
+      {notShared && <Text style={styles.offline}>{t('session.onPhoneOnly')}</Text>}
     </View>
   );
 };
@@ -161,6 +161,9 @@ const styles = StyleSheet.create({
   offline: {
     color: '#FFB300',
     fontSize: 12,
+    marginTop: -6,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
   },
   findBtn: {
     width: 40,
