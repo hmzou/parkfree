@@ -69,11 +69,11 @@ export function parseMeterHours(value: unknown): MeterHours | null {
 }
 
 /** One day as consecutive [end, phase] pieces covering 0:00 to 24:00. */
-function dayPhases(hours: MeterHours, day: Date): Array<[end: number, phase: MeterPhase]> {
+function dayPhases(hours: MeterHours, day: Date): [end: number, phase: MeterPhase][] {
   const dow = day.getDay();
   const weekday = dow >= 1 && dow <= 5;
   const paying = weekday ? hours.weekday : dow === 6 ? hours.saturday : hours.sunday;
-  const pieces: Array<[number, MeterPhase]> = [];
+  const pieces: [number, MeterPhase][] = [];
   const push = (end: number, phase: MeterPhase) => {
     const last = pieces[pieces.length - 1];
     if (end <= (last?.[0] ?? 0)) return;

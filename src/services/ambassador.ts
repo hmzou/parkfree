@@ -183,7 +183,7 @@ export function ruleToKind(rule: SignRule): string {
     case 'free':
     case 'timeLimit': return 'street';
     case 'paid': return 'paid';
-    case 'permit': return 'permit';
+    case 'permit': return 'permitOnly';
     default: return 'noParking';
   }
 }
@@ -225,7 +225,7 @@ export interface SignReport {
 }
 
 /** Firestore can't nest arrays, so the stretch is stored as {lng, lat} maps. */
-function packStretch(stretch: number[][]): Array<{ lng: number; lat: number }> {
+function packStretch(stretch: number[][]): { lng: number; lat: number }[] {
   return stretch.map(([lng, lat]) => ({ lng, lat }));
 }
 
@@ -262,11 +262,12 @@ export async function submitSignReport(input: SignReportInput): Promise<string> 
 
 function reportFromDoc(id: string, data: Record<string, unknown>): SignReport | null {
   const stretch = Array.isArray(data.stretch)
-    ? (data.stretch as Array<{ lng: number; lat: number }>)
+    ? (data.stretch as { lng: number; lat: number }[])
       .filter(p => typeof p?.lng === 'number' && typeof p?.lat === 'number')
       .map(p => [p.lng, p.lat])
     : [];
-  if (stretch.length < 2) return null;
+  // A newer app may know rules this one doesn't. Never guess that they mean "free".
+  if (stretch.length < 2 || !(SIGN_RULES as unknown[]).includes(data.rule)) return null;
   return {
     id,
     userId: String(data.userId ?? ''),
@@ -275,7 +276,7 @@ function reportFromDoc(id: string, data: Record<string, unknown>): SignReport | 
     side: data.side === 'left' ? 'left' : 'right',
     road: typeof data.road === 'string' ? data.road : null,
     city: typeof data.city === 'string' ? data.city : 'Ottawa',
-    rule: (SIGN_RULES as string[]).includes(String(data.rule)) ? data.rule as SignRule : 'free',
+    rule: data.rule as SignRule,
     hours: typeof data.hours === 'number' ? data.hours : null,
     note: typeof data.note === 'string' ? data.note : '',
     stretch,

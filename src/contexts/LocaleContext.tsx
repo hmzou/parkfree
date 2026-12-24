@@ -5,19 +5,11 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { getLocale, setLocale as setI18nLocale } from '../i18n';
+import { readText, writeText } from '../services/storage';
 
 export type Locale = 'en' | 'fr';
 
 const STORAGE_KEY = 'app_locale';
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const AsyncStorage = (() => {
-  try {
-    return require('@react-native-async-storage/async-storage').default;
-  } catch {
-    return null;
-  }
-})();
 
 interface LocaleContextType {
   locale: Locale;
@@ -42,8 +34,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const saved = await AsyncStorage?.getItem(STORAGE_KEY).catch(() => null);
+    void readText(STORAGE_KEY).then(saved => {
       if (cancelled) return;
       if (saved === 'en' || saved === 'fr') {
         setI18nLocale(saved);
@@ -51,7 +42,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
         setHasChosen(true);
       }
       setReady(true);
-    })();
+    });
     return () => { cancelled = true; };
   }, []);
 
@@ -59,7 +50,7 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     setI18nLocale(l);   // update i18n module (affects t() calls)
     setLocaleState(l);  // trigger re-renders of all consumers
     setHasChosen(true);
-    void AsyncStorage?.setItem(STORAGE_KEY, l).catch(() => null);
+    void writeText(STORAGE_KEY, l);
   }, []);
 
   return (

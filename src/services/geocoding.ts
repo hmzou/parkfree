@@ -1,118 +1,60 @@
 import Constants from 'expo-constants';
+import { Coordinate } from '../types';
+import { getLocale } from '../i18n';
+import { fetchJson } from './http';
+import { REGION_LAT_MAX, REGION_LAT_MIN, REGION_LNG_MAX, REGION_LNG_MIN } from './geo';
 
-const MAPBOX_TOKEN =
-  (Constants.expoConfig?.extra?.mapboxAccessToken as string) ?? '';
-
+const MAPBOX_TOKEN = (Constants.expoConfig?.extra?.mapboxAccessToken as string) ?? '';
 const GEOCODING_BASE = 'https://api.mapbox.com/geocoding/v5/mapbox.places';
-
-// Ottawa / Gatineau region proximity hint so results are biased locally
-const PROXIMITY = '-75.6972,45.4215'; // Ottawa city centre
+const TIMEOUT_MS = 10_000;
+export const MIN_QUERY_LENGTH = 3;
 
 export interface GeocodingResult {
   placeName: string;
   latitude: number;
   longitude: number;
-  /** True when the result is likely a business/POI rather than a pure address */
+  /** Likely a business or landmark rather than an address */
   isBusiness: boolean;
-  /** Short display name (first part before the first comma) */
+  /** "Rideau Centre", without the rest of the address */
   shortName: string;
-  /** Mapbox feature type, e.g. "poi", "address", "neighborhood" */
-  featureType: string;
 }
-
-/**
- * Geocode a free-text query using the Mapbox Geocoding API.
- * Returns the top result, or null if nothing was found.
- */
-export async function geocodeAddress(
-  query: string,
-): Promise<GeocodingResult | null> {
-  if (!query.trim()) return null;
-
-  const url =
-    `${GEOCODING_BASE}/${encodeURIComponent(query)}.json` +
-    `?access_token=${MAPBOX_TOKEN}` +
-    `&country=ca` +
-    `&bbox=-76.3548,45.2520,-75.2467,45.5505` + // Ottawa + Gatineau combined bbox
-    `&proximity=${PROXIMITY}` +
-    `&limit=1` +
-    `&language=en,fr`;
-
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Geocoding error: ${response.status}`);
-
-  const json = await response.json();
-  const features: GeocodingFeature[] = json.features ?? [];
-  if (features.length === 0) return null;
-
-  const feature = features[0];
-  const [lng, lat] = feature.center;
-  const placeTypes: string[] = feature.place_type ?? [];
-  const featureType = placeTypes[0] ?? 'address';
-  const isBusiness = placeTypes.includes('poi');
-
-  const shortName = (feature.text ?? feature.place_name ?? query).split(',')[0].trim();
-
-  return {
-    placeName: feature.place_name ?? query,
-    latitude: lat,
-    longitude: lng,
-    isBusiness,
-    shortName,
-    featureType,
-  };
-}
-
-/**
- * Forward-geocode and return multiple suggestions (for autocomplete use).
- * Returns up to 5 results.
- */
-export async function geocodeSuggestions(
-  query: string,
-): Promise<GeocodingResult[]> {
-  if (!query.trim() || query.trim().length < 3) return [];
-
-  const url =
-    `${GEOCODING_BASE}/${encodeURIComponent(query)}.json` +
-    `?access_token=${MAPBOX_TOKEN}` +
-    `&country=ca` +
-    `&bbox=-76.3548,45.2520,-75.2467,45.5505` +
-    `&proximity=${PROXIMITY}` +
-    `&limit=5` +
-    `&language=en,fr`;
-
-  const response = await fetch(url);
-  if (!response.ok) return [];
-
-  const json = await response.json();
-  const features: GeocodingFeature[] = json.features ?? [];
-
-  return features.map(feature => {
-    const [lng, lat] = feature.center;
-    const placeTypes: string[] = feature.place_type ?? [];
-    const featureType = placeTypes[0] ?? 'address';
-    const isBusiness = placeTypes.includes('poi');
-    const shortName = (feature.text ?? feature.place_name ?? query).split(',')[0].trim();
-
-    return {
-      placeName: feature.place_name ?? query,
-      latitude: lat,
-      longitude: lng,
-      isBusiness,
-      shortName,
-      featureType,
-    };
-  });
-}
-
-// ─── Internal Mapbox Feature type ─────────────────────────────────────────────
 
 interface GeocodingFeature {
-  id: string;
-  type: 'Feature';
-  place_type: string[];
-  text: string;
-  place_name: string;
-  center: [number, number]; // [lng, lat]
-  properties?: Record<string, unknown>;
+  place_type?: string[];
+  text?: string;
+  place_name?: string;
+  /** [lng, lat] */
+  center: [number, number];
+}
+
+/** Up to five places in Ottawa and Gatineau, the ones around `near` first. Throws when the service can't answer. */
+export async function geocodeSuggestions(query: string, near: Coordinate, signal?: AbortSignal): Promise<GeocodingResult[]> {
+  const text = query.trim();
+  if (text.length < MIN_QUERY_LENGTH) return [];
+
+  const params = new URLSearchParams({
+    access_token: MAPBOX_TOKEN,
+    country: 'ca',
+    bbox: [REGION_LNG_MIN, REGION_LAT_MIN, REGION_LNG_MAX, REGION_LAT_MAX].join(','),
+    // About a kilometre: enough to rank results, without sending where the person is
+    proximity: `${near.longitude.toFixed(2)},${near.latitude.toFixed(2)}`,
+    limit: '5',
+    language: getLocale(),
+  });
+  const { features = [] } = await fetchJson(
+    `${GEOCODING_BASE}/${encodeURIComponent(text)}.json?${params}`, TIMEOUT_MS, signal,
+  ) as { features?: GeocodingFeature[] };
+  return features.map(feature => {
+    const [longitude, latitude] = feature.center;
+    const placeName = feature.place_name ?? text;
+    const isBusiness = !!feature.place_type?.includes('poi');
+    return {
+      placeName,
+      latitude,
+      longitude,
+      isBusiness,
+      // For an address, `text` is only the street: "111" would be missing from "111 Wellington St"
+      shortName: (isBusiness ? feature.text ?? placeName : placeName).split(',')[0].trim(),
+    };
+  });
 }

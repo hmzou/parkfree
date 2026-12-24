@@ -7,34 +7,73 @@ import {
   ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { t } from '../../src/i18n';
-import { useSessionContext } from '../../src/contexts/SessionContext';
-import { useLocale } from '../../src/contexts/LocaleContext';
-import { countUserSessions } from '../../src/services/firebase';
-import { legendItems, MAP_COLORS } from '../../src/components/mapStyle';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LegendRow } from '../../src/components/MapLegend';
+import { legendItems } from '../../src/components/mapStyle';
+import { Button, COLORS } from '../../src/components/ui';
 import { useAuth } from '../../src/contexts/AuthContext';
+import { useLocale } from '../../src/contexts/LocaleContext';
+import { useSessionContext } from '../../src/contexts/SessionContext';
+import { t } from '../../src/i18n';
+import { formatDuration } from '../../src/i18n/time';
+import { PRIVACY_URL } from '../../src/links';
 import { ambassadorLevel, countMySignReports } from '../../src/services/ambassador';
+import { countUserSessions } from '../../src/services/firebase';
+import { setWarnMinutes, useWarnMinutes, WARN_CHOICES } from '../../src/services/preferences';
 
-const APP_VERSION = '1.0.0';
+interface Choice<T> {
+  value: T;
+  label: string;
+}
+
+/** A row of options of which one is picked. */
+function Choices<T extends string | number>({ options, value, onChange }: {
+  options: Choice<T>[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <View style={styles.choices} accessibilityRole="radiogroup">
+      {options.map(option => {
+        const checked = option.value === value;
+        return (
+          <TouchableOpacity
+            key={option.value}
+            style={[styles.choice, checked && styles.choiceChecked]}
+            onPress={() => onChange(option.value)}
+            activeOpacity={0.8}
+            accessibilityRole="radio"
+            accessibilityState={{ checked }}
+          >
+            <Text style={[styles.choiceText, checked && styles.choiceTextChecked]}>{option.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { userId, session } = useSessionContext();
-  // locale + setLocale drives the language toggle AND subscribes this screen to locale changes
   const { locale, setLocale } = useLocale();
+  const warnMinutes = useWarnMinutes();
 
   const { account } = useAuth();
-  const [signCount, setSignCount] = useState<number | null>(null);
+  const [signs, setSigns] = useState<{ uid: string; count: number } | null>(null);
   useEffect(() => {
-    if (!account) { setSignCount(null); return; }
+    if (!account) return;
     let cancelled = false;
     countMySignReports(account.uid)
-      .then(n => { if (!cancelled) setSignCount(n); })
-      .catch(() => { if (!cancelled) setSignCount(null); });
+      .then(count => { if (!cancelled) setSigns({ uid: account.uid, count }); })
+      .catch(err => console.warn('Sign count unavailable:', err));
     return () => { cancelled = true; };
   }, [account]);
+  // Not the previous account's
+  const signCount = account && signs?.uid === account.uid ? signs.count : null;
   const level = ambassadorLevel(signCount ?? 0);
 
   const [sessionCount, setSessionCount] = useState<number | null>(null);
@@ -55,15 +94,19 @@ export default function ProfileScreen() {
       style={styles.root}
       contentContainerStyle={[
         styles.content,
-        { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 },
+        { paddingTop: insets.top + 16 },
       ]}
       showsVerticalScrollIndicator={false}
     >
-      {/* Header */}
-      <Text style={styles.screenTitle}>{t('profile.title')}</Text>
+      <Text style={styles.screenTitle} accessibilityRole="header">{t('profile.title')}</Text>
 
       {/* Account card */}
-      <TouchableOpacity style={styles.card} onPress={() => router.push('/account')} activeOpacity={0.85}>
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() => router.push('/account')}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+      >
         <View style={styles.cardHeader}>
           <Ionicons name="person-circle-outline" size={22} color="#00C853" />
           <Text style={[styles.cardTitle, { flex: 1 }]}>{t('account.title')}</Text>
@@ -113,10 +156,12 @@ export default function ProfileScreen() {
             )}
           </>
         )}
-        <TouchableOpacity style={styles.signInBtn} onPress={() => router.push('/ambassador')} activeOpacity={0.85}>
-          <Ionicons name="camera" size={16} color="#111" />
-          <Text style={styles.signInText}>{t('ambassador.photoSign')}</Text>
-        </TouchableOpacity>
+        <Button
+          label={t('ambassador.photoSign')}
+          icon="camera"
+          kind="solid"
+          onPress={() => router.push('/ambassador')}
+        />
       </View>
 
       {/* Language card */}
@@ -126,27 +171,25 @@ export default function ProfileScreen() {
           <Text style={styles.cardTitle}>{t('profile.language')}</Text>
         </View>
 
-        <View style={styles.langRow}>
-          <TouchableOpacity
-            style={[styles.langChip, locale === 'en' && styles.langChipActive]}
-            onPress={() => { if (locale !== 'en') setLocale('en'); }}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.langChipText, locale === 'en' && styles.langChipTextActive]}>
-              {t('profile.english')}
-            </Text>
-          </TouchableOpacity>
+        <Choices
+          options={[{ value: 'en', label: 'English' }, { value: 'fr', label: 'Français' }]}
+          value={locale}
+          onChange={setLocale}
+        />
+      </View>
 
-          <TouchableOpacity
-            style={[styles.langChip, locale === 'fr' && styles.langChipActive]}
-            onPress={() => { if (locale !== 'fr') setLocale('fr'); }}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.langChipText, locale === 'fr' && styles.langChipTextActive]}>
-              {t('profile.french')}
-            </Text>
-          </TouchableOpacity>
+      {/* Reminder card */}
+      <View style={styles.card}>
+        <View style={styles.cardHeader}>
+          <Ionicons name="notifications-outline" size={22} color="#00C853" />
+          <Text style={styles.cardTitle}>{t('profile.reminder')}</Text>
         </View>
+        <Text style={styles.rowLabel}>{t('profile.reminderHint')}</Text>
+        <Choices
+          options={WARN_CHOICES.map(minutes => ({ value: minutes, label: formatDuration(minutes) }))}
+          value={warnMinutes}
+          onChange={setWarnMinutes}
+        />
       </View>
 
       {/* Pin legend card */}
@@ -156,20 +199,7 @@ export default function ProfileScreen() {
           <Text style={styles.cardTitle}>{t('map.legend')}</Text>
         </View>
 
-        {legendItems(true, true).map(item => (
-          <View key={item.key} style={styles.legendRow}>
-            <View
-              style={[
-                styles.legendDot,
-                item.shape === 'line' && styles.legendLine,
-                item.shape === 'ring'
-                  ? { backgroundColor: MAP_COLORS.unclearFill, borderColor: item.color, borderWidth: 2 }
-                  : { backgroundColor: item.color },
-              ]}
-            />
-            <Text style={styles.legendLabel}>{t(item.key)}</Text>
-          </View>
-        ))}
+        {legendItems(true, true).map(item => <LegendRow key={item.key} item={item} />)}
       </View>
 
       {/* About card */}
@@ -181,10 +211,15 @@ export default function ProfileScreen() {
 
         <View style={styles.row}>
           <Text style={styles.rowLabel}>{t('profile.version')}</Text>
-          <Text style={styles.rowValue}>{APP_VERSION}</Text>
+          <Text style={styles.rowValue}>{Constants.expoConfig?.version ?? '—'}</Text>
         </View>
 
         <Text style={styles.openSource}>{t('profile.openSource')}</Text>
+        <Button
+          label={t('profile.privacy')}
+          icon="shield-checkmark-outline"
+          onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_URL)}
+        />
       </View>
     </ScrollView>
   );
@@ -197,7 +232,11 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
+    paddingBottom: 32,
     gap: 16,
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
   },
   screenTitle: {
     fontSize: 28,
@@ -240,49 +279,31 @@ const styles = StyleSheet.create({
     maxWidth: '60%',
     textAlign: 'right',
   },
-  langRow: {
+  choices: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 8,
   },
-  langChip: {
+  choice: {
     flex: 1,
-    paddingVertical: 12,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderRadius: 12,
     backgroundColor: '#111',
-    alignItems: 'center',
     borderWidth: 1,
     borderColor: '#333',
   },
-  langChipActive: {
+  choiceChecked: {
     backgroundColor: 'rgba(0,200,83,0.15)',
     borderColor: '#00C853',
   },
-  langChipText: {
-    color: '#AAA',
+  choiceText: {
+    color: '#BBB',
     fontWeight: '600',
     fontSize: 14,
   },
-  langChipTextActive: {
-    color: '#00C853',
-  },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  legendDot: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  legendLine: {
-    width: 16,
-    height: 4,
-    borderRadius: 2,
-  },
-  legendLabel: {
-    color: '#CCC',
-    fontSize: 14,
+  choiceTextChecked: {
+    color: COLORS.accent,
   },
   accountName: {
     color: '#fff',
@@ -308,7 +329,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   openSource: {
-    color: '#555',
+    color: COLORS.textDim,
     fontSize: 12,
     lineHeight: 18,
   },

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Modal, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, Platform, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '../i18n';
 import { ParkingSession } from '../types';
-import { recordLines, recordText } from '../services/parkingRecord';
+import { integrityText, recordLines, recordText } from '../services/parkingRecord';
+import { Button, CloseButton, COLORS } from './ui';
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
@@ -14,8 +15,7 @@ function escapeHtml(s: string): string {
  * Share on phones; on the web, use the browser's share sheet when there is one,
  * otherwise open a printable page (which can be saved as PDF).
  */
-async function shareRecord(session: ParkingSession): Promise<'shared' | 'printed' | 'failed'> {
-  const text = recordText(session);
+async function shareRecord(text: string): Promise<'shared' | 'printed' | 'failed'> {
   if (Platform.OS !== 'web') {
     await Share.share({ title: t('record.title'), message: text });
     return 'shared';
@@ -45,52 +45,46 @@ async function shareRecord(session: ParkingSession): Promise<'shared' | 'printed
 
 interface Props {
   session: ParkingSession | null;
+  phoneEnds?: Record<string, string>;
   onClose: () => void;
 }
 
 /** A session's parking record: what to show a by-law officer or attach to a dispute. */
-export const ParkingRecordModal: React.FC<Props> = ({ session, onClose }) => {
+export const ParkingRecordModal: React.FC<Props> = ({ session, phoneEnds, onClose }) => {
   const insets = useSafeAreaInsets();
-  const [status, setStatus] = useState<'idle' | 'failed'>('idle');
+  const [failed, setFailed] = useState(false);
   if (!session) return null;
+
+  const share = async () => {
+    const result = await shareRecord(recordText(session, phoneEnds)).catch(() => 'failed' as const);
+    setFailed(result === 'failed');
+  };
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose} transparent>
       <View style={styles.backdrop}>
         <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
           <View style={styles.header}>
-            <Ionicons name="document-text-outline" size={22} color="#00E676" />
+            <Ionicons name="document-text-outline" size={22} color={COLORS.accent} />
             <Text style={styles.title}>{t('record.title')}</Text>
-            <TouchableOpacity onPress={onClose} hitSlop={12} accessibilityLabel={t('common.close')}>
-              <Ionicons name="close" size={22} color="#AAA" />
-            </TouchableOpacity>
+            <CloseButton onPress={onClose} />
           </View>
           <Text style={styles.intro}>{t('record.intro')}</Text>
 
           <ScrollView style={styles.body} contentContainerStyle={{ gap: 10 }}>
-            {recordLines(session).map(line => (
+            {recordLines(session, phoneEnds).map(line => (
               <View key={line.label}>
                 <Text style={styles.label}>{line.label}</Text>
                 <Text style={styles.value} selectable>{line.value}</Text>
               </View>
             ))}
             {!session.record && <Text style={styles.note}>{t('record.noSnapshot')}</Text>}
-            <Text style={styles.note}>{t('record.integrity')}</Text>
+            <Text style={styles.note}>{integrityText(session, phoneEnds)}</Text>
             <Text style={styles.note}>{t('record.disclaimer')}</Text>
           </ScrollView>
 
-          <TouchableOpacity
-            style={styles.shareBtn}
-            activeOpacity={0.85}
-            onPress={async () => {
-              const result = await shareRecord(session).catch(() => 'failed' as const);
-              setStatus(result === 'failed' ? 'failed' : 'idle');
-            }}
-          >
-            <Ionicons name="share-outline" size={18} color="#111" />
-            <Text style={styles.shareText}>{t('record.share')}</Text>
-          </TouchableOpacity>
-          {status === 'failed' && <Text style={styles.failed}>{t('record.shareFailed')}</Text>}
+          <Button label={t('record.share')} icon="share-outline" kind="solid" onPress={() => void share()} />
+          {failed && <Text style={styles.failed}>{t('record.shareFailed')}</Text>}
         </View>
       </View>
     </Modal>
@@ -109,6 +103,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     padding: 20,
     maxHeight: '88%',
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
     gap: 10,
   },
   header: {
@@ -130,7 +127,7 @@ const styles = StyleSheet.create({
     flexGrow: 0,
   },
   label: {
-    color: '#777',
+    color: COLORS.textDim,
     fontSize: 12,
     fontWeight: '600',
     textTransform: 'uppercase',
@@ -140,27 +137,12 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   note: {
-    color: '#888',
+    color: COLORS.textDim,
     fontSize: 12,
     marginTop: 4,
   },
-  shareBtn: {
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#00E676',
-    borderRadius: 14,
-    paddingVertical: 14,
-    marginTop: 4,
-  },
-  shareText: {
-    color: '#111',
-    fontSize: 16,
-    fontWeight: '700',
-  },
   failed: {
-    color: '#FF5252',
+    color: COLORS.danger,
     fontSize: 13,
     textAlign: 'center',
   },

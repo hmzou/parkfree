@@ -1,96 +1,119 @@
 import React, { useMemo, useState } from 'react';
-import { Modal, View, Text, StyleSheet, TouchableOpacity, Pressable, ScrollView } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ParkingSpot, Coordinate } from '../types';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Coordinate, ParkingSpot } from '../types';
 import { t } from '../i18n';
-import { findSpotsForStay } from '../services/parkingRules';
-import { formatDuration, formatWhen } from '../i18n/time';
+import { formatDistance } from '../i18n/distance';
+import { spotTypeName } from '../i18n/places';
+import { formatDuration } from '../i18n/time';
+import { NearestStreet, streetsForStay } from '../services/nearestStreet';
+import { findSpotsForStay, RuleContext, StreetProps, streetVerdict } from '../services/parkingRules';
+import { verdictShort } from '../services/verdictText';
+import { streetName } from './ResultCards';
+import { cardStyles, Chip, CloseButton, COLORS } from './ui';
 
 const STAY_OPTIONS_MINUTES = [60, 120, 180, 240, 480];
+const RESULTS = 8;
+
+interface Choice {
+  key: string;
+  title: string;
+  detail: string;
+  distanceMeters: number;
+  /** Someone checked the signs or the City's records, as opposed to the default rule */
+  checked: boolean;
+  select: () => void;
+}
 
 interface Props {
   visible: boolean;
   spots: ParkingSpot[];
-  /** Map centre, so the search follows where the user is looking */
+  streets: GeoJSON.FeatureCollection;
+  /** Where the user is looking, which is where they want to park */
   origin: Coordinate;
   now: Date;
-  onSelect: (spot: ParkingSpot) => void;
+  context: RuleContext;
+  onSelectSpot: (spot: ParkingSpot) => void;
+  onSelectStreet: (street: NearestStreet) => void;
   onClose: () => void;
 }
 
-/** "How long are you staying?" → the closest spots that allow it, surest first. */
-export const StayFinder: React.FC<Props> = ({ visible, spots, origin, now, onSelect, onClose }) => {
+/** "How long are you staying?" and the closest places that allow it. */
+export const StayFinder: React.FC<Props> = ({
+  visible, spots, streets, origin, now, context, onSelectSpot, onSelectStreet, onClose,
+}) => {
+  const insets = useSafeAreaInsets();
   const [stayMinutes, setStayMinutes] = useState<number | null>(null);
 
-  const results = useMemo(
-    () => (stayMinutes === null ? [] : findSpotsForStay(spots, origin, stayMinutes, now)),
-    [spots, origin, stayMinutes, now],
-  );
-
-  const spotLabel = (spot: ParkingSpot) =>
-    spot.type === 'garage' ? t('spot.garage') : spot.type === 'lot' ? t('spot.lot') : t('spot.street');
+  const choices = useMemo((): Choice[] => {
+    if (!visible || stayMinutes === null) return [];
+    const fromStreets = streetsForStay(streets, origin, stayMinutes, now, context).map((street, i): Choice => ({
+      key: `street-${i}`,
+      title: streetName(street),
+      detail: verdictShort(streetVerdict(street.properties as StreetProps, now, context), now),
+      distanceMeters: street.distanceMeters,
+      checked: street.properties.basis !== 'default' && street.kind !== 'permit' && !street.properties.permit,
+      select: () => onSelectStreet(street),
+    }));
+    const fromSpots = findSpotsForStay(spots, origin, stayMinutes, now).map(({ spot, distanceMeters, confirmed }): Choice => ({
+      key: spot.id,
+      title: spotTypeName(spot.type),
+      detail: spot.rule ? verdictShort(spot.rule, now) : '',
+      distanceMeters,
+      checked: confirmed,
+      select: () => onSelectSpot(spot),
+    }));
+    return [...fromStreets, ...fromSpots]
+      .sort((a, b) => a.distanceMeters - b.distanceMeters)
+      .slice(0, RESULTS);
+  }, [visible, spots, streets, origin, stayMinutes, now, context, onSelectSpot, onSelectStreet]);
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.sheet}>
-        <View style={styles.header}>
-          <Text style={styles.title}>{t('stay.title')}</Text>
-          <TouchableOpacity onPress={onClose} hitSlop={12}>
-            <Ionicons name="close" size={22} color="#AAA" />
-          </TouchableOpacity>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
+        <View style={cardStyles.header}>
+          <Text style={[cardStyles.title, cardStyles.grow]} accessibilityRole="header">{t('stay.title')}</Text>
+          <CloseButton onPress={onClose} />
         </View>
 
         <View style={styles.options}>
-          {STAY_OPTIONS_MINUTES.map(minutes => {
-            const active = minutes === stayMinutes;
-            return (
-              <TouchableOpacity
-                key={minutes}
-                style={[styles.chip, active && styles.chipActive]}
-                onPress={() => setStayMinutes(minutes)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                  {minutes >= 480 ? t('stay.allDay') : t('stay.hoursOption', { h: minutes / 60 })}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+          {STAY_OPTIONS_MINUTES.map(minutes => (
+            <Chip
+              key={minutes}
+              label={minutes >= 480 ? t('stay.allDay') : formatDuration(minutes)}
+              selected={minutes === stayMinutes}
+              onPress={() => setStayMinutes(minutes)}
+            />
+          ))}
         </View>
 
         {stayMinutes !== null && (
-          <ScrollView style={styles.results} contentContainerStyle={{ gap: 8 }}>
-            <Text style={styles.resultsTitle}>
-              {t('stay.results', { duration: formatDuration(stayMinutes) })}
-            </Text>
-            {results.length === 0 && <Text style={styles.empty}>{t('stay.none')}</Text>}
-            {results.map(candidate => (
+          <ScrollView style={styles.results} contentContainerStyle={styles.resultsContent}>
+            <Text style={cardStyles.subtitle}>{t('stay.results', { duration: formatDuration(stayMinutes) })}</Text>
+            {choices.length === 0 && <Text style={cardStyles.line}>{t('stay.none')}</Text>}
+            {choices.map(choice => (
               <TouchableOpacity
-                key={candidate.spot.id}
+                key={choice.key}
                 style={styles.row}
-                onPress={() => onSelect(candidate.spot)}
+                onPress={choice.select}
                 activeOpacity={0.8}
+                accessibilityRole="button"
               >
                 <Ionicons
-                  name={candidate.confirmed ? 'checkmark-circle' : 'help-circle-outline'}
+                  name={choice.checked ? 'checkmark-circle' : 'help-circle-outline'}
                   size={22}
-                  color={candidate.confirmed ? '#4CAF50' : '#90A4AE'}
+                  color={choice.checked ? COLORS.accent : '#90A4AE'}
                 />
-                <View style={styles.rowBody}>
-                  <Text style={styles.rowTitle}>
-                    {spotLabel(candidate.spot)}
-                    {!candidate.confirmed && ` · ${t('stay.unconfirmed')}`}
-                  </Text>
-                  <Text style={styles.rowSub}>
-                    {t('stay.walk', { minutes: candidate.walkMinutes })}
-                    {' · '}
-                    {candidate.spot.rule?.leaveBy
-                      ? t('stay.until', { time: formatWhen(candidate.spot.rule.leaveBy, now) })
-                      : t('stay.noLimit')}
+                <View style={cardStyles.grow}>
+                  <Text style={styles.rowTitle}>{choice.title}</Text>
+                  <Text style={cardStyles.subtitle}>
+                    {[formatDistance(choice.distanceMeters), choice.detail, choice.checked ? '' : t('stay.checkSigns')]
+                      .filter(Boolean).join(' · ')}
                   </Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color="#666" />
+                <Ionicons name="chevron-forward" size={18} color={COLORS.textDim} />
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -106,59 +129,23 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.4)',
   },
   sheet: {
-    backgroundColor: '#1A1A1A',
+    backgroundColor: COLORS.card,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
-    paddingBottom: 36,
     gap: 16,
     maxHeight: '70%',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  title: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '700',
   },
   options: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
   },
-  chip: {
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#333',
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    backgroundColor: '#111',
-  },
-  chipActive: {
-    borderColor: '#00C853',
-    backgroundColor: 'rgba(0,200,83,0.15)',
-  },
-  chipText: {
-    color: '#CCC',
-    fontWeight: '600',
-  },
-  chipTextActive: {
-    color: '#00C853',
-  },
   results: {
     flexGrow: 0,
   },
-  resultsTitle: {
-    color: '#AAA',
-    fontSize: 13,
-  },
-  empty: {
-    color: '#888',
-    fontSize: 14,
-    paddingVertical: 12,
+  resultsContent: {
+    gap: 8,
   },
   row: {
     flexDirection: 'row',
@@ -168,17 +155,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
   },
-  rowBody: {
-    flex: 1,
-    gap: 2,
-  },
   rowTitle: {
-    color: '#fff',
+    color: COLORS.text,
+    fontSize: 15,
     fontWeight: '600',
-    fontSize: 14,
-  },
-  rowSub: {
-    color: '#AAA',
-    fontSize: 12,
   },
 });

@@ -1,66 +1,137 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocale, t } from '../i18n';
-import { formatWhen } from '../i18n/time';
-import { streetStayMinutes, streetVerdict } from '../services/parkingRules';
+import { formatDuration, formatWhen } from '../i18n/time';
+import { isFree, RuleContext, RuleLevel, streetVerdict, StreetVerdict } from '../services/parkingRules';
+import { verdictHeadline, verdictNotes } from '../services/verdictText';
 import { prettyRoad } from '../services/nearestStreet';
+import { ensureAnonymousAuth, StreetColor, submitMapCorrection } from '../services/firebase';
+import { RULE_TONE } from './RulePanel';
 import { MAP_COLORS, OverlayInfo } from './mapStyle';
-import { ensureAnonymousAuth, submitMapCorrection, StreetColor } from '../services/firebase';
 
-const STREET_KINDS = new Set(['street', 'noParking', 'paid', 'permit', 'free15']);
-/** Lines an ambassador can photograph the sign for */
-const PHOTO_KINDS = new Set([...STREET_KINDS, 'unknown']);
+const PARKING_KINDS = new Set(['street', 'paid', 'permit', 'free15']);
+/** Lines that have a sign to scan and a colour to correct */
+const STREET_KINDS = new Set([...PARKING_KINDS, 'noParking', 'permitOnly', 'unknown']);
 const CORRECTIONS: { color: StreetColor; key: string; swatch: string }[] = [
-  { color: 'free', key: 'map.legendStreetFree', swatch: MAP_COLORS.streetFree },
-  { color: 'noParking', key: 'map.legendStreetNo', swatch: MAP_COLORS.streetNo },
-  { color: 'paid', key: 'map.legendStreetPaid', swatch: MAP_COLORS.streetPaid },
+  { color: 'free', key: 'map.colorFree', swatch: MAP_COLORS.streetFree },
+  { color: 'noParking', key: 'map.colorNo', swatch: MAP_COLORS.streetNo },
+  { color: 'paid', key: 'map.colorPaid', swatch: MAP_COLORS.streetPaid },
 ];
+/** Limits commonly posted, in minutes, for a sign the map doesn't know */
+const SIGN_LIMITS = [30, 60, 120, 180];
 
-/**
- * Short verdict for a free street line, e.g. "free until 3:40 p.m.", "free, no
- * time limit" or "no parking until 6:00 a.m.". Used by the glance and search cards.
- */
-export function streetUntilText(props: OverlayInfo | Record<string, unknown>, now: Date = new Date()): string {
-  if (props.kind === 'free15') return t('overlay.untilTime', { time: formatWhen(new Date(now.getTime() + 15 * 60_000), now) });
-  const verdict = streetVerdict(props, now);
-  if (verdict.level === 'banned' && verdict.allowedFrom) {
-    return t('overlay.bannedUntil', { time: formatWhen(verdict.allowedFrom, now) });
-  }
-  if (!verdict.leaveBy) return t('overlay.noTimeLimit');
-  return t('overlay.untilTime', { time: formatWhen(verdict.leaveBy, now) });
-}
+const LEVEL_COLOR: Record<RuleLevel, string> = {
+  ok: MAP_COLORS.streetFree,
+  limited: MAP_COLORS.streetFree,
+  pay: MAP_COLORS.streetPaid,
+  banned: MAP_COLORS.streetNo,
+  unclear: MAP_COLORS.streetUnknown,
+};
 
-/** SpotAngels-style verdict line for the street card: what does a car parked now get? */
-function freeUntilLine(info: OverlayInfo, now: Date = new Date()): string {
-  const verdict = streetVerdict(info, now);
-  if (verdict.level === 'banned' && verdict.allowedFrom) {
-    return t('overlay.bannedNow', { time: formatWhen(verdict.allowedFrom, now) });
-  }
-  if (!verdict.leaveBy) return t('overlay.freeNowNoLimit');
-  return t('overlay.freeNowUntil', { time: formatWhen(verdict.leaveBy, now) });
-}
-
-/** Why the line has its colour: mapped from the signs, or the city's default rule. */
+/** Where the answer comes from: someone who read the signs, or the city's default rule. */
 function basisLines(info: OverlayInfo): string[] {
   if (info.basis === 'ambassador') {
-    const lines: string[] = [];
-    if (info.maxstay) lines.push(t('overlay.mappedMaxstay', { limit: String(info.maxstay) }));
-    if (info.signNote) lines.push(t('overlay.signSays', { note: String(info.signNote) }));
+    const lines = info.signNote ? [t('overlay.signSays', { note: String(info.signNote) })] : [];
     lines.push(info.reportedAt
-      ? t('overlay.ambassadorDetailWhen', { date: new Date(String(info.reportedAt)).toLocaleDateString(t('common.dateLocale'), { month: 'long', day: 'numeric', year: 'numeric' }) })
+      ? t('overlay.ambassadorDetailWhen', {
+        date: new Date(String(info.reportedAt)).toLocaleDateString(t('common.dateLocale'), { month: 'long', day: 'numeric', year: 'numeric' }),
+      })
       : t('overlay.ambassadorDetail'));
+    if (info.oneReport) lines.push(t('overlay.oneReport'));
     return lines;
   }
-  if (info.basis === 'osm') {
-    const lines = [t(info.kind === 'noParking' ? 'overlay.mappedNoDetail' : 'overlay.mappedFreeDetail')];
-    if (info.maxstay) lines.push(t('overlay.mappedMaxstay', { limit: String(info.maxstay) }));
-    return lines;
+  if (info.basis === 'osm') return [t(info.kind === 'noParking' ? 'overlay.mappedNoDetail' : 'overlay.mappedFreeDetail')];
+  if (info.basis === 'default') {
+    return info.city === 'Gatineau'
+      ? [t('overlay.gatineauDefaultDetail'), t('overlay.defaultBasis')]
+      : [t('overlay.defaultBasis')];
   }
-  return [
-    t(info.city === 'Gatineau' ? 'overlay.gatineauDefaultDetail' : 'overlay.streetFreeDetail'),
-    t('overlay.defaultBasis'),
-  ];
+  return [];
+}
+
+function meterFacts(info: OverlayInfo): string[] {
+  const lines: string[] = [];
+  const facts: string[] = [];
+  const days = Number(info.daysInEffect);
+  if (info.hourlyRate) facts.push(t('overlay.paidRate', { rate: Number(info.hourlyRate).toFixed(2) }));
+  if (info.maxStayHours) facts.push(t('overlay.maxStay', { hours: parseFloat(String(info.maxStayHours)) }));
+  if (days >= 5 && days <= 7) facts.push(t(`overlay.paidDays${days}`));
+  if (facts.length) lines.push(facts.join(' · '));
+  if (info.from || info.to) {
+    lines.push(t('overlay.paidDetail', { from: prettyRoad(info.from) ?? '?', to: prettyRoad(info.to) ?? '?' }));
+  }
+  return lines;
+}
+
+function streetTitle(info: OverlayInfo): string {
+  const road = prettyRoad(info.road);
+  if (info.kind === 'permit' && !road) {
+    const area = getLocale() === 'fr' ? info.areaFr ?? info.area : info.area;
+    return t('overlay.permit', { area: area ?? '' });
+  }
+  return road ?? t(info.kind === 'paid' ? 'overlay.paid' : info.kind === 'free15' ? 'overlay.free15' : 'spot.street');
+}
+
+interface Description {
+  title: string;
+  color: string;
+  headline?: string;
+  icon?: keyof typeof Ionicons.glyphMap;
+  lines: string[];
+}
+
+function describeStreet(info: OverlayInfo, verdict: StreetVerdict, now: Date): Description {
+  const color = LEVEL_COLOR[verdict.level];
+  const { icon } = RULE_TONE[verdict.level];
+  if (info.kind === 'unknown') {
+    return {
+      title: streetTitle(info), color, icon,
+      headline: t('overlay.unknown'),
+      lines: [t('overlay.unknownDetail'), t('overlay.unknownHelp')],
+    };
+  }
+  const lines = [...verdictNotes(verdict, now)];
+  if (info.kind === 'paid') lines.push(...meterFacts(info));
+  if (info.kind === 'noParking' && !info.basis) lines.push(t('overlay.streetNoDetail'));
+  return { title: streetTitle(info), color, icon, headline: verdictHeadline(verdict, now), lines: [...lines, ...basisLines(info)] };
+}
+
+function describeOther(info: OverlayInfo, now: Date): Description {
+  const fr = getLocale() === 'fr';
+  switch (info.kind) {
+    case 'taken': {
+      const until = info.until ? new Date(String(info.until)) : null;
+      return {
+        title: t('overlay.taken'),
+        color: MAP_COLORS.taken,
+        lines: [until && until > now
+          ? t('overlay.takenUntil', { time: formatWhen(until, now) })
+          : t('overlay.takenDetail')],
+      };
+    }
+    case 'banAlternate':
+      return {
+        title: String((fr ? info.nameFr : info.name) ?? info.name ?? ''),
+        color: MAP_COLORS.banAlternate,
+        lines: [t('overlay.banAlternateDetail', {
+          address: (fr ? info.addressFr : info.address) ?? info.address ?? '',
+          spaces: info.spaces ?? '?',
+        })],
+      };
+    case 'cityLot': {
+      const free = Number(info.freeSpaces);
+      return {
+        title: `${t('overlay.cityLot')} · ${info.address ?? ''}`,
+        color: MAP_COLORS.cityLot,
+        lines: [free >= 0
+          ? t('overlay.cityLotFree', { free, capacity: info.capacity ?? '?' })
+          : t('overlay.cityLotNoCount', { capacity: info.capacity ?? '?' })],
+      };
+    }
+    default:
+      return { title: info.kind, color: '#fff', lines: [] };
+  }
 }
 
 function sourceKey(info: OverlayInfo): string {
@@ -71,127 +142,47 @@ function sourceKey(info: OverlayInfo): string {
   return 'overlay.source';
 }
 
-function describe(info: OverlayInfo): { title: string; lines: string[]; color: string } {
-  const fr = getLocale() === 'fr';
-  switch (info.kind) {
-    case 'paid': {
-      if (info.basis === 'ambassador') {
-        const lines = info.maxStayHours ? [t('overlay.maxStay', { hours: Number(info.maxStayHours) })] : [];
-        return {
-          title: prettyRoad(info.road) ? `${t('overlay.paid')} · ${prettyRoad(info.road)}` : t('overlay.paid'),
-          lines: [...lines, ...basisLines(info)],
-          color: MAP_COLORS.streetPaid,
-        };
-      }
-      const lines: string[] = [];
-      // Verdict first, like SpotAngels: does today need a meter at all?
-      const days = Number(info.daysInEffect);
-      const today = new Date().getDay(); // 0 = Sunday
-      if ((days === 5 && (today === 0 || today === 6)) || (days === 6 && today === 0)) {
-        lines.push(t('overlay.paidNotToday'));
-      }
-      if (info.road) {
-        lines.push(t('overlay.paidDetail', {
-          road: prettyRoad(info.road) ?? '', from: prettyRoad(info.from) ?? '?', to: prettyRoad(info.to) ?? '?',
-        }));
-      }
-      const facts: string[] = [];
-      if (info.hourlyRate) facts.push(t('overlay.paidRate', { rate: Number(info.hourlyRate).toFixed(2) }));
-      if (info.maxStayHours) facts.push(t('overlay.maxStay', { hours: parseInt(String(info.maxStayHours), 10) }));
-      if (days >= 5 && days <= 7) facts.push(t(`overlay.paidDays${days}`));
-      if (facts.length) lines.push(facts.join(' · '));
-      lines.push(t('overlay.paidHoursVary'));
-      return { title: t('overlay.paid'), lines, color: MAP_COLORS.streetPaid };
-    }
-    case 'street':
-      return {
-        title: t('overlay.streetFree', { road: prettyRoad(info.road) ?? '' }),
-        lines: [freeUntilLine(info), ...basisLines(info)],
-        color: MAP_COLORS.streetFree,
-      };
-    case 'noParking':
-      return {
-        title: t('overlay.streetNo', { road: prettyRoad(info.road) ?? '' }),
-        lines: info.basis === 'osm' || info.basis === 'ambassador' ? basisLines(info) : [t('overlay.streetNoDetail')],
-        color: MAP_COLORS.streetNo,
-      };
-    case 'permit':
-      if (info.basis === 'ambassador') {
-        return {
-          title: t('overlay.permitStreet', { road: prettyRoad(info.road) ?? '' }),
-          lines: [t('overlay.permitDetail'), ...basisLines(info)],
-          color: MAP_COLORS.streetFree,
-        };
-      }
-      return {
-        title: t('overlay.permit', { area: (fr ? info.areaFr : info.area) ?? info.area ?? '' }),
-        lines: [freeUntilLine(info), t('overlay.permitDetail')],
-        color: MAP_COLORS.streetFree,
-      };
-    case 'unknown':
-      return {
-        title: t('overlay.unknown', { road: prettyRoad(info.road) ?? '' }),
-        lines: [t('overlay.unknownDetail'), t('overlay.unknownHelp')],
-        color: MAP_COLORS.streetUnknown,
-      };
-    case 'taken': {
-      const until = info.until ? new Date(String(info.until)) : null;
-      return {
-        title: t('overlay.taken'),
-        lines: [until && until.getTime() > Date.now()
-          ? t('overlay.takenUntil', { time: formatWhen(until) })
-          : t('overlay.takenDetail')],
-        color: MAP_COLORS.taken,
-      };
-    }
-    case 'free15':
-      return { title: t('overlay.free15'), lines: [], color: MAP_COLORS.streetFree };
-    case 'banAlternate':
-      return {
-        title: t('overlay.banAlternate', { name: (fr ? info.nameFr : info.name) ?? info.name ?? '' }),
-        lines: [t('overlay.banAlternateDetail', {
-          address: (fr ? info.addressFr : info.address) ?? info.address ?? '',
-          spaces: info.spaces ?? '?',
-        })],
-        color: MAP_COLORS.banAlternate,
-      };
-    case 'cityLot': {
-      const free = Number(info.freeSpaces);
-      return {
-        title: `${t('overlay.cityLot')} · ${info.address ?? ''}`,
-        lines: [free >= 0
-          ? t('overlay.cityLotFree', { free, capacity: info.capacity ?? '?' })
-          : t('overlay.cityLotNoCount', { capacity: info.capacity ?? '?' })],
-        color: MAP_COLORS.cityLot,
-      };
-    }
-    default:
-      return { title: info.kind, lines: [], color: '#fff' };
-  }
-}
-
 interface Props {
   info: OverlayInfo;
+  /** Shared clock and city-wide bans, so the card agrees with the map colours */
+  now: Date;
+  context: RuleContext;
   onDismiss: () => void;
-  /** Start a parking session on this street with a reminder before the limit */
-  onParkHere?: (timerMinutes: number) => void;
-  /** Open the ambassador camera to photograph this street's sign */
-  onPhotoSign?: () => void;
+  /** `info` is the street as the driver read it, with the limit they picked from the sign */
+  onParkHere?: (verdict: StreetVerdict, info: OverlayInfo) => void;
+  onScanSign?: () => void;
+  onDirections?: (label: string) => void;
 }
 
-export { streetStayMinutes };
-
-/** What a tapped city-layer line, area or lot means. */
-export const OverlayInfoCard: React.FC<Props> = ({ info, onDismiss, onParkHere, onPhotoSign }) => {
-  const { title, lines, color } = describe(info);
-  // null = no time limit; 0 = can't park here right now
-  const stayMinutes = onParkHere && STREET_KINDS.has(info.kind) && info.kind !== 'noParking'
-    ? streetStayMinutes(info)
-    : 0;
+/** What a tapped street, lot or marker means. Give it a `key` per tap: its small state must not carry over. */
+export const OverlayInfoCard: React.FC<Props> = ({
+  info, now, context, onDismiss, onParkHere, onScanSign, onDirections,
+}) => {
+  const isStreet = STREET_KINDS.has(info.kind);
+  const [signLimit, setSignLimit] = useState<number | null>(null);
+  const [pickingLimit, setPickingLimit] = useState(false);
   const [correcting, setCorrecting] = useState(false);
   const [sent, setSent] = useState<'idle' | 'sending' | 'done' | 'failed'>('idle');
-  const canCorrect = PHOTO_KINDS.has(info.kind) && typeof info.tapLat === 'number';
-  const canPhoto = !!onPhotoSign && PHOTO_KINDS.has(info.kind);
+
+  // The driver has read the sign; the city-wide bans still apply on top of it
+  const asRead: OverlayInfo = signLimit === null
+    ? info
+    : {
+      ...info,
+      basis: 'driver',
+      kind: info.kind === 'paid' ? 'paid' : 'street',
+      maxstay: formatDuration(signLimit),
+      maxStayHours: signLimit / 60,
+      permit: null,
+    };
+  const verdict = streetVerdict(asRead, now, context);
+  const { title, color, headline, icon, lines } = isStreet
+    ? describeStreet(signLimit === null ? info : asRead, verdict, now)
+    : describeOther(info, now);
+  const canPark = !!onParkHere && verdict.level !== 'banned'
+    && (PARKING_KINDS.has(info.kind) || (info.kind === 'unknown' && signLimit !== null));
+  const canPickLimit = !!onParkHere && verdict.level !== 'banned' && (PARKING_KINDS.has(info.kind) || info.kind === 'unknown');
+  const canCorrect = isStreet && typeof info.tapLat === 'number';
 
   const sendCorrection = async (shouldBe: StreetColor) => {
     setSent('sending');
@@ -215,67 +206,106 @@ export const OverlayInfoCard: React.FC<Props> = ({ info, onDismiss, onParkHere, 
   return (
     <View style={[styles.card, { borderLeftColor: color }]}>
       <View style={styles.header}>
-        <Text style={styles.title}>{title}</Text>
-        <TouchableOpacity onPress={onDismiss} hitSlop={12}>
-          <Ionicons name="close" size={18} color="#AAA" />
+        <Text style={styles.title} accessibilityRole="header">{title}</Text>
+        <TouchableOpacity onPress={onDismiss} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('common.close')}>
+          <Ionicons name="close" size={20} color="#AAA" />
         </TouchableOpacity>
       </View>
-      {lines.map(line => <Text key={line} style={styles.line}>{line}</Text>)}
+      {headline && (
+        <View style={styles.headline}>
+          {icon && <Ionicons name={icon} size={17} color={RULE_TONE[verdict.level].color} />}
+          <Text style={[styles.headlineText, { color: RULE_TONE[verdict.level].color }]}>{headline}</Text>
+        </View>
+      )}
+      <ScrollView style={styles.lines} contentContainerStyle={styles.linesContent} showsVerticalScrollIndicator={false}>
+        {lines.map(line => <Text key={line} style={styles.line}>{line}</Text>)}
+      </ScrollView>
 
-      {stayMinutes !== 0 && onParkHere && (
+      {canPark && (
         <TouchableOpacity
-          style={[styles.parkBtn, { backgroundColor: color }]}
-          onPress={() => onParkHere(stayMinutes ?? 0)}
+          style={[styles.parkBtn, { backgroundColor: isFree(verdict) ? MAP_COLORS.streetFree : RULE_TONE[verdict.level].color }]}
+          onPress={() => onParkHere?.(verdict, asRead)}
           activeOpacity={0.85}
+          accessibilityRole="button"
         >
           <Ionicons name="car" size={18} color="#111" />
-          <Text style={styles.parkBtnText}>
-            {stayMinutes === null
-              ? t('overlay.parkedHereNoLimit')
-              : t('overlay.parkedHere', {
-                time: formatWhen(new Date(Date.now() + stayMinutes * 60_000)),
-              })}
-          </Text>
+          <Text style={styles.parkBtnText}>{t('actions.parkHere')}</Text>
         </TouchableOpacity>
       )}
-      {canPhoto && (
-        <TouchableOpacity
-          style={[styles.photoBtn, info.kind === 'unknown' && styles.photoBtnStrong]}
-          onPress={onPhotoSign}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="camera" size={16} color={info.kind === 'unknown' ? '#111' : '#fff'} />
-          <Text style={[styles.photoBtnText, info.kind === 'unknown' && { color: '#111' }]}>
-            {t('ambassador.photoSign')}
-          </Text>
-        </TouchableOpacity>
-      )}
-      <Text style={styles.source}>{t(sourceKey(info))}</Text>
 
-      {canCorrect && sent === 'done' && (
-        <Text style={styles.thanks}>{t('overlay.correctionThanks')}</Text>
-      )}
-      {canCorrect && sent !== 'done' && !correcting && (
-        <TouchableOpacity onPress={() => setCorrecting(true)} hitSlop={8}>
-          <Text style={styles.correctLink}>{t('overlay.wrongColour')}</Text>
+      {canPickLimit && (pickingLimit || info.kind === 'unknown' ? (
+        <View style={styles.chipRow}>
+          <Text style={styles.line}>{t('overlay.signLimit')}</Text>
+          {SIGN_LIMITS.map(minutes => {
+            const active = minutes === signLimit;
+            return (
+              <TouchableOpacity
+                key={minutes}
+                style={[styles.chip, active && styles.chipActive]}
+                onPress={() => setSignLimit(active ? null : minutes)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{formatDuration(minutes)}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : (
+        <TouchableOpacity onPress={() => setPickingLimit(true)} hitSlop={8} accessibilityRole="button">
+          <Text style={styles.link}>{t('overlay.otherLimit')}</Text>
         </TouchableOpacity>
+      ))}
+
+      {(onDirections || (isStreet && onScanSign)) && (
+        <View style={styles.actions}>
+          {isStreet && onScanSign && (
+            <TouchableOpacity
+              style={[styles.action, info.kind === 'unknown' && styles.actionStrong]}
+              onPress={onScanSign}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+            >
+              <Ionicons name="scan" size={16} color={info.kind === 'unknown' ? '#111' : '#fff'} />
+              <Text style={[styles.actionText, info.kind === 'unknown' && styles.actionTextStrong]}>{t('map.scanSign')}</Text>
+            </TouchableOpacity>
+          )}
+          {onDirections && (
+            <TouchableOpacity style={styles.action} onPress={() => onDirections(title)} activeOpacity={0.85} accessibilityRole="button">
+              <Ionicons name="navigate" size={16} color="#fff" />
+              <Text style={styles.actionText}>{t('actions.getDirections')}</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       )}
-      {canCorrect && sent !== 'done' && correcting && (
-        <View style={styles.correctRow}>
+
+      <View style={styles.footer}>
+        <Text style={styles.source}>{t(sourceKey(info))}</Text>
+        {canCorrect && sent !== 'done' && !correcting && (
+          <TouchableOpacity onPress={() => setCorrecting(true)} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.link}>{t('overlay.wrongColour')}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      {sent === 'done' && <Text style={styles.thanks}>{t('overlay.correctionThanks')}</Text>}
+      {correcting && sent !== 'done' && (
+        <View style={styles.chipRow}>
           <Text style={styles.line}>{t('overlay.shouldBe')}</Text>
           {CORRECTIONS.map(c => (
             <TouchableOpacity
               key={c.color}
-              style={[styles.correctChip, { borderColor: c.swatch }]}
+              style={[styles.chip, { borderColor: c.swatch }]}
               onPress={() => void sendCorrection(c.color)}
               disabled={sent === 'sending'}
               activeOpacity={0.8}
+              accessibilityRole="button"
             >
               <View style={[styles.swatch, { backgroundColor: c.swatch }]} />
-              <Text style={styles.correctChipText}>{t(c.key)}</Text>
+              <Text style={styles.chipText}>{t(c.key)}</Text>
             </TouchableOpacity>
           ))}
-          {sent === 'failed' && <Text style={styles.failed}>{t('errors.submitFailed')}</Text>}
+          {sent === 'failed' && <Text style={styles.failed}>{t('errors.tryAgain')}</Text>}
         </View>
       )}
     </View>
@@ -284,11 +314,11 @@ export const OverlayInfoCard: React.FC<Props> = ({ info, onDismiss, onParkHere, 
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(26,26,26,0.96)',
+    backgroundColor: '#1A1A1A',
     borderRadius: 14,
     borderLeftWidth: 4,
     padding: 14,
-    gap: 4,
+    gap: 8,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
@@ -303,17 +333,30 @@ const styles = StyleSheet.create({
   title: {
     color: '#fff',
     fontWeight: '700',
+    fontSize: 17,
+    flex: 1,
+  },
+  headline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  headlineText: {
+    fontWeight: '700',
     fontSize: 15,
     flex: 1,
+  },
+  lines: {
+    maxHeight: 170,
+    flexGrow: 0,
+  },
+  linesContent: {
+    gap: 4,
   },
   line: {
     color: '#CCC',
     fontSize: 13,
-  },
-  source: {
-    color: '#777',
-    fontSize: 11,
-    marginTop: 4,
+    lineHeight: 18,
   },
   parkBtn: {
     flexDirection: 'row',
@@ -321,72 +364,96 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     borderRadius: 12,
-    paddingVertical: 12,
-    marginTop: 8,
+    paddingVertical: 13,
   },
   parkBtnText: {
     color: '#111',
     fontWeight: '700',
     fontSize: 15,
   },
-  photoBtn: {
+  actions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  action: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     borderRadius: 12,
-    paddingVertical: 10,
-    marginTop: 8,
+    paddingVertical: 11,
     borderWidth: 1,
     borderColor: '#444',
   },
-  photoBtnStrong: {
+  actionStrong: {
     backgroundColor: '#00E676',
     borderColor: '#00E676',
   },
-  photoBtnText: {
+  actionText: {
     color: '#fff',
     fontWeight: '700',
     fontSize: 14,
   },
-  correctLink: {
-    color: '#00C853',
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 6,
+  actionTextStrong: {
+    color: '#111',
   },
-  correctRow: {
+  chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
+    gap: 8,
   },
-  correctChip: {
+  chip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    borderColor: '#555',
+    borderRadius: 16,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+  },
+  chipActive: {
+    backgroundColor: '#00E676',
+    borderColor: '#00E676',
+  },
+  chipText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  chipTextActive: {
+    color: '#111',
   },
   swatch: {
     width: 10,
     height: 3,
     borderRadius: 2,
   },
-  correctChipText: {
-    color: '#fff',
-    fontSize: 12,
+  footer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  source: {
+    color: '#8A8A8A',
+    fontSize: 11,
+    flexShrink: 1,
+  },
+  link: {
+    color: '#00E676',
+    fontSize: 13,
+    fontWeight: '600',
   },
   thanks: {
-    color: '#00C853',
-    fontSize: 12,
-    marginTop: 6,
+    color: '#00E676',
+    fontSize: 13,
   },
   failed: {
-    color: '#F44336',
-    fontSize: 12,
+    color: '#FF6E6E',
+    fontSize: 13,
   },
 });

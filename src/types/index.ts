@@ -3,7 +3,6 @@ import type { RuleVerdict } from '../services/parkingRules';
 export type SpotSource = 'osm' | 'user';
 export type SpotType = 'street' | 'lot' | 'garage';
 export type City = 'Ottawa' | 'Gatineau' | 'Unknown';
-export type PinStatus = 'available' | 'occupied' | 'time-limited' | 'seasonal-ban';
 
 export interface ParkingSpot {
   id: string;
@@ -36,11 +35,17 @@ export interface ParkingSession {
   startTime: Date;
   endTime: Date | null;
   active: boolean;
-  timerMinutes?: number;
-  warnMinutes?: number;
+  /** When the car must move; null = no limit known */
+  leaveBy: Date | null;
   spotType?: string;
   spotCity?: string;
+  /** The street's name, when it was parked on one (see sessionPlace) */
+  label?: string | null;
   hitLimit?: boolean;
+  /** Saved on this phone but not confirmed by the server yet */
+  pending?: boolean;
+  /** Started and ended without a connection: only this phone knows about it */
+  localOnly?: boolean;
   /** What the app showed when the user parked, kept as evidence (see ParkingRecord) */
   record?: ParkingRecord;
 }
@@ -56,7 +61,11 @@ export interface ParkingRecord {
   city: string;
   /** Map layer that was tapped: street, permit, paid, free15, or a pin type */
   kind: string;
-  /** 'osm' = mapped curb, 'default' = city default rule, 'city' = city meter or permit data */
+  /**
+   * 'osm' = mapped curb, 'default' = city default rule, 'city' = city meter or
+   * permit data, 'ambassador' = another driver's sign photo, 'driver' = the
+   * sign as this driver read it
+   */
   basis: string;
   /** The verdict line the user saw, in their language at the time */
   verdict: string;
@@ -70,6 +79,8 @@ export interface ParkingRecord {
   accuracyMeters: number | null;
   /** When the map data was built, ISO 8601 */
   dataAsOf: string | null;
+  /** Phone clock when "I parked here" was tapped, ISO 8601 (the server can hear about it later) */
+  phoneStart?: string;
   locale: 'en' | 'fr';
 }
 
@@ -88,17 +99,6 @@ export interface UserSpotSubmission {
 export interface Coordinate {
   latitude: number;
   longitude: number;
-}
-
-export interface TimerState {
-  active: boolean;
-  durationMinutes: number;
-  warnMinutes: number;
-  startTime: Date | null;
-  elapsedSeconds: number;
-  remainingSeconds: number;
-  progress: number; // 0..1
-  phase: 'green' | 'yellow' | 'red';
 }
 
 export interface DirectionsTarget {

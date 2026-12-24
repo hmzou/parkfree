@@ -1,108 +1,106 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { TimerState } from '../types';
+import { ParkingSession } from '../types';
 import { t } from '../i18n';
-import { formatDuration as formatMinutes } from '../i18n/time';
+import { formatDuration, formatWhen } from '../i18n/time';
 import { useLocale } from '../contexts/LocaleContext';
+import { sessionPlace } from '../i18n/places';
+import { useWarnMinutes } from '../services/preferences';
 
 interface Props {
-  timer: TimerState;
-  sessionStartTime: Date | null;
-  /** Human-readable spot description, e.g. "Street parking · Ottawa" */
-  spotLabel?: string;
+  session: ParkingSession;
   onLeave: () => void;
   onFindCar?: () => void;
-  loading?: boolean;
 }
 
-const PHASE_COLORS = {
-  green: '#00C853',
-  yellow: '#FFC107',
-  red: '#F44336',
-};
+const COLORS = { green: '#00C853', yellow: '#FFC107', red: '#FF5252' };
+/** Being offline for a moment is normal; only then is it worth mentioning */
+const PENDING_NOTICE_MS = 15_000;
 
-/** "Parked 25 min · no time limit": an untimed session counts up, in words. */
-function formatElapsed(startTime: Date): string {
-  const minutes = Math.max(0, Math.floor((Date.now() - startTime.getTime()) / 60_000));
-  return t('session.parkedFor', { duration: formatMinutes(minutes) });
+interface Countdown {
+  text: string;
+  color: string;
+  /** Share of the time left, 1 to 0; null without a limit */
+  left: number | null;
 }
 
-export const TimerBar: React.FC<Props> = ({ timer, sessionStartTime, spotLabel, onLeave, onFindCar, loading }) => {
-  // Subscribe to locale so t() calls update when language changes
+/** `warnMinutes`: when the countdown turns yellow, along with the reminder */
+export function describeSession(session: ParkingSession, warnMinutes: number, now: Date): Countdown {
+  const { startTime, leaveBy } = session;
+  if (!leaveBy) {
+    const minutes = Math.max(0, Math.floor((now.getTime() - startTime.getTime()) / 60_000));
+    return { text: t('session.parkedFor', { duration: formatDuration(minutes) }), color: COLORS.green, left: null };
+  }
+  const seconds = Math.ceil((leaveBy.getTime() - now.getTime()) / 1000);
+  if (seconds <= 0) {
+    const over = Math.floor(-seconds / 60);
+    return {
+      text: over > 0 ? t('session.overBy', { duration: formatDuration(over) }) : t('session.timeUp'),
+      color: COLORS.red,
+      left: 0,
+    };
+  }
+  const total = (leaveBy.getTime() - startTime.getTime()) / 1000;
+  return {
+    // Seconds only matter in the final hour
+    text: seconds >= 3600
+      ? t('session.timeLeftLong', { duration: formatDuration(Math.floor(seconds / 60)) })
+      : t('session.timeRemaining', { minutes: Math.floor(seconds / 60), seconds: String(seconds % 60).padStart(2, '0') }),
+    color: seconds <= warnMinutes * 60 ? COLORS.yellow : COLORS.green,
+    left: total > 0 ? Math.min(1, seconds / total) : 0,
+  };
+}
+
+/** The parked car's countdown. It keeps its own clock so the map doesn't redraw every second. */
+export const TimerBar: React.FC<Props> = ({ session, onLeave, onFindCar }) => {
   useLocale();
-
-  const barAnim = useRef(new Animated.Value(0)).current;
-
+  const warnMinutes = useWarnMinutes();
+  const [now, setNow] = useState(() => new Date());
   useEffect(() => {
-    Animated.timing(barAnim, {
-      toValue: timer.active ? timer.progress : 0,
-      duration: 400,
-      useNativeDriver: false,
-    }).start();
-  }, [timer.progress, timer.active, barAnim]);
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
-  const barColor = timer.active ? PHASE_COLORS[timer.phase] : '#00C853';
-
-  const timeDisplay = timer.active && timer.durationMinutes > 0
-    ? timer.remainingSeconds >= 3600
-      // "11 h 51 min left" — seconds only matter in the final hour
-      ? t('session.timeLeftLong', { duration: formatMinutes(Math.floor(timer.remainingSeconds / 60)) })
-      : t('session.timeRemaining', {
-          minutes: Math.floor(timer.remainingSeconds / 60),
-          seconds: timer.remainingSeconds % 60,
-        })
-    : sessionStartTime
-    ? formatElapsed(sessionStartTime)
-    : '—';
+  const { text, color, left } = describeSession(session, warnMinutes, now);
+  const notShared = (session.pending || session.localOnly)
+    && now.getTime() - session.startTime.getTime() > PENDING_NOTICE_MS;
 
   return (
     <View style={styles.container}>
-      {/* Progress bar */}
-      {timer.active && timer.durationMinutes > 0 && (
+      {left !== null && (
         <View style={styles.trackOuter}>
-          <Animated.View
-            style={[
-              styles.trackFill,
-              {
-                width: barAnim.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: ['0%', '100%'],
-                }),
-                backgroundColor: barColor,
-              },
-            ]}
-          />
+          <View style={[styles.trackFill, { width: `${left * 100}%`, backgroundColor: color }]} />
         </View>
       )}
 
       <View style={styles.row}>
         <View style={styles.info}>
           <View style={styles.dotRow}>
-            <View style={[styles.dot, { backgroundColor: barColor }]} />
+            <View style={[styles.dot, { backgroundColor: color }]} />
             <Text style={styles.label} numberOfLines={1}>
-              {spotLabel ?? t('session.parkedAt')}
+              {sessionPlace(session)}
+              {session.leaveBy ? ` · ${t('session.until', { time: formatWhen(session.leaveBy, now) })}` : ''}
             </Text>
           </View>
-          <Text style={[styles.time, { color: barColor }]}>{timeDisplay}</Text>
+          <Text style={[styles.time, { color }]} numberOfLines={1}>{text}</Text>
+          {notShared && <Text style={styles.offline}>{t('session.onPhoneOnly')}</Text>}
         </View>
 
         {onFindCar && (
-          <TouchableOpacity style={styles.findBtn} onPress={onFindCar} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.findBtn}
+            onPress={onFindCar}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel={t('map.findCar')}
+          >
             <Ionicons name="locate" size={18} color="#FF6D00" />
           </TouchableOpacity>
         )}
 
-        <TouchableOpacity
-          style={[styles.leaveBtn, loading && styles.leaveBtnDisabled]}
-          onPress={onLeave}
-          disabled={loading}
-          activeOpacity={0.8}
-        >
-          {loading
-            ? <Ionicons name="hourglass-outline" size={18} color="#fff" />
-            : <Ionicons name="log-out-outline" size={18} color="#fff" />
-          }
+        <TouchableOpacity style={styles.leaveBtn} onPress={onLeave} activeOpacity={0.8} accessibilityRole="button">
+          <Ionicons name="log-out-outline" size={18} color="#fff" />
           <Text style={styles.leaveBtnText}>{t('actions.leaving')}</Text>
         </TouchableOpacity>
       </View>
@@ -156,6 +154,11 @@ const styles = StyleSheet.create({
   time: {
     fontSize: 18,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  offline: {
+    color: '#FFB300',
+    fontSize: 12,
   },
   findBtn: {
     width: 40,
@@ -177,9 +180,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     gap: 6,
     flexShrink: 0,
-  },
-  leaveBtnDisabled: {
-    opacity: 0.6,
   },
   leaveBtnText: {
     color: '#fff',

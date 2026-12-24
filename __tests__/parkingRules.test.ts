@@ -2,6 +2,7 @@ import {
   evaluateSpot,
   findSpotsForStay,
   gatineauBanAt,
+  nearestFreeSpots,
   nextGatineauBan,
   ottawaDefaultLeaveBy,
   parseMaxstayMinutes,
@@ -143,5 +144,25 @@ describe('findSpotsForStay', () => {
       near('ok', 300),
     ], origin, 4 * 60, now);
     expect(result.map(c => c.spot.id)).toEqual(['ok']);
+  });
+});
+
+describe('nearestFreeSpots', () => {
+  const now = at(12, 2, 20);
+  const live = (id: string, overrides: Partial<ParkingSpot> = {}) => {
+    const s = spot({ id, ...overrides });
+    return { ...s, rule: evaluateSpot(s, now) };
+  };
+
+  it('skips taken spots and spots that are not free right now', () => {
+    const spots = [
+      { ...live('taken'), occupied: true },
+      { ...live('banned'), rule: { level: 'banned' as const, leaveBy: null, allowedFrom: null, notes: [] } },
+      { ...live('paid'), rule: { level: 'pay' as const, leaveBy: null, allowedFrom: null, notes: [] } },
+      live('here'),
+      live('farther', { lat: 45.4225 }),
+    ];
+    expect(nearestFreeSpots(spots, 45.4215, -75.6972, 3).map(s => s.id)).toEqual(['here', 'farther']);
+    expect(nearestFreeSpots(spots, 45.4215, -75.6972, 3, 'here').map(s => s.id)).toEqual(['farther']);
   });
 });

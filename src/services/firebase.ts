@@ -23,7 +23,9 @@ import {
   Timestamp,
   addDoc,
   deleteDoc,
-  getDocs,
+  getDocFromServer,
+  getDocsFromServer,
+  waitForPendingWrites,
   getCountFromServer,
   orderBy,
   limit,
@@ -31,7 +33,10 @@ import {
   QuerySnapshot,
 } from 'firebase/firestore';
 import Constants from 'expo-constants';
-import { ParkingSpot, ParkingSession, ParkingRecord, UserSpotSubmission, SpotType, OccupancyReport } from '../types';
+import * as Crypto from 'expo-crypto';
+import { ParkingSpot, ParkingSession, UserSpotSubmission } from '../types';
+import { computeOccupiedUntil } from './occupancy';
+import type { SessionServer } from './sessionManager';
 
 /**
  * Use AsyncStorage-backed auth when the native module exists (current dev/release build).
@@ -46,6 +51,7 @@ function createAuth(firebaseApp: FirebaseApp): Auth {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const AsyncStorage = require('@react-native-async-storage/async-storage').default;
     // Only the React Native build of firebase/auth has this, so its types omit it
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { getReactNativePersistence } = require('firebase/auth') as {
       getReactNativePersistence: (storage: typeof AsyncStorage) => Persistence;
     };
@@ -94,6 +100,8 @@ export const db: Firestore = getFirestore(app);
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
 export async function ensureAnonymousAuth(): Promise<User> {
+  // Until the saved user is read back, signing in anonymously would replace their account
+  await auth.authStateReady();
   if (auth.currentUser) return auth.currentUser;
   const cred = await signInAnonymously(auth);
   return cred.user;
@@ -136,10 +144,7 @@ function spotFromDoc(id: string, data: DocumentData): ParkingSpot {
  * Spark plan allows 50k reads/day). Holds that expire later are dropped
  * client-side by isOccupiedNow.
  */
-export function subscribeToSpots(
-  onUpdate: (spots: ParkingSpot[]) => void,
-  onError?: (err: Error) => void,
-): () => void {
+export function subscribeToSpots(onUpdate: (spots: ParkingSpot[]) => void): () => void {
   const q = query(
     collection(db, 'spots'),
     where('occupiedUntil', '>', Timestamp.now()),
@@ -151,8 +156,9 @@ export function subscribeToSpots(
       const spots = snapshot.docs.map(d => spotFromDoc(d.id, d.data()));
       onUpdate(spots);
     },
-    (err) => {
-      onError?.(err as Error);
+    err => {
+      console.warn('Taken spots unavailable:', err);
+      onUpdate([]);
     },
   );
 }
@@ -189,60 +195,44 @@ export function subscribeToUserSpots(
       };
     });
     onUpdate(spots);
+  }, err => {
+    console.warn('Community spots unavailable:', err);
+    onUpdate([]);
   });
 }
 
 // ─── Occupancy ────────────────────────────────────────────────────────────────
 
 /**
- * Security rules only accept this when the spot is free, already held by this
- * user, or its previous hold has expired.
+ * Show a spot as taken to other drivers. These documents are public, so they
+ * name the session (which only its owner can open), never the user. Security
+ * rules check that the session belongs to whoever writes this, and only accept
+ * it when the spot is free or its previous hold has expired.
  */
-export async function markSpotOccupied(
-  spotId: string,
-  userId: string,
-  occupiedUntil: Date,
-): Promise<void> {
-  // setDoc merge creates the doc when the spot only exists in memory (OSM or a
-  // community pin) so parking does not fail with "no document to update".
+export async function markSpotOccupied(spotId: string, sessionId: string, until: Date): Promise<void> {
   await setDoc(doc(db, 'spots', spotId), {
     occupied: true,
     occupiedSince: serverTimestamp(),
-    occupiedBy: userId,
-    occupiedUntil: Timestamp.fromDate(occupiedUntil),
-    feeRequired: false,
-  }, { merge: true });
+    occupiedBy: sessionId,
+    occupiedUntil: Timestamp.fromDate(until),
+  });
 }
 
-/** Rejected by security rules unless this user holds the spot or the hold expired. */
+/** Leaving removes the public trace. Refused unless this user holds the spot or the hold expired. */
 export async function markSpotFree(spotId: string): Promise<void> {
-  await setDoc(doc(db, 'spots', spotId), {
-    occupied: false,
-    occupiedSince: null,
-    occupiedBy: null,
-    occupiedUntil: null,
-    feeRequired: false,
-  }, { merge: true });
+  await deleteDoc(doc(db, 'spots', spotId));
 }
 
-/**
- * One doc per parked user under spotOccupants/{spotId}/users/{uid}. Rules only
- * let a user write their own doc, so nobody can inflate or zero another lot's
- * count the way a shared counter would allow.
- */
-export async function joinSpotOccupants(
-  spotId: string,
-  userId: string,
-  until: Date,
-): Promise<void> {
-  await setDoc(doc(db, 'spotOccupants', spotId, 'users', userId), {
+/** Counts towards the occupancy meter of a lot: one document per parked session. */
+export async function joinSpotOccupants(spotId: string, sessionId: string, until: Date): Promise<void> {
+  await setDoc(doc(db, 'spotOccupants', spotId, 'users', sessionId), {
     startedAt: serverTimestamp(),
     until: Timestamp.fromDate(until),
   });
 }
 
-export async function leaveSpotOccupants(spotId: string, userId: string): Promise<void> {
-  await deleteDoc(doc(db, 'spotOccupants', spotId, 'users', userId));
+export async function leaveSpotOccupants(spotId: string, sessionId: string): Promise<void> {
+  await deleteDoc(doc(db, 'spotOccupants', spotId, 'users', sessionId));
 }
 
 /** Live count of unexpired occupants at a spot. */
@@ -266,55 +256,83 @@ export function subscribeToSpotOccupantCount(
 
 // ─── Sessions ─────────────────────────────────────────────────────────────────
 
-export async function startSession(
-  spotId: string,
-  userId: string,
-  lat: number,
-  lng: number,
-  timerMinutes?: number,
-  warnMinutes?: number,
-  spotType?: string,
-  spotCity?: string,
-  record?: ParkingRecord,
-): Promise<string> {
-  const ref = await addDoc(collection(db, 'sessions'), {
-    ...(record ? { record } : {}),
-    spotId,
+/** Rejects when the server doesn't answer. Firestore itself would wait forever. */
+async function createSession(session: ParkingSession, userId: string): Promise<void> {
+  await withTimeout(setDoc(doc(db, 'sessions', session.id), {
+    ...(session.record ? { record: session.record } : {}),
+    spotId: session.spotId,
     userId,
-    lat,
-    lng,
+    lat: session.lat,
+    lng: session.lng,
     startTime: serverTimestamp(),
     endTime: null,
     active: true,
-    timerMinutes: timerMinutes ?? null,
-    warnMinutes: warnMinutes ?? 10,
-    spotType: spotType ?? 'street',
-    spotCity: spotCity ?? 'Unknown',
+    leaveBy: session.leaveBy ? Timestamp.fromDate(session.leaveBy) : null,
+    spotType: session.spotType ?? 'street',
+    spotCity: session.spotCity ?? 'Unknown',
+    label: session.label ?? null,
     hitLimit: false,
-  });
-  return ref.id;
+  }), 'Saving the session');
 }
 
-export async function endSession(sessionId: string, hitLimit = false): Promise<void> {
-  await updateDoc(doc(db, 'sessions', sessionId), {
+async function endSession(sessionId: string, hitLimit: boolean): Promise<void> {
+  await withTimeout(updateDoc(doc(db, 'sessions', sessionId), {
     endTime: serverTimestamp(),
     active: false,
     hitLimit,
-  });
+  }), 'Ending the session');
 }
 
+async function fetchSession(sessionId: string): Promise<ParkingSession | null> {
+  try {
+    // A write still on its way would make an existing session look missing
+    await withTimeout(waitForPendingWrites(db), 'Saving');
+    const snap = await withTimeout(getDocFromServer(doc(db, 'sessions', sessionId)), 'Session');
+    return snap.exists() ? sessionFromDoc(snap.id, snap.data()) : null;
+  } catch (err) {
+    // The rules can't tell a missing session from someone else's
+    if ((err as { code?: string }).code === 'permission-denied') return null;
+    throw err;
+  }
+}
+
+/** What sessionManager.ts needs from Firestore. */
+export const firestoreSessions: SessionServer = {
+  newId: () => doc(collection(db, 'sessions')).id,
+  signIn: async () => (await withTimeout(ensureAnonymousAuth(), 'Sign-in')).uid,
+  create: createSession,
+  fetch: fetchSession,
+  fetchActive: getActiveSession,
+  end: endSession,
+  // One car takes a street spot, but a lot or garage only gets one car fuller
+  hold: async session => {
+    const until = computeOccupiedUntil(session.startTime, session.leaveBy);
+    if (until <= new Date()) return;
+    await withTimeout(session.spotType === 'street'
+      ? markSpotOccupied(session.spotId, session.id, until)
+      : joinSpotOccupants(session.spotId, session.id, until), 'Showing the spot as taken');
+  },
+  release: session => withTimeout(session.spotType === 'street'
+    ? markSpotFree(session.spotId)
+    : leaveSpotOccupants(session.spotId, session.id), 'Freeing the spot'),
+};
+
 function sessionFromDoc(id: string, data: DocumentData): ParkingSession {
+  const startTime = data.startTime instanceof Timestamp ? data.startTime.toDate() : new Date();
   return {
     id,
     spotId: data.spotId,
     userId: data.userId,
     lat: data.lat,
     lng: data.lng,
-    startTime: data.startTime instanceof Timestamp ? data.startTime.toDate() : new Date(),
+    startTime,
     endTime: data.endTime instanceof Timestamp ? data.endTime.toDate() : null,
     active: Boolean(data.active),
-    timerMinutes: data.timerMinutes ?? undefined,
-    warnMinutes: data.warnMinutes ?? 10,
+    leaveBy: data.leaveBy instanceof Timestamp
+      ? data.leaveBy.toDate()
+      // Sessions saved before leaveBy existed only had a timer length
+      : data.timerMinutes > 0 ? new Date(startTime.getTime() + data.timerMinutes * 60_000) : null,
+    label: data.label ?? undefined,
     spotType: data.spotType ?? 'street',
     spotCity: data.spotCity ?? 'Unknown',
     hitLimit: data.hitLimit ?? false,
@@ -326,9 +344,9 @@ const HISTORY_LIMIT = 50;
 const READ_TIMEOUT_MS = 8_000;
 
 /** Firestore keeps retrying when the API is disabled; screens must not spin forever. */
-function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
+export function withTimeout<T>(promise: Promise<T>, label: string, timeoutMs = READ_TIMEOUT_MS): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${label} timed out`)), READ_TIMEOUT_MS);
+    const timer = setTimeout(() => reject(new Error(`${label} timed out`)), timeoutMs);
     promise.then(
       value => { clearTimeout(timer); resolve(value); },
       err => { clearTimeout(timer); reject(err); },
@@ -344,7 +362,7 @@ export async function getActiveSession(userId: string): Promise<ParkingSession |
     where('active', '==', true),
     limit(1),
   );
-  const snap = await withTimeout(getDocs(q), 'Active session');
+  const snap = await withTimeout(getDocsFromServer(q), 'Active session');
   if (snap.empty) return null;
   const d = snap.docs[0];
   return sessionFromDoc(d.id, d.data());
@@ -368,13 +386,13 @@ export async function getSessionHistory(userId: string): Promise<ParkingSession[
       // +1 so an active session in the window does not shorten the list
       limit(HISTORY_LIMIT + 1),
     );
-    const snap = await withTimeout(getDocs(q), 'Session history');
+    const snap = await withTimeout(getDocsFromServer(q), 'Session history');
     sessions = snap.docs.map(d => sessionFromDoc(d.id, d.data()));
   } catch (err) {
     if (!isMissingIndexError(err)) throw err;
     console.warn('sessions index missing; deploy firestore.indexes.json');
     const snap = await withTimeout(
-      getDocs(query(collection(db, 'sessions'), where('userId', '==', userId))),
+      getDocsFromServer(query(collection(db, 'sessions'), where('userId', '==', userId))),
       'Session history',
     );
     sessions = snap.docs.map(d => sessionFromDoc(d.id, d.data()));
@@ -398,47 +416,53 @@ export async function countUserSessions(userId: string): Promise<number> {
 
 /**
  * Submit a crowd-sourced "this spot is taken" report.
- * One doc per user per spot; reporting again refreshes the timestamp.
- * firestore.rules requires this exact doc ID format.
+ * One doc per user per spot; reporting again refreshes the timestamp. Reports
+ * are public, so the id is a hash that firestore.rules can check but nobody can
+ * trace back to a user.
  */
-export async function submitOccupancyReport(
-  spotId: string,
-  userId: string,
-): Promise<void> {
-  const docId = `${userId}_${spotId}`;
-  await setDoc(doc(db, 'occupancyReports', docId), {
+export async function submitOccupancyReport(spotId: string): Promise<void> {
+  const { uid } = await ensureAnonymousAuth();
+  const docId = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${uid}_${spotId}`);
+  await withTimeout(setDoc(doc(db, 'occupancyReports', docId), {
     spotId,
-    userId,
     reportedAt: serverTimestamp(),
-  });
+  }), 'Report');
 }
 
-/**
- * Subscribe to occupancy reports from the last 2 hours.
- * Returns reportCounts keyed by spotId.
- */
-export function subscribeToRecentReports(
-  onUpdate: (counts: Record<string, number>) => void,
-): () => void {
-  const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
+export interface TakenReport {
+  spotId: string;
+  at: Date;
+}
+
+/** A spot reported full longer ago than this has probably changed hands */
+const REPORT_LIFETIME_MS = 2 * 60 * 60_000;
+
+/** How many people reported each spot full lately. Old reports drop out as `now` moves on. */
+export function countReports(reports: TakenReport[], now: Date): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const { spotId, at } of reports) {
+    if (now.getTime() - at.getTime() < REPORT_LIFETIME_MS) counts[spotId] = (counts[spotId] ?? 0) + 1;
+  }
+  return counts;
+}
+
+export function subscribeToRecentReports(onUpdate: (reports: TakenReport[]) => void): () => void {
   const q = query(
     collection(db, 'occupancyReports'),
-    where('reportedAt', '>=', Timestamp.fromDate(twoHoursAgo)),
+    where('reportedAt', '>=', Timestamp.fromMillis(Date.now() - REPORT_LIFETIME_MS)),
   );
 
   return onSnapshot(
     q,
     (snapshot: QuerySnapshot) => {
-      const counts: Record<string, number> = {};
-      snapshot.docs.forEach(d => {
-        const spotId = d.data().spotId as string;
-        counts[spotId] = (counts[spotId] ?? 0) + 1;
-      });
-      onUpdate(counts);
+      onUpdate(snapshot.docs.map(d => {
+        const data = d.data({ serverTimestamps: 'estimate' });
+        return { spotId: String(data.spotId), at: (data.reportedAt as Timestamp).toDate() };
+      }));
     },
     (err) => {
       console.warn('Occupancy reports unavailable:', err);
-      onUpdate({});
+      onUpdate([]);
     },
   );
 }
@@ -459,19 +483,18 @@ export async function submitMapCorrection(correction: {
   lng: number;
   shouldBe: StreetColor;
 }): Promise<void> {
-  await addDoc(collection(db, 'mapCorrections'), {
+  await withTimeout(addDoc(collection(db, 'mapCorrections'), {
     ...correction,
     createdAt: serverTimestamp(),
-  });
+  }), 'Correction');
 }
 
 export async function submitUserSpot(
   submission: Omit<UserSpotSubmission, 'createdAt' | 'verified'>,
-): Promise<string> {
-  const ref = await addDoc(collection(db, 'user_spots'), {
+): Promise<void> {
+  await withTimeout(addDoc(collection(db, 'user_spots'), {
     ...submission,
     createdAt: serverTimestamp(),
     verified: false,
-  });
-  return ref.id;
+  }), 'New spot');
 }

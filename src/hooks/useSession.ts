@@ -1,167 +1,102 @@
-import { useState, useEffect, useCallback } from 'react';
-import { ParkingRecord, ParkingSession } from '../types';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
+import { ParkingSession } from '../types';
+import { useLocale } from '../contexts/LocaleContext';
+import { firestoreSessions, subscribeToAuthState } from '../services/firebase';
 import {
-  ensureAnonymousAuth,
-  startSession,
-  endSession,
-  getActiveSession,
-  markSpotOccupied,
-  markSpotFree,
-  joinSpotOccupants,
-  leaveSpotOccupants,
-  subscribeToAuthState,
-} from '../services/firebase';
-import { computeOccupiedUntil } from '../services/occupancy';
-import {
-  requestNotificationPermissions,
-  scheduleWarningNotification,
-  scheduleExpiryNotification,
-  scheduleStillParkedReminder,
-  cancelAllNotifications,
-} from '../services/notifications';
-import { getLocale } from '../i18n';
+  loadActiveSession,
+  loadEndedSessions,
+  saveActiveSession,
+  saveEndedSessions,
+  savePhoneEnd,
+} from '../services/localSession';
+import { clearReminders, ReminderResult, setReminders } from '../services/notifications';
+import { useWarnMinutes } from '../services/preferences';
+import { NewParking, SessionManager } from '../services/sessionManager';
+
+const RETRY_MS = 60_000;
+
+const manager = new SessionManager(firestoreSessions, {
+  loadActive: loadActiveSession,
+  saveActive: saveActiveSession,
+  loadEnded: loadEndedSessions,
+  saveEnded: saveEndedSessions,
+  savePhoneEnd,
+});
+
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Brings the server up to date, trying again every minute while it can't be reached. */
+async function syncWithServer(uid?: string | null): Promise<void> {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  try {
+    if (uid !== undefined) await manager.setUser(uid);
+    await manager.sync();
+  } catch (err) {
+    console.warn('Parking not synced yet:', err);
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => { void syncWithServer(uid); }, RETRY_MS);
+  }
+}
 
 interface UseSessionResult {
+  /** Null until this phone has used something that needs a (possibly anonymous) user */
   userId: string | null;
   session: ParkingSession | null;
-  startParking: (
-    spotId: string,
-    lat: number,
-    lng: number,
-    timerMinutes?: number,
-    warnMinutes?: number,
-    spotType?: string,
-    spotCity?: string,
-    record?: ParkingRecord,
-  ) => Promise<void>;
-  stopParking: (hitLimit?: boolean) => Promise<void>;
-  loading: boolean;
+  /** Always succeeds, with or without a connection. The result is about the reminders. */
+  startParking: (parking: NewParking) => Promise<ReminderResult>;
+  stopParking: () => Promise<void>;
 }
 
 export function useSession(): UseSessionResult {
+  const { locale } = useLocale();
+  const warnMinutes = useWarnMinutes();
   const [userId, setUserId] = useState<string | null>(null);
-  const [session, setSession] = useState<ParkingSession | null>(null);
-  const [loading, setLoading] = useState(false);
+  const session = useSyncExternalStore(manager.subscribe, manager.getSession, manager.getSession);
 
-  // Init auth + restore active session
   useEffect(() => {
-    const unsub = subscribeToAuthState(async (user) => {
-      try {
-        const authed = user ?? await ensureAnonymousAuth();
-        setUserId(authed.uid);
-        setSession(await getActiveSession(authed.uid));
-      } catch (err) {
-        // Firestore can be unreachable; the map still works without a session.
-        console.warn('Could not restore parking session:', err);
-        setSession(null);
-      }
+    void manager.load();
+    let current: string | null = null;
+    const unsubscribe = subscribeToAuthState(user => {
+      current = user?.uid ?? null;
+      setUserId(current);
+      void syncWithServer(current);
     });
-
-    return unsub;
+    // Another phone may have ended the session, or the signal may be back
+    const appState = AppState.addEventListener('change', state => {
+      if (state === 'active') void syncWithServer(current);
+    });
+    return () => {
+      unsubscribe();
+      appState.remove();
+    };
   }, []);
 
-  const startParking = useCallback(
-    async (
-      spotId: string,
-      lat: number,
-      lng: number,
-      timerMinutes?: number,
-      warnMinutes = 10,
-      spotType?: string,
-      spotCity?: string,
-      record?: ParkingRecord,
-    ) => {
-      setLoading(true);
-      try {
-        const user = await ensureAnonymousAuth();
+  // Also after a restart, a new setting or language, or a change made on another phone
+  const sessionId = session?.id;
+  useEffect(() => {
+    let replaced = false;
+    // Until the phone's copy is read, "no session" means nothing
+    void manager.load().then(() => {
+      if (replaced) return;
+      const current = manager.getSession();
+      if (current) void setReminders(current, { warnMinutes, ask: false });
+      else void clearReminders();
+    });
+    return () => { replaced = true; };
+  }, [sessionId, locale, warnMinutes]);
 
-        const sessionId = await startSession(
-          spotId,
-          user.uid,
-          lat,
-          lng,
-          timerMinutes,
-          warnMinutes,
-          spotType,
-          spotCity,
-          record,
-        );
+  const startParking = useCallback(async (parking: NewParking) => {
+    const started = await manager.start(parking);
+    void syncWithServer();
+    return setReminders(started, { warnMinutes, ask: true });
+  }, [warnMinutes]);
 
-        const now = new Date();
-        const occupiedUntil = computeOccupiedUntil(now, timerMinutes);
+  const stopParking = useCallback(async () => {
+    await manager.end();
+    void syncWithServer();
+  }, []);
 
-        try {
-          await markSpotOccupied(spotId, user.uid, occupiedUntil);
-          await joinSpotOccupants(spotId, user.uid, occupiedUntil).catch(() => null);
-        } catch (err) {
-          await endSession(sessionId).catch(() => null);
-          throw err;
-        }
-
-        const newSession: ParkingSession = {
-          id: sessionId,
-          spotId,
-          userId: user.uid,
-          lat,
-          lng,
-          startTime: now,
-          endTime: null,
-          active: true,
-          timerMinutes,
-          warnMinutes,
-          spotType,
-          spotCity,
-          record,
-        };
-        setSession(newSession);
-
-        const hasPerms = await requestNotificationPermissions();
-        if (hasPerms) {
-          const locale = getLocale();
-          const spotLabel = `${spotType ?? 'Parking'} — ${spotCity ?? 'Ottawa'}`;
-
-          if (timerMinutes && timerMinutes > 0) {
-            const expiryDate = new Date(now.getTime() + timerMinutes * 60 * 1000);
-            const warnDate = new Date(expiryDate.getTime() - warnMinutes * 60 * 1000);
-
-            if (warnDate > now) {
-              await scheduleWarningNotification(warnDate, warnMinutes, spotLabel, locale);
-            }
-            await scheduleExpiryNotification(expiryDate, spotLabel, locale);
-          } else {
-            // No timer: remind after 3 hours
-            const reminderDate = new Date(now.getTime() + 3 * 60 * 60 * 1000);
-            await scheduleStillParkedReminder(reminderDate, spotLabel, locale);
-          }
-        }
-      } catch (err) {
-        console.error('startParking error:', err);
-        throw err;
-      } finally {
-        setLoading(false);
-      }
-    },
-    [],
-  );
-
-  const stopParking = useCallback(async (hitLimit = false) => {
-    if (!session) return;
-    setLoading(true);
-    try {
-      // The local session clears even when Firestore rejects the write, so a
-      // network or rules failure cannot trap the user in "I'm parked".
-      await endSession(session.id, hitLimit).catch(err => {
-        console.warn('Could not end session on the server:', err);
-      });
-      await markSpotFree(session.spotId).catch(() => null);
-      await leaveSpotOccupants(session.spotId, session.userId).catch(() => null);
-      // Leaving must always work: a notification error can't keep you "parked"
-      await cancelAllNotifications().catch(err => console.warn('Could not cancel reminders:', err));
-      setSession(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [session]);
-
-  return { userId, session, startParking, stopParking, loading };
+  return { userId, session, startParking, stopParking };
 }

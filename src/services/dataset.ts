@@ -43,16 +43,15 @@ const ETAG_KEY = `dataset_v${DATASET_VERSION}_etag`;
  */
 const MAX_STORED_CHARS = 1_800_000;
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const AsyncStorage = (() => {
   try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
     return require('@react-native-async-storage/async-storage').default;
   } catch {
     return null;
   }
 })();
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const bundled: ParkFreeDataset = require('../../assets/data/parkfree-data.json');
 
 function datasetUrl(): string {

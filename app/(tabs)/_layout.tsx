@@ -1,61 +1,43 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { t } from '../../src/i18n';
-import { SessionProvider } from '../../src/contexts/SessionContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { COLORS } from '../../src/components/ui';
 import { useLocale } from '../../src/contexts/LocaleContext';
+import { t } from '../../src/i18n';
+
+const TABS = [
+  { name: 'index', label: 'tabs.map', icon: 'map' },
+  { name: 'history', label: 'tabs.history', icon: 'time-outline' },
+  { name: 'profile', label: 'tabs.profile', icon: 'person-circle-outline' },
+] as const;
+
+/** The default 49 cuts off the labels */
+const BAR_HEIGHT = 56;
 
 export default function TabsLayout() {
-  // Subscribe to locale changes so tab labels update when language is switched.
   useLocale();
-
+  const { bottom } = useSafeAreaInsets();
   return (
-    <SessionProvider>
-      <Tabs
-        screenOptions={{
-          headerShown: false,
-          tabBarStyle: {
-            backgroundColor: '#111111',
-            borderTopColor: '#222',
-            borderTopWidth: 1,
-            height: 60,
-            paddingBottom: 8,
-          },
-          tabBarActiveTintColor: '#00C853',
-          tabBarInactiveTintColor: '#555',
-          tabBarLabelStyle: {
-            fontSize: 11,
-            fontWeight: '600',
-          },
-        }}
-      >
+    <Tabs
+      screenOptions={{
+        headerShown: false,
+        // A height set here has to include the phone's own bottom bar
+        tabBarStyle: { backgroundColor: '#111', borderTopColor: '#222', height: BAR_HEIGHT + bottom },
+        tabBarActiveTintColor: COLORS.accent,
+        tabBarInactiveTintColor: COLORS.textDim,
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+      }}
+    >
+      {TABS.map(({ name, label, icon }) => (
         <Tabs.Screen
-          name="index"
+          key={name}
+          name={name}
           options={{
-            title: t('tabs.map'),
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="map" size={size} color={color} />
-            ),
+            title: t(label),
+            tabBarIcon: ({ color, size }) => <Ionicons name={icon} size={size} color={color} />,
           }}
         />
-        <Tabs.Screen
-          name="history"
-          options={{
-            title: t('tabs.history'),
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="time-outline" size={size} color={color} />
-            ),
-          }}
-        />
-        <Tabs.Screen
-          name="profile"
-          options={{
-            title: t('tabs.profile'),
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="person-circle-outline" size={size} color={color} />
-            ),
-          }}
-        />
-      </Tabs>
-    </SessionProvider>
+      ))}
+    </Tabs>
   );
 }

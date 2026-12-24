@@ -1,6 +1,3 @@
-jest.mock('../src/services/firebase', () => ({ db: {} }));
-jest.mock('firebase/firestore', () => ({}));
-
 import {
   ambassadorLevel,
   guessSignSide,
@@ -11,6 +8,9 @@ import {
   streetBearing,
   SignReport,
 } from '../src/services/ambassador';
+
+jest.mock('../src/services/firebase', () => ({ db: {} }));
+jest.mock('firebase/firestore', () => ({}));
 
 // A straight east–west street drawn west → east along latitude 45.42
 const LAT = 45.42;
@@ -111,7 +111,7 @@ describe('rules and levels', () => {
     expect(ruleToKind('free')).toBe('street');
     expect(ruleToKind('timeLimit')).toBe('street');
     expect(ruleToKind('paid')).toBe('paid');
-    expect(ruleToKind('permit')).toBe('permit');
+    expect(ruleToKind('permit')).toBe('permitOnly');
     expect(ruleToKind('noStopping')).toBe('noParking');
   });
 

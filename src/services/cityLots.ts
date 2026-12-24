@@ -1,10 +1,13 @@
+import { fetchJson } from './http';
+
 /**
  * City of Ottawa municipal lots and garages with live free-space counts, from
  * the City's open traffic data (https://traffic.ottawa.ca/en/opendata). These
  * are paid, so they are shown apart from free spots as a fallback.
  */
 const CITY_LOTS_URL = 'https://traffic.ottawa.ca/map/service/parking';
-const CITY_LOTS_TTL_MS = 5 * 60 * 1000;
+export const CITY_LOTS_TTL_MS = 5 * 60 * 1000;
+const TIMEOUT_MS = 10_000;
 
 export interface CityLot {
   id: number;
@@ -45,10 +48,8 @@ export function parseCityLots(json: unknown): CityLot[] {
 }
 
 export async function fetchCityLots(): Promise<CityLot[]> {
-  if (cached && Date.now() - cached.fetchedAt < CITY_LOTS_TTL_MS) return cached.lots;
-  const response = await fetch(CITY_LOTS_URL);
-  if (!response.ok) throw new Error(`City lots error: ${response.status}`);
-  const lots = parseCityLots(await response.json());
+  if (cached && Date.now() - cached.fetchedAt < CITY_LOTS_TTL_MS - 30_000) return cached.lots;
+  const lots = parseCityLots(await fetchJson(CITY_LOTS_URL, TIMEOUT_MS));
   cached = { lots, fetchedAt: Date.now() };
   return lots;
 }

@@ -390,7 +390,7 @@ export async function deleteAccount(): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
   const uid = user.uid;
-  const owned: Array<[string, string]> = [
+  const owned: [string, string][] = [
     ['sessions', 'userId'],
     ['signReports', 'userId'],
     ['signPhotos', 'userId'],
