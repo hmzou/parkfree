@@ -2,20 +2,71 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // Try changes with scripts/check-rules.mjs before deploying them.
+
     function signedIn() {
       return request.auth != null;
     }
 
-    // ── Spot occupancy helpers ───────────────────────────────────────────────
-    // Keep MAX_HOLD_MINUTES in app/_services/occupancy.ts under this limit.
-
-    function occupancyKeys() {
-      return ['occupied', 'occupiedSince', 'occupiedBy', 'occupiedUntil'];
+    // Only real accounts (not anonymous users) can post sign photos, so every
+    // report can be traced to a person by the reviewers and removed if it's wrong.
+    function hasAccount() {
+      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
 
-    function spotKeys() {
-      return ['source', 'lat', 'lng', 'type', 'feeRequired', 'timeRestrictions',
-              'seasonalBan', 'city', 'verified', 'notes'].concat(occupancyKeys());
+    function sha(text) {
+      return hashing.sha256(text).toHexString().lower();
+    }
+
+    // Stands in for the user in public documents. Same value as reporterNear()
+    // in src/services/firebase.ts.
+    function reporterNear(data) {
+      return sha(request.auth.uid + '_' + string(int(math.floor(data.lat * 100)))
+        + ':' + string(int(math.floor(data.lng * 100))));
+    }
+
+    function hasPoint(data) {
+      return data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180;
+    }
+
+    function shortText(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    function numberOrNull(value) {
+      return value == null || value is number;
+    }
+
+    // ── Parking ──────────────────────────────────────────────────────────────
+    // Holds are public, so they name a session, which only its owner can open.
+
+    function session(id) {
+      return get(/databases/$(database)/documents/sessions/$(id)).data;
+    }
+
+    function ownsSession(id) {
+      return session(id).userId == request.auth.uid;
+    }
+
+    // One session takes one spot: nobody can mark a whole street as taken.
+    function parkedAt(id, spotId) {
+      return ownsSession(id) && session(id).spotId == spotId && session(id).active == true;
+    }
+
+    // Keep MAX_HOLD_MINUTES in src/services/occupancy.ts under this limit.
+    function validUntil(until) {
+      return until is timestamp && until > request.time
+        && until <= request.time + duration.value(25, 'h');
+    }
+
+    function validHold(spotId, data) {
+      return data.keys().hasOnly(['occupied', 'occupiedSince', 'occupiedBy', 'occupiedUntil'])
+        && data.occupied == true
+        && data.occupiedSince == request.time
+        && validUntil(data.occupiedUntil)
+        && data.occupiedBy is string
+        && parkedAt(data.occupiedBy, spotId);
     }
 
     function holdExpired(data) {
@@ -23,55 +74,48 @@ service cloud.firestore {
         || data.occupiedUntil < request.time;
     }
 
-    // Someone else holds the spot and their hold has not run out yet.
-    function heldByOther(data) {
-      return data.get('occupied', false) == true
-        && data.get('occupiedBy', null) != request.auth.uid
-        && !holdExpired(data);
-    }
-
-    function validOccupancy(data) {
-      return (
-        data.occupied == true
-        && data.occupiedBy == request.auth.uid
-        && data.occupiedSince == request.time
-        && data.occupiedUntil is timestamp
-        && data.occupiedUntil > request.time
-        && data.occupiedUntil <= request.time + duration.value(25, 'h')
-      ) || (
-        data.occupied == false
-        && data.occupiedBy == null
-        && data.occupiedSince == null
-        && data.occupiedUntil == null
-      );
-    }
-
-    // Spots — public read. Only the parked user can free a spot before its
-    // hold expires, and nobody can take a spot someone else is holding.
+    // Street spots someone is parked in. Only that driver can free a spot before
+    // its hold expires, and nobody can take a spot someone else is holding.
     match /spots/{spotId} {
       allow read: if true;
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(spotKeys())
-        && (!request.resource.data.keys().hasAny(occupancyKeys())
-            || validOccupancy(request.resource.data));
-      allow update: if signedIn()
-        && request.resource.data.keys().hasOnly(spotKeys())
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(occupancyKeys())
-            || (validOccupancy(request.resource.data) && !heldByOther(resource.data)));
-      allow delete: if false;
+      allow create: if signedIn() && validHold(spotId, request.resource.data);
+      allow update: if signedIn() && validHold(spotId, request.resource.data)
+        && (holdExpired(resource.data) || ownsSession(resource.data.occupiedBy));
+      allow delete: if signedIn()
+        && (holdExpired(resource.data) || ownsSession(resource.data.occupiedBy));
     }
 
-    // Sessions — each user can only read/write their own
-    // Sessions double as a parking record for contesting tickets, so the
-    // server sets the times and the position and record can't be edited later.
-    // Ending a session may only set endTime (to the server's clock), active and hitLimit.
+    // One marker per car parked in a lot or garage, behind its occupancy meter.
+    match /spotOccupants/{spotId}/users/{sessionId} {
+      allow read: if true;
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['startedAt', 'until'])
+        && request.resource.data.startedAt == request.time
+        && validUntil(request.resource.data.until)
+        && parkedAt(sessionId, spotId);
+      allow delete: if signedIn() && ownsSession(sessionId);
+    }
+
+    // Sessions — each user can only read and write their own. They double as a
+    // parking record for contesting tickets, so the server sets the times and the
+    // position and record can't be edited later. Ending a session may only set
+    // endTime (to the server's clock), active and hitLimit.
     match /sessions/{sessionId} {
       allow read, delete: if signedIn()
         && request.auth.uid == resource.data.userId;
       allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['record', 'spotId', 'userId', 'lat', 'lng', 'startTime',
+             'endTime', 'active', 'leaveBy', 'spotType', 'spotCity', 'label', 'hitLimit'])
         && request.auth.uid == request.resource.data.userId
         && request.resource.data.startTime == request.time
-        && request.resource.data.endTime == null;
+        && request.resource.data.endTime == null
+        && request.resource.data.active == true
+        && hasPoint(request.resource.data)
+        && shortText(request.resource.data.spotId, 120)
+        && (request.resource.data.leaveBy == null || request.resource.data.leaveBy is timestamp)
+        && (request.resource.data.label == null || shortText(request.resource.data.label, 200))
+        && request.resource.data.get('record', {}) is map
+        && request.resource.data.get('record', {}).size() <= 20;
       allow update: if signedIn()
         && request.auth.uid == resource.data.userId
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -80,102 +124,110 @@ service cloud.firestore {
             || request.resource.data.endTime == request.time);
     }
 
-    // Per-user occupant markers behind the business occupancy meter. Each user
-    // can only write their own doc, so lot counts cannot be forged.
-    match /spotOccupants/{spotId}/users/{userId} {
-      allow read: if true;
-      allow create, update: if signedIn()
-        && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(['startedAt', 'until'])
-        && request.resource.data.startedAt == request.time
-        && request.resource.data.until is timestamp
-        && request.resource.data.until <= request.time + duration.value(25, 'h');
-      allow delete: if signedIn() && request.auth.uid == userId;
-    }
-
-    // User-submitted spots — anyone can submit, only admins verify
-    match /user_spots/{spotId} {
-      allow read: if resource.data.verified == true;
-      allow create: if signedIn()
-        && request.auth.uid == request.resource.data.submittedBy
-        && request.resource.data.verified == false
-        && request.resource.data.lat is number
-        && request.resource.data.lng is number;
-      allow update: if false; // admin only via Firebase console
-    }
-
-    // Business parking records — public read, admin write only
-    match /businessParking/{id} {
-      allow read: if true;
-      allow write: if false; // admin only via Firebase console
-    }
-
-    // "Wrong colour?" street corrections — write-only for drivers, reviewed
-    // in the console before the dataset is rebuilt.
-    match /mapCorrections/{id} {
-      allow read, update, delete: if false;
-      allow create: if signedIn()
-        && request.auth.uid == request.resource.data.userId
-        && request.resource.data.shouldBe in ['free', 'noParking', 'paid']
-        && request.resource.data.lat is number
-        && request.resource.data.lng is number
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.keys().hasOnly(['userId', 'kind', 'road', 'lat', 'lng', 'shouldBe', 'createdAt']);
-    }
-
-    // ── Ambassadors ──────────────────────────────────────────────────────────
-    // Only real accounts (not anonymous users) can post sign photos, so every
-    // report can be traced to a person and removed if it's wrong.
-    function hasAccount() {
-      return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous';
-    }
-
-    // Sign reports colour curbs on the map: public read, stamped with server
-    // time, never edited (a newer photo replaces an older one on the map).
-    match /signReports/{id} {
-      allow read: if true;
-      allow create: if hasAccount()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.keys().hasOnly(['userId', 'lat', 'lng', 'accuracyMeters', 'headingDeg',
-             'side', 'sideMethod', 'road', 'city', 'rule', 'hours', 'note', 'stretch', 'photoId', 'createdAt'])
-        && request.resource.data.lat is number
-        && request.resource.data.lng is number
-        && request.resource.data.side in ['left', 'right']
-        && request.resource.data.rule in ['free', 'timeLimit', 'paid', 'permit', 'noParking', 'noStopping']
-        && (request.resource.data.hours == null
-            || (request.resource.data.hours is number && request.resource.data.hours > 0 && request.resource.data.hours <= 24))
-        && request.resource.data.note is string && request.resource.data.note.size() <= 120
-        && request.resource.data.stretch is list
-        && request.resource.data.stretch.size() >= 2 && request.resource.data.stretch.size() <= 60
-        && request.resource.data.photoId is string;
-      allow update: if false;
-      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
-    }
-
-    // The sign photo itself: only the ambassador can read it (reviewers use
-    // the console). Kept under 900 KB of base64 so it fits in one document.
-    match /signPhotos/{id} {
-      allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
-      allow create: if hasAccount()
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.keys().hasOnly(['userId', 'image', 'createdAt'])
-        && request.resource.data.image is string
-        && request.resource.data.image.size() < 900000;
-      allow update: if false;
-    }
-
-    // Crowd reports — public read so pin colors can update. One doc per
-    // user per spot, stamped with server time, so reports cannot be stacked
-    // or backdated to stay in the 2-hour window.
+    // "This spot is full" — public read so pin colours can update. One doc per
+    // user per spot, stamped with server time, so reports can't be stacked or
+    // backdated to stay in the 2-hour window. The id is a hash that these rules
+    // can check but nobody can trace back to a user.
     match /occupancyReports/{reportId} {
       allow read: if true;
       allow create, update: if signedIn()
-        && request.auth.uid == request.resource.data.userId
-        && reportId == request.auth.uid + '_' + request.resource.data.spotId
+        && request.resource.data.keys().hasOnly(['spotId', 'reportedAt'])
+        && shortText(request.resource.data.spotId, 120)
+        && reportId == sha(request.auth.uid + '_' + request.resource.data.spotId)
         && request.resource.data.reportedAt == request.time;
       allow delete: if false;
+    }
+
+    // ── Suggestions, reviewed in the Firebase console ────────────────────────
+
+    // New spots — anyone can submit one, only admins verify it.
+    match /user_spots/{spotId} {
+      allow read: if resource.data.verified == true;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['lat', 'lng', 'type', 'notes', 'timeRestrictions',
+             'city', 'by', 'createdAt', 'verified'])
+        && hasPoint(request.resource.data)
+        && request.resource.data.by == reporterNear(request.resource.data)
+        && request.resource.data.type in ['street', 'lot', 'garage']
+        && request.resource.data.city in ['Ottawa', 'Gatineau', 'Unknown']
+        && shortText(request.resource.data.notes, 1000)
+        && (request.resource.data.timeRestrictions == null
+            || shortText(request.resource.data.timeRestrictions, 200))
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.verified == false;
+      allow update, delete: if false;
+    }
+
+    // "Wrong colour?" street corrections — write-only for drivers.
+    match /mapCorrections/{id} {
+      allow read, update, delete: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['kind', 'road', 'lat', 'lng', 'shouldBe', 'by', 'createdAt'])
+        && hasPoint(request.resource.data)
+        && request.resource.data.by == reporterNear(request.resource.data)
+        && shortText(request.resource.data.kind, 40)
+        && (request.resource.data.road == null || shortText(request.resource.data.road, 200))
+        && request.resource.data.shouldBe in ['free', 'noParking', 'paid']
+        && request.resource.data.createdAt == request.time;
+    }
+
+    // Business parking records — public read, admin write only.
+    match /businessParking/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // ── Photographed signs ───────────────────────────────────────────────────
+    // Two documents with the same id, written together: what the sign says is
+    // public, the photo and who took it where are not.
+
+    function photoPath(id) {
+      return /databases/$(database)/documents/signPhotos/$(id);
+    }
+
+    function reportPath(id) {
+      return /databases/$(database)/documents/signReports/$(id);
+    }
+
+    // Colours curbs on the map. Never edited: a newer photo replaces an older one.
+    match /signReports/{id} {
+      allow read: if true;
+      allow create: if hasAccount()
+        && request.resource.data.keys().hasOnly(['sign', 'lat', 'lng', 'side', 'road', 'city',
+             'stretch', 'by', 'createdAt'])
+        && hasPoint(request.resource.data)
+        && request.resource.data.by == reporterNear(request.resource.data)
+        // The code from src/services/signs/plate.ts, never free text
+        && request.resource.data.sign.matches('[NSTP][0-9A-Za-z$|:;,/-]{0,299}')
+        && request.resource.data.side in ['left', 'right']
+        && request.resource.data.city in ['Ottawa', 'Gatineau']
+        && (request.resource.data.road == null || shortText(request.resource.data.road, 200))
+        && request.resource.data.stretch is list
+        && request.resource.data.stretch.size() >= 2 && request.resource.data.stretch.size() <= 60
+        && request.resource.data.createdAt == request.time
+        && getAfter(photoPath(id)).data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if signedIn() && get(photoPath(id)).data.userId == request.auth.uid;
+    }
+
+    // Kept under 900 KB of base64 so the photo fits in one document. It can only
+    // go once its public half is gone, which would otherwise have no owner left.
+    match /signPhotos/{id} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid
+        && !existsAfter(reportPath(id));
+      allow create: if hasAccount()
+        && request.resource.data.keys().hasOnly(['userId', 'image', 'lat', 'lng', 'accuracyMeters',
+             'headingDeg', 'sideMethod', 'createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && shortText(request.resource.data.image, 900000)
+        && hasPoint(request.resource.data)
+        && numberOrNull(request.resource.data.accuracyMeters)
+        && numberOrNull(request.resource.data.headingDeg)
+        && request.resource.data.sideMethod in ['position', 'heading', 'manual']
+        && request.resource.data.createdAt == request.time
+        && existsAfter(reportPath(id));
+      allow update: if false;
     }
   }
 }
