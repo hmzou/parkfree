@@ -21,11 +21,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
-  splash: {
-    image: './assets/splash.png',
-    resizeMode: 'contain',
-    backgroundColor: '#00C853',
-  },
   assetBundlePatterns: ['**/*'],
   ios: {
     supportsTablet: false,
@@ -36,8 +31,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
         'ParkFree uses the camera when you photograph a parking sign as an ambassador.',
       NSLocationWhenInUseUsageDescription:
         'ParkFree needs your location to find free parking near you.',
-      NSLocationAlwaysAndWhenInUseUsageDescription:
-        'ParkFree needs your location to notify you when your parking timer expires.',
       ITSAppUsesNonExemptEncryption: false,
     },
   },
@@ -63,12 +56,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-dev-client',
     'expo-localization',
     [
-      'expo-build-properties',
-      {
-        android: {
-          kotlinVersion: '1.9.25',
-        },
-      },
+      'expo-splash-screen',
+      { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#00C853' },
     ],
     [
       'expo-notifications',
@@ -80,8 +69,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       'expo-location',
       {
-        locationAlwaysAndWhenInUsePermission:
-          'ParkFree needs your location to find free parking near you.',
+        // Only ever used while the app is open
+        locationWhenInUsePermission: 'ParkFree needs your location to find free parking near you.',
+        locationAlwaysAndWhenInUsePermission: false,
+        locationAlwaysPermission: false,
       },
     ],
     [
