@@ -8,7 +8,7 @@ half-configured is ever shown to users.
 | Method | What it needs | Status |
 |---|---|---|
 | Email + password | Firebase switch (step 1) | On in Firebase, code done |
-| Google | Firebase switch + 1 EAS variable (step 2) | On in Firebase, code done, EAS variable missing |
+| Google | Firebase switch + 1 EAS variable (step 2) | On in Firebase, EAS variable set, upload key registered. Left: Play's own signing key after the first upload, then test on a phone |
 | Microsoft | Azure app registration + Firebase switch + 1 EAS variable (step 3) | Code done |
 | Apple | Apple Developer membership (step 4) | Code done, iOS only |
 
@@ -24,12 +24,14 @@ the anonymous user, so parking history made before signing up is kept.
 
 ## 2. Google (10 minutes)
 
-1. Same page: **Add new provider → Google → Enable**, pick your support email, **Save**.
+1. Same page: **Add new provider → Google → Enable**, **Save**. People see the
+   public-facing name and the support email when they sign in: use "ParkFree"
+   and the app's own address, not a personal one.
 2. Open the Google provider again and copy the **Web client ID** (ends in
    `.apps.googleusercontent.com`).
 3. Save it for builds:
    ```bash
-   npx eas-cli env:create --name GOOGLE_WEB_CLIENT_ID --value YOUR_WEB_CLIENT_ID --visibility plaintext --environment production --environment preview --environment development
+   npx eas-cli env:set --name GOOGLE_WEB_CLIENT_ID --value YOUR_WEB_CLIENT_ID --visibility plaintext --environment production --environment preview --environment development
    ```
    and add `GOOGLE_WEB_CLIENT_ID=...` to `.env` for local web testing.
 4. Android needs the app's signing fingerprints registered:
@@ -53,7 +55,7 @@ the anonymous user, so parking history made before signing up is kept.
    Application (client) ID and the secret → **Save**.
 5. Save the client ID for builds:
    ```bash
-   npx eas-cli env:create --name MICROSOFT_CLIENT_ID --value YOUR_CLIENT_ID --visibility plaintext --environment production --environment preview --environment development
+   npx eas-cli env:set --name MICROSOFT_CLIENT_ID --value YOUR_CLIENT_ID --visibility plaintext --environment production --environment preview --environment development
    ```
 6. Rebuild. Note: Firebase documents Microsoft sign-in for web; on phones the
    app uses Microsoft's own sign-in page and hands the result to Firebase. Test
@@ -65,7 +67,7 @@ the anonymous user, so parking history made before signing up is kept.
    ID → enable **Sign in with Apple**.
 2. Firebase → **Add new provider → Apple → Enable** (for iOS, no Services ID is
    needed).
-3. `npx eas-cli env:create --name APPLE_SIGN_IN --value 1 --visibility plaintext --environment production --environment preview --environment development`
+3. `npx eas-cli env:set --name APPLE_SIGN_IN --value 1 --visibility plaintext --environment production --environment preview --environment development`
 4. Rebuild for iOS. App Review requires Sign in with Apple whenever Google or
    Microsoft sign-in is offered on iOS.
 

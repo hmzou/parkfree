@@ -74,7 +74,7 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 | Delete account URL | `https://github.com/hmzou/parkfree/blob/master/docs/delete-account.md` |
 | Location → Approximate and precise location | Collected (the app, and Mapbox's map software); app functionality, analytics; optional; not shared |
 | Personal info → Name, Email address | Collected if you make an account; account management; optional |
-| Personal info → User IDs | Collected (Firebase user ID); app functionality |
+| Personal info → User IDs | Collected (Firebase user ID); app functionality, account management |
 | Photos | Collected only when a driver adds a sign to the map; app functionality; optional |
 | App activity → Other user-generated content | Collected (reports, corrections, sign reports, feedback); app functionality; optional |
 | App activity → In-app search history | Collected (Mapbox finds the addresses people type); app functionality; optional |
@@ -95,6 +95,7 @@ Content rating questionnaire: Utility/Navigation, no violence, no purchases. Use
 - User Content (other): App Functionality. Linked to user if signed in. No tracking.
 - Identifiers (User ID): App Functionality. Linked. No tracking.
 - Data used to track you: none.
+- Before an iPhone release, add what Mapbox's map software collects (location, usage, diagnostics, random identifier), from the same Mapbox FAQ.
 - Sign in with Apple is required by App Review if Google or Microsoft sign-in is offered on iOS.
 
 ## Screenshots needed
