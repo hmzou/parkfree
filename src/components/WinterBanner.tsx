@@ -1,78 +1,78 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Linking } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Linking } from 'react-native';
 import { t } from '../i18n';
-import {
-  GATINEAU_WINTER_PARKING_URL,
-  OTTAWA_WINTER_PARKING_URL,
-  WinterStatus,
-} from '../services/winter';
+import { formatWhen } from '../i18n/time';
+import { dateKey, GATINEAU_WINTER_PARKING_URL, OTTAWA_WINTER_PARKING_URL, WinterStatus } from '../services/winter';
+import { Banner } from './Banner';
 
 interface Props {
   status: WinterStatus;
-  /** Gatineau's nightly ban only matters when the user is looking at Gatineau */
+  /** False until the City's notices have been asked for once */
+  checked: boolean;
+  /** Each city's rules only matter when the user is looking at that city */
   nearGatineau: boolean;
   now: Date;
-}
-
-function dateKey(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 function dayLabel(date: string, now: Date): string {
   if (date === dateKey(now)) return t('winter.today');
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
-  return date === dateKey(tomorrow) ? t('winter.tomorrow') : date;
+  if (date === dateKey(tomorrow)) return t('winter.tomorrow');
+  return new Date(`${date}T12:00:00`).toLocaleDateString(t('common.dateLocale'), { weekday: 'long' });
 }
 
-/** Heavy-snow warning for Ottawa, or Gatineau's nightly ban reminder. */
-export const WinterBanner: React.FC<Props> = ({ status, nearGatineau, now }) => {
-  let message: string | null = null;
-  let url = OTTAWA_WINTER_PARKING_URL;
-  if (status.heavySnow) {
-    message = t('winter.snowWarning', {
-      cm: Math.round(status.heavySnow.snowCm),
-      day: dayLabel(status.heavySnow.date, now),
-    });
-  } else if (status.gatineauSeason && nearGatineau) {
-    message = t('winter.gatineauSeason');
-    url = GATINEAU_WINTER_PARKING_URL;
+/** A declared ban first, then what could become one. */
+export const WinterBanner: React.FC<Props> = ({ status, checked, nearGatineau, now }) => {
+  const open = (url: string) => () => { void Linking.openURL(url); };
+
+  if (nearGatineau) {
+    return status.gatineauSeason ? (
+      <Banner
+        icon="snow"
+        text={t('winter.gatineauSeason')}
+        actionLabel={t('winter.officialInfo')}
+        onPress={open(GATINEAU_WINTER_PARKING_URL)}
+      />
+    ) : null;
   }
-  if (!message) return null;
 
-  return (
-    <View style={styles.banner}>
-      <Ionicons name="snow-outline" size={16} color="#81D4FA" />
-      <Text style={styles.text}>{message}</Text>
-      <TouchableOpacity onPress={() => { void Linking.openURL(url); }} hitSlop={8}>
-        <Text style={styles.link}>{t('winter.officialInfo')}</Text>
-      </TouchableOpacity>
-    </View>
-  );
+  const { ban, heavySnow, ottawaSeason } = status;
+  if (ban && ban.state !== 'none') {
+    const time = ban.end ? formatWhen(ban.end, now) : '';
+    const text = ban.state === 'scheduled' ? t('winter.banSoon', { time: formatWhen(ban.start!, now) })
+      : ban.state === 'overdue' ? t('winter.banOverdue', { time })
+        : ban.end ? t('winter.banActive', { time }) : t('winter.banActiveNoEnd');
+    return (
+      <Banner
+        icon="snow"
+        tone={ban.state === 'scheduled' ? 'warn' : 'danger'}
+        text={text}
+        actionLabel={t('winter.cityNotice')}
+        onPress={open(ban.url ?? OTTAWA_WINTER_PARKING_URL)}
+      />
+    );
+  }
+  if (heavySnow) {
+    return (
+      <Banner
+        icon="snow"
+        tone="warn"
+        text={t('winter.snowWarning', { cm: Math.round(heavySnow.snowCm), day: dayLabel(heavySnow.date, now) })}
+        actionLabel={t('winter.officialInfo')}
+        onPress={open(OTTAWA_WINTER_PARKING_URL)}
+      />
+    );
+  }
+  if (ottawaSeason && checked && !ban) {
+    return (
+      <Banner
+        icon="cloud-offline"
+        text={t('winter.noNotices')}
+        actionLabel={t('winter.officialInfo')}
+        onPress={open(OTTAWA_WINTER_PARKING_URL)}
+      />
+    );
+  }
+  return null;
 };
-
-const styles = StyleSheet.create({
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(3,169,244,0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(129,212,250,0.35)',
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  text: {
-    color: '#E1F5FE',
-    fontSize: 12,
-    flex: 1,
-  },
-  link: {
-    color: '#81D4FA',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-});

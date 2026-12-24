@@ -1,136 +1,146 @@
-import React, { useState, useRef, useCallback } from 'react';
-import {
-  View,
-  TextInput,
-  StyleSheet,
-  TouchableOpacity,
-  FlatList,
-  Text,
-  ActivityIndicator,
-  Keyboard,
-} from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Coordinate } from '../types';
 import { useLocale } from '../contexts/LocaleContext';
+import { useLatest } from '../hooks/useLatest';
 import { t } from '../i18n';
-import { geocodeSuggestions, GeocodingResult } from '../services/geocoding';
+import { geocodeSuggestions, GeocodingResult, MIN_QUERY_LENGTH } from '../services/geocoding';
+import { COLORS } from './ui';
+
+const TYPING_PAUSE_MS = 350;
 
 interface Props {
+  /** Results around here come first */
+  near: Coordinate;
   onSelectResult: (result: GeocodingResult) => void;
+  onClear?: () => void;
 }
 
-export const LocationSearchBar: React.FC<Props> = ({ onSelectResult }) => {
+type State =
+  | { name: 'idle' | 'loading' | 'failed' }
+  | { name: 'done'; results: GeocodingResult[] };
+
+export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onClear }) => {
   useLocale();
-
   const [query, setQuery] = useState('');
-  const [suggestions, setSuggestions] = useState<GeocodingResult[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [focused, setFocused] = useState(false);
-
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [state, setState] = useState<State>({ name: 'idle' });
+  const [open, setOpen] = useState(false);
   const inputRef = useRef<TextInput>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
+  const nearRef = useLatest(near);
 
-  const handleChangeText = useCallback((text: string) => {
-    setQuery(text);
+  /** Drops the pending search, so a slow answer can't replace a newer one. */
+  const stop = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    requestRef.current?.abort();
+    requestRef.current = null;
+  }, []);
+  useEffect(() => stop, [stop]);
 
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
-    if (text.trim().length < 3) {
-      setSuggestions([]);
-      return;
-    }
-
-    debounceRef.current = setTimeout(async () => {
-      setLoading(true);
-      try {
-        const results = await geocodeSuggestions(text);
-        setSuggestions(results);
-      } catch {
-        setSuggestions([]);
-      } finally {
-        setLoading(false);
+  const search = useCallback(async (text: string): Promise<GeocodingResult[]> => {
+    stop();
+    const request = new AbortController();
+    requestRef.current = request;
+    setState({ name: 'loading' });
+    try {
+      const results = await geocodeSuggestions(text, nearRef.current, request.signal);
+      if (requestRef.current !== request) return [];
+      setState({ name: 'done', results });
+      return results;
+    } catch (err) {
+      if (requestRef.current === request) {
+        console.warn('Search failed:', err);
+        setState({ name: 'failed' });
       }
-    }, 350);
-  }, []);
+      return [];
+    }
+  }, [stop, nearRef]);
 
-  const handleSelect = useCallback(
-    (result: GeocodingResult) => {
-      setQuery(result.shortName);
-      setSuggestions([]);
-      Keyboard.dismiss();
-      onSelectResult(result);
-    },
-    [onSelectResult],
-  );
+  const handleChange = (text: string) => {
+    setQuery(text);
+    setOpen(true);
+    stop();
+    if (text.trim().length < MIN_QUERY_LENGTH) setState({ name: 'idle' });
+    else timerRef.current = setTimeout(() => void search(text), TYPING_PAUSE_MS);
+  };
 
-  const handleClear = useCallback(() => {
+  const select = (result: GeocodingResult) => {
+    stop();
+    setQuery(result.shortName);
+    setState({ name: 'idle' });
+    setOpen(false);
+    Keyboard.dismiss();
+    onSelectResult(result);
+  };
+
+  /** Enter picks the first match, like every other map */
+  const submit = async () => {
+    if (query.trim().length < MIN_QUERY_LENGTH) return;
+    const results = state.name === 'done' ? state.results : await search(query);
+    if (results[0]) select(results[0]);
+  };
+
+  const clear = () => {
+    stop();
     setQuery('');
-    setSuggestions([]);
+    setState({ name: 'idle' });
     inputRef.current?.focus();
-  }, []);
+    onClear?.();
+  };
 
-  const showDropdown = focused && suggestions.length > 0;
+  const message = state.name === 'failed' ? t('search.failed')
+    : state.name === 'done' && state.results.length === 0 ? t('search.noMatch') : null;
+  const results = state.name === 'done' ? state.results : [];
 
   return (
-    <View style={styles.wrapper}>
-      <View style={[styles.bar, focused && styles.barFocused]}>
-        <Ionicons name="search" size={18} color="#AAA" style={styles.searchIcon} />
+    <View>
+      <View style={[styles.bar, open && styles.barOpen]}>
+        <Ionicons name="search" size={18} color="#AAA" />
         <TextInput
           ref={inputRef}
           style={styles.input}
           value={query}
-          onChangeText={handleChangeText}
-          onFocus={() => setFocused(true)}
-          onBlur={() => {
-            // Delay so tapping a suggestion fires before blur clears the list
-            setTimeout(() => setFocused(false), 200);
-          }}
+          onChangeText={handleChange}
+          onFocus={() => setOpen(true)}
+          onSubmitEditing={() => void submit()}
+          // Late enough for a tap on a suggestion to land first
+          onBlur={() => setTimeout(() => setOpen(false), 200)}
           placeholder={t('search.placeholder')}
-          placeholderTextColor="#666"
+          placeholderTextColor={COLORS.textDim}
+          accessibilityLabel={t('search.placeholder')}
           returnKeyType="search"
-          clearButtonMode="never"
           autoCorrect={false}
           autoCapitalize="words"
         />
-        {loading && (
-          <ActivityIndicator size="small" color="#00C853" style={styles.loadingIndicator} />
-        )}
-        {!loading && query.length > 0 && (
-          <TouchableOpacity onPress={handleClear} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Ionicons name="close-circle" size={18} color="#666" />
+        {state.name === 'loading' ? (
+          <ActivityIndicator size="small" color={COLORS.accent} />
+        ) : query.length > 0 && (
+          <TouchableOpacity onPress={clear} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('search.clear')}>
+            <Ionicons name="close-circle" size={18} color="#888" />
           </TouchableOpacity>
         )}
       </View>
 
-      {showDropdown && (
+      {open && (results.length > 0 || message) && (
         <View style={styles.dropdown}>
-          <FlatList
-            data={suggestions}
-            keyExtractor={(item, i) => `${item.latitude}_${item.longitude}_${i}`}
-            keyboardShouldPersistTaps="always"
-            renderItem={({ item }) => (
-              <TouchableOpacity
-                style={styles.suggestionRow}
-                onPress={() => handleSelect(item)}
-                activeOpacity={0.7}
-              >
-                <Ionicons
-                  name={item.isBusiness ? 'business-outline' : 'location-outline'}
-                  size={16}
-                  color="#00C853"
-                  style={styles.suggestionIcon}
-                />
-                <View style={styles.suggestionText}>
-                  <Text style={styles.suggestionMain} numberOfLines={1}>
-                    {item.shortName}
-                  </Text>
-                  <Text style={styles.suggestionSub} numberOfLines={1}>
-                    {item.placeName}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            )}
-            ItemSeparatorComponent={() => <View style={styles.separator} />}
-          />
+          {message && <Text style={styles.message}>{message}</Text>}
+          {results.map((item, i) => (
+            <TouchableOpacity
+              key={`${item.latitude}_${item.longitude}_${i}`}
+              style={[styles.suggestion, i > 0 && styles.separated]}
+              onPress={() => select(item)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+            >
+              <Ionicons name={item.isBusiness ? 'business-outline' : 'location-outline'} size={16} color={COLORS.accent} />
+              <View style={styles.suggestionText}>
+                <Text style={styles.main} numberOfLines={1}>{item.shortName}</Text>
+                <Text style={styles.sub} numberOfLines={1}>{item.placeName}</Text>
+              </View>
+            </TouchableOpacity>
+          ))}
         </View>
       )}
     </View>
@@ -138,79 +148,63 @@ export const LocationSearchBar: React.FC<Props> = ({ onSelectResult }) => {
 };
 
 const styles = StyleSheet.create({
-  wrapper: {
-    width: '100%',
-  },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(26,26,26,0.96)',
+    gap: 8,
+    height: 46,
+    backgroundColor: COLORS.card,
     borderRadius: 14,
     paddingHorizontal: 12,
-    paddingVertical: 10,
     borderWidth: 1,
-    borderColor: '#2A2A2A',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 8,
+    borderColor: COLORS.line,
   },
-  barFocused: {
-    borderColor: 'rgba(0,200,83,0.5)',
-  },
-  searchIcon: {
-    marginRight: 8,
+  barOpen: {
+    borderColor: COLORS.accent,
   },
   input: {
     flex: 1,
-    color: '#fff',
-    fontSize: 15,
-    fontWeight: '500',
+    color: COLORS.text,
+    fontSize: 16, // below 16 px, iPhone browsers zoom the page when the field opens
     padding: 0,
-  },
-  loadingIndicator: {
-    marginLeft: 6,
+    ...(Platform.OS === 'web' ? { outlineStyle: 'none' } as object : null),
   },
   dropdown: {
     marginTop: 4,
-    backgroundColor: '#1A1A1A',
+    backgroundColor: COLORS.card,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#2A2A2A',
+    borderColor: COLORS.line,
     overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
     elevation: 12,
-    maxHeight: 260,
   },
-  suggestionRow: {
+  message: {
+    color: COLORS.textSoft,
+    fontSize: 14,
+    padding: 14,
+  },
+  suggestion: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingVertical: 11,
   },
-  suggestionIcon: {
-    marginRight: 10,
+  separated: {
+    borderTopWidth: 1,
+    borderTopColor: '#2A2A2A',
   },
   suggestionText: {
     flex: 1,
   },
-  suggestionMain: {
-    color: '#fff',
+  main: {
+    color: COLORS.text,
     fontSize: 14,
     fontWeight: '600',
   },
-  suggestionSub: {
-    color: '#888',
+  sub: {
+    color: COLORS.textDim,
     fontSize: 12,
-    marginTop: 2,
-  },
-  separator: {
-    height: 1,
-    backgroundColor: '#222',
-    marginHorizontal: 14,
+    marginTop: 1,
   },
 });

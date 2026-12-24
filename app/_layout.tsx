@@ -1,39 +1,56 @@
 import { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import { ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { LocaleProvider } from '../src/contexts/LocaleContext';
+import { ErrorScreen } from '../src/components/ErrorScreen';
 import { LanguagePicker } from '../src/components/LanguagePicker';
 import { AuthProvider } from '../src/contexts/AuthContext';
+import { LocaleProvider, useLocale } from '../src/contexts/LocaleContext';
+import { SessionProvider } from '../src/contexts/SessionContext';
+import { ToastProvider } from '../src/contexts/ToastContext';
 
-SplashScreen.preventAutoHideAsync();
+void SplashScreen.preventAutoHideAsync();
 
-export default function RootLayout() {
+/** What people see instead of a blank app when a screen crashes. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => { void SplashScreen.hideAsync(); }, []);
+  return <ErrorScreen error={error} onRetry={() => void retry()} />;
+}
+
+function Screens() {
+  const { ready } = useLocale();
+
+  // Not before the saved language is known, so the first screen isn't in the wrong one
   useEffect(() => {
-    // Hide splash after a short green branded pause
-    const timer = setTimeout(() => {
-      SplashScreen.hideAsync();
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, []);
+    if (ready) void SplashScreen.hideAsync();
+  }, [ready]);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <LocaleProvider>
-          <AuthProvider>
-            <StatusBar style="light" />
-            <Stack screenOptions={{ headerShown: false }}>
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="account" options={{ presentation: 'modal' }} />
-              <Stack.Screen name="ambassador" options={{ presentation: 'modal' }} />
-            </Stack>
-            <LanguagePicker />
-          </AuthProvider>
-        </LocaleProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <>
+      <StatusBar style="light" />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="account" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="ambassador" options={{ presentation: 'modal' }} />
+      </Stack>
+      <LanguagePicker />
+    </>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <LocaleProvider>
+        <AuthProvider>
+          <SessionProvider>
+            <ToastProvider>
+              <Screens />
+            </ToastProvider>
+          </SessionProvider>
+        </AuthProvider>
+      </LocaleProvider>
+    </SafeAreaProvider>
   );
 }

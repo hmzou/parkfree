@@ -1,0 +1,184 @@
+/** Buttons and cards shared by everything that opens over the map. */
+import React from 'react';
+import { StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { t } from '../i18n';
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+export const COLORS = {
+  accent: '#00E676',
+  background: '#0A0A0A',
+  card: '#1A1A1A',
+  line: '#333',
+  text: '#fff',
+  textSoft: '#CCC',
+  textDim: '#9E9E9E',
+  danger: '#FF6E6E',
+  warn: '#FFB300',
+  onAccent: '#111',
+} as const;
+
+interface ButtonProps {
+  label: string;
+  icon?: IconName;
+  onPress: () => void;
+  /** solid = the main thing to do here; outline = everything else */
+  kind?: 'solid' | 'outline';
+  color?: string;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+}
+
+export const Button: React.FC<ButtonProps> = ({
+  label, icon, onPress, kind = 'outline', color = COLORS.accent, disabled = false, style,
+}) => {
+  const solid = kind === 'solid';
+  return (
+    <TouchableOpacity
+      style={[styles.button, solid ? { backgroundColor: color, borderColor: color } : styles.outline, disabled && styles.disabled, style]}
+      onPress={onPress}
+      disabled={disabled}
+      activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+    >
+      {icon && <Ionicons name={icon} size={solid ? 18 : 16} color={solid ? COLORS.onAccent : color} />}
+      <Text style={[styles.buttonText, solid ? styles.solidText : styles.outlineText]} numberOfLines={2}>{label}</Text>
+    </TouchableOpacity>
+  );
+};
+
+export const Chip: React.FC<{
+  label: string;
+  icon?: IconName;
+  iconColor?: string;
+  dot?: string;
+  selected?: boolean;
+  onPress: () => void;
+}> = ({ label, icon, iconColor = COLORS.accent, dot, selected, onPress }) => (
+  <TouchableOpacity
+    style={[styles.chip, selected && styles.chipSelected]}
+    onPress={onPress}
+    activeOpacity={0.85}
+    accessibilityRole="button"
+    accessibilityState={selected === undefined ? undefined : { selected }}
+  >
+    {icon && <Ionicons name={icon} size={15} color={selected ? COLORS.onAccent : iconColor} />}
+    {dot && <View style={[styles.dot, { backgroundColor: dot }]} />}
+    <Text style={[styles.chipText, selected && styles.solidText]}>{label}</Text>
+  </TouchableOpacity>
+);
+
+export const CloseButton: React.FC<{ onPress: () => void }> = ({ onPress }) => (
+  <TouchableOpacity onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('common.close')}>
+    <Ionicons name="close" size={22} color="#AAA" />
+  </TouchableOpacity>
+);
+
+export const cardStyles = StyleSheet.create({
+  card: {
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    padding: 14,
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  title: {
+    color: COLORS.text,
+    fontWeight: '700',
+    fontSize: 17,
+  },
+  subtitle: {
+    color: COLORS.textDim,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  line: {
+    color: COLORS.textSoft,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  row: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  grow: {
+    flex: 1,
+  },
+  /** Fills the row, with more room for the longer label */
+  share: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
+  },
+});
+
+const styles = StyleSheet.create({
+  button: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    borderRadius: 12,
+    borderWidth: 1,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  outline: {
+    borderColor: '#444',
+  },
+  disabled: {
+    opacity: 0.5,
+  },
+  buttonText: {
+    fontWeight: '700',
+    fontSize: 14,
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  solidText: {
+    color: COLORS.onAccent,
+  },
+  outlineText: {
+    color: COLORS.text,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: '#3A4A40',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+  },
+  chipSelected: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  chipText: {
+    color: COLORS.text,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  dot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: '#fff',
+  },
+});

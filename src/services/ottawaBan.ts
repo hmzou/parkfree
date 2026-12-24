@@ -1,3 +1,5 @@
+import { fetchJson } from './http';
+
 /**
  * Ottawa's declared Winter Weather Parking Bans, read from the City's own
  * notices. The City has no data feed for bans, but it posts every declaration,
@@ -192,7 +194,7 @@ export function parseBanNotice(
 
 /** Where things stand now, given the City's recent notices in any order. */
 export function banStatus(notices: BanNotice[], now: Date): BanStatus {
-  let current: BanNotice | null = null;
+  let current = null as BanNotice | null;
   const byTime = [...notices].sort((a, b) => a.postedAt.getTime() - b.postedAt.getTime());
   for (const notice of byTime) {
     if (notice.postedAt > now) continue;
@@ -201,9 +203,9 @@ export function banStatus(notices: BanNotice[], now: Date): BanStatus {
       continue;
     }
     // A reminder about the same ban keeps the announced start time
-    const reminder: boolean = !!current?.end && !notice.exactStart
+    const reminder = !!current?.end && !notice.exactStart
       && (notice.end === null || notice.end.getTime() === current.end.getTime());
-    current = reminder && current ? { ...notice, start: current.start, end: current.end } : notice;
+    current = reminder ? { ...notice, start: current!.start, end: current!.end } : notice;
   }
   if (!current?.start) return NO_BAN;
 
@@ -248,15 +250,7 @@ export function noticesFromFeed(feed: unknown): BanNotice[] {
 const FEED_TIMEOUT_MS = 12_000;
 
 async function fetchFeed(handle: string): Promise<BanNotice[]> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FEED_TIMEOUT_MS);
-  try {
-    const response = await fetch(feedUrl(handle), { signal: controller.signal });
-    if (!response.ok) throw new Error(`City notices error: ${response.status}`);
-    return noticesFromFeed(await response.json());
-  } finally {
-    clearTimeout(timer);
-  }
+  return noticesFromFeed(await fetchJson(feedUrl(handle), FEED_TIMEOUT_MS));
 }
 
 /** Notices from both City accounts. Rejects only when neither could be read. */

@@ -1,4 +1,4 @@
-import { nearestFreeStreet } from '../src/services/nearestStreet';
+import { closestStreets, nearestFreeStreet, prettyRoad, streetsForStay } from '../src/services/nearestStreet';
 
 const line = (kind: string, road: string, coords: number[][]): GeoJSON.Feature => ({
   type: 'Feature',
@@ -41,7 +41,6 @@ describe('nearestFreeStreet', () => {
 });
 
 describe('prettyRoad', () => {
-  const { prettyRoad } = require('../src/services/nearestStreet');
   it('title-cases city road names', () => {
     expect(prettyRoad('GLEBE AVE')).toBe('Glebe Ave');
     expect(prettyRoad("O'CONNOR ST")).toBe("O'Connor St");
@@ -51,8 +50,61 @@ describe('prettyRoad', () => {
 });
 
 describe('prettyRoad possessives', () => {
-  const { prettyRoad } = require('../src/services/nearestStreet');
   it("keeps a possessive 's lower-case", () => {
     expect(prettyRoad("QUEEN'S WAY")).toBe("Queen's Way");
+  });
+});
+
+describe('what counts as free', () => {
+  // Wednesday June 10, 2026
+  const at = (hour: number) => new Date(2026, 5, 10, hour, 0);
+  const metered = {
+    ...line('paid', 'BANK ST', [[-75.701, 45.4002], [-75.699, 45.4002]]),
+  };
+  metered.properties = { ...metered.properties, city: 'Ottawa', meter: '510-1050||' };
+  const quiet = line('street', 'QUIET ST', [[-75.702, 45.403], [-75.698, 45.403]]);
+  const both: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [metered, quiet] };
+
+  it('counts a metered block once its meters are off', () => {
+    expect(nearestFreeStreet(both, origin, at(12))?.road).toBe('Quiet St');
+    expect(nearestFreeStreet(both, origin, at(20))?.road).toBe('Bank St');
+  });
+
+  it('can leave out streets known only by the default rule', () => {
+    const checked = line('street', 'CHECKED ST', [[-75.702, 45.405], [-75.698, 45.405]]);
+    checked.properties = { ...checked.properties, basis: 'osm' };
+    const assumed = { ...quiet, properties: { ...quiet.properties, basis: 'default' } };
+    const all: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [metered, assumed, checked] };
+    expect(nearestFreeStreet(all, origin, at(12), {})?.road).toBe('Quiet St');
+    expect(nearestFreeStreet(all, origin, at(12), {}, true)?.road).toBe('Checked St');
+  });
+
+  it('believes a sign photo over the line underneath', () => {
+    const photo = line('noParking', 'QUIET ST', [[-75.7003, 45.403], [-75.6997, 45.403]]);
+    photo.properties = { ...photo.properties, basis: 'ambassador' };
+    const hit = nearestFreeStreet({ type: 'FeatureCollection', features: [quiet, photo] }, origin, at(12))!;
+    expect(hit.road).toBe('Quiet St');
+    // Not the closest point, which the sign forbids, but farther along the street
+    expect(Math.abs(hit.lng + 75.7)).toBeGreaterThan(0.0003);
+  });
+
+  it('finds streets that allow the whole stay', () => {
+    const short = line('street', 'SHORT ST', [[-75.701, 45.401], [-75.699, 45.401]]);
+    short.properties = { ...short.properties, basis: 'osm', city: 'Ottawa', maxstay: '1 h' };
+    const long = { ...quiet, properties: { ...quiet.properties, city: 'Gatineau' } };
+    const streets: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [short, long] };
+    expect(streetsForStay(streets, origin, 60, at(12), {}).map(s => s.road)).toEqual(['Short St', 'Quiet St']);
+    expect(streetsForStay(streets, origin, 240, at(12), {}).map(s => s.road)).toEqual(['Quiet St']);
+  });
+
+  it('lists a street once, however many lines it has', () => {
+    const more = line('street', 'NEAR ST', [[-75.702, 45.4015], [-75.698, 45.4015]]);
+    const hits = closestStreets(
+      { ...overlays, features: [...overlays.features, more] },
+      origin,
+      { count: 5, maxMeters: 1500, accept: p => p.kind === 'street' },
+    );
+    expect(hits.map(h => h.road)).toEqual(['Near St']);
+    expect(hits[0].distanceMeters).toBeLessThan(115);
   });
 });

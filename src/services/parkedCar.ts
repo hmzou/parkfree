@@ -1,9 +1,9 @@
 import { Coordinate } from '../types';
+import { readJson, removeKeys, writeJson } from './storage';
 
 /**
- * Where the car was left, stored only on this phone. SpotAngels remembers the
- * car so you can walk back to it; this does the same without Bluetooth, and it
- * still works when Firestore is unreachable.
+ * Where the car was left, stored only on this phone, for people who want to
+ * find it again without starting a parking session.
  */
 export interface ParkedCar {
   lat: number;
@@ -15,41 +15,26 @@ export interface ParkedCar {
 
 const STORAGE_KEY = 'parked_car_v1';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const AsyncStorage = (() => {
-  try {
-    return require('@react-native-async-storage/async-storage').default;
-  } catch {
-    return null;
-  }
-})();
-
 function isCar(value: unknown): value is ParkedCar {
   const car = value as ParkedCar | null;
   return !!car && Number.isFinite(car.lat) && Number.isFinite(car.lng) && typeof car.label === 'string';
 }
 
 export async function loadParkedCar(): Promise<ParkedCar | null> {
-  if (!AsyncStorage) return null;
-  try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : null;
-    return isCar(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
+  const car = await readJson(STORAGE_KEY);
+  return isCar(car) ? car : null;
 }
 
-export async function saveParkedCar(car: Omit<ParkedCar, 'savedAt'> & { savedAt?: string }): Promise<ParkedCar> {
-  const stored: ParkedCar = { ...car, savedAt: car.savedAt ?? new Date().toISOString() };
-  await AsyncStorage?.setItem(STORAGE_KEY, JSON.stringify(stored));
+export async function saveParkedCar(car: Omit<ParkedCar, 'savedAt'>): Promise<ParkedCar> {
+  const stored: ParkedCar = { ...car, savedAt: new Date().toISOString() };
+  await writeJson(STORAGE_KEY, stored);
   return stored;
 }
 
 export async function clearParkedCar(): Promise<void> {
-  await AsyncStorage?.removeItem(STORAGE_KEY);
+  await removeKeys(STORAGE_KEY);
 }
 
-export function parkedCarCoordinate(car: ParkedCar | null): Coordinate | null {
+export function parkedCarCoordinate(car: Pick<ParkedCar, 'lat' | 'lng'> | null): Coordinate | null {
   return car ? { latitude: car.lat, longitude: car.lng } : null;
 }

@@ -1,7 +1,7 @@
 import { ParkingSpot } from '../types';
 import { ottawaHoliday } from './holidays';
 import { MeterStatus, meterStatus, parseMeterHours } from './meters';
-import { haversineMeters } from './overpass';
+import { haversineMeters } from './geo';
 
 /**
  * City-wide parking rules that apply even where no sign is posted.
@@ -39,7 +39,10 @@ export interface RuleVerdict {
 export interface RuleContext {
   /** Snow forecast is heavy enough that Ottawa may declare a parking ban. */
   ottawaBanLikely?: boolean;
-  /** A ban the City has declared, whether running or still to come. */
+  /**
+   * A ban the City has declared, whether running or still to come. Null when its
+   * notices say there is none, undefined when they couldn't be read.
+   */
   ottawaBan?: { start: Date; end: Date | null } | null;
 }
 
@@ -210,7 +213,8 @@ export function evaluateSpot(
   let unclear = false;
   if (isStreet && spot.city === 'Ottawa' && context.ottawaBanLikely && !context.ottawaBan && isOttawaBanSeason(now)) {
     notes.push({ key: 'rules.ottawaSnowBan' });
-    unclear = true;
+    // Without the City's notices, a ban may already be running
+    if (context.ottawaBan === undefined) unclear = true;
   }
   if (spot.seasonalBan && (isOttawaBanSeason(now) || isGatineauWinter(now))) {
     notes.push({ key: 'rules.seasonalBan' });
@@ -282,15 +286,35 @@ export function findSpotsForStay(
 
 // ─── Street lines ─────────────────────────────────────────────────────────────
 
+/** The `n` closest pins that are free right now and that nobody has taken. */
+export function nearestFreeSpots(
+  spots: ParkingSpot[],
+  lat: number,
+  lng: number,
+  n = 3,
+  excludeId?: string,
+): ParkingSpot[] {
+  return spots
+    .filter(s => !s.occupied && (!s.rule || isFree(s.rule)) && s.id !== excludeId)
+    .map(s => ({ spot: s, dist: haversineMeters(lat, lng, s.lat, s.lng) }))
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, n)
+    .map(x => x.spot);
+}
+
 /** Properties carried by a street line in the dataset (see scripts/build-dataset.ts). */
 export interface StreetProps {
   kind?: unknown;
   city?: unknown;
+  /** Who says so: 'default' when it is only the city's rule for unsigned streets */
+  basis?: unknown;
   /** Posted limit mapped in OpenStreetMap, e.g. "2 h" */
   maxstay?: unknown;
   /** Paid blocks: longest stay in hours, and when the meters run (see meters.ts) */
   maxStayHours?: unknown;
   meter?: unknown;
+  /** Paid blocks: 5 = Monday to Friday, 6 = also Saturday, 7 = every day */
+  daysInEffect?: unknown;
   /** Permit zone name: signs there usually limit visitors to 1 to 3 h by day */
   permit?: unknown;
   /** 1 on the commercial streets where parking stays allowed during a winter ban */
@@ -302,11 +326,28 @@ export interface StreetVerdict extends RuleVerdict {
   meter?: MeterStatus;
 }
 
+/** For blocks whose meter hours are unknown: is this a day they charge at all? */
+function chargesOn(daysInEffect: unknown, day: Date): boolean {
+  const days = Number(daysInEffect);
+  const dow = day.getDay();
+  if (dow === 0) return !(days === 5 || days === 6);
+  return !(dow === 6 && days === 5);
+}
+
+/** No meter hour in Ottawa starts before this. */
+const FIRST_METER_HOUR = 7;
+
 function paidVerdict(props: StreetProps, now: Date): StreetVerdict {
   const maxHours = parseFloat(String(props.maxStayHours ?? ''));
   const maxStay = Number.isFinite(maxHours) && maxHours > 0 ? addMinutes(now, maxHours * 60) : null;
   const hours = parseMeterHours(props.meter);
   if (!hours) {
+    if (!chargesOn(props.daysInEffect, now)) {
+      const deadlines = [ottawaDefaultLeaveBy(now)];
+      const tomorrow = addDays(now, 1);
+      if (chargesOn(props.daysInEffect, tomorrow)) deadlines.push(atHour(tomorrow, FIRST_METER_HOUR));
+      return { level: 'limited', leaveBy: earliest(deadlines), allowedFrom: null, notes: [{ key: 'rules.meterNotToday' }] };
+    }
     return { level: 'pay', leaveBy: maxStay, allowedFrom: null, notes: [{ key: 'rules.meterUnknown' }] };
   }
 
@@ -343,6 +384,9 @@ export function streetVerdict(
   const ctx: RuleContext = exempt ? {} : context;
 
   if (props.kind === 'noParking') return { level: 'banned', leaveBy: null, allowedFrom: null, notes: [] };
+  if (props.kind === 'permitOnly') {
+    return { level: 'banned', leaveBy: null, allowedFrom: null, notes: [{ key: 'rules.permitOnly' }] };
+  }
   if (props.kind === 'unknown') return { level: 'unclear', leaveBy: null, allowedFrom: null, notes: [] };
   if (props.kind === 'paid' || props.kind === 'free15') {
     // City meters and 15-minute bays exist only in Ottawa
@@ -369,9 +413,29 @@ export function streetVerdict(
   return verdict;
 }
 
+export function isFree(verdict: RuleVerdict): boolean {
+  return verdict.level === 'ok' || verdict.level === 'limited';
+}
+
+const PARKING_KINDS = new Set<unknown>(['street', 'permit', 'free15', 'paid']);
+
 /** Can a car be left here for free right now (within the time limit)? */
 export function isFreeNow(props: StreetProps, now: Date, context: RuleContext = {}): boolean {
-  if (!['street', 'permit', 'free15', 'paid'].includes(String(props.kind))) return false;
-  const { level } = streetVerdict(props, now, context);
-  return level === 'ok' || level === 'limited';
+  return PARKING_KINDS.has(props.kind) && isFree(streetVerdict(props, now, context));
+}
+
+/** True when a sign nobody has recorded may set another limit than the one we know. */
+export function restsOnDefault(props: StreetProps): boolean {
+  return props.basis === 'default' || props.kind === 'permit' || !!props.permit || props.kind === 'paid';
+}
+
+/**
+ * Lines that share these properties share a verdict, so callers can work it out
+ * once per distinct rule instead of once per line.
+ */
+export function ruleKey(props: StreetProps): string {
+  return [
+    props.kind, props.city, props.basis, props.maxstay, props.maxStayHours, props.meter,
+    props.daysInEffect, props.permit ? 1 : 0, props.banExempt,
+  ].map(value => value ?? '').join('|');
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -21,7 +21,7 @@ import { t } from '../src/i18n';
 import { useLocale } from '../src/contexts/LocaleContext';
 import { useAuth } from '../src/contexts/AuthContext';
 import { getBundledDataset } from '../src/services/dataset';
-import { detectCity } from '../src/services/overpass';
+import { detectCity } from '../src/services/geo';
 import {
   CurbSide,
   RULES_WITH_HOURS,
@@ -108,8 +108,8 @@ export default function AmbassadorScreen() {
   const [photo, setPhoto] = useState<{ uri: string; base64: string } | null>(null);
   const [fix, setFix] = useState<Fix | null>(null);
   const [locating, setLocating] = useState(false);
-  const [side, setSide] = useState<CurbSide | null>(null);
-  const [sideMethod, setSideMethod] = useState<'position' | 'heading' | 'manual'>('position');
+  /** Only when the person corrects the guess */
+  const [chosenSide, setChosenSide] = useState<CurbSide | null>(null);
   const [rule, setRule] = useState<SignRule | null>(null);
   const [hours, setHours] = useState(2);
   const [note, setNote] = useState('');
@@ -123,12 +123,12 @@ export default function AmbassadorScreen() {
     [fix, overlays],
   );
 
-  useEffect(() => {
-    if (!snap || !fix) return;
-    const guess = guessSignSide(snap, { lat: fix.lat, lng: fix.lng }, fix.heading);
-    setSide(guess.side);
-    setSideMethod(guess.method);
-  }, [snap, fix]);
+  const guess = useMemo(
+    () => (snap && fix ? guessSignSide(snap, { lat: fix.lat, lng: fix.lng }, fix.heading) : null),
+    [snap, fix],
+  );
+  const side = chosenSide ?? guess?.side ?? null;
+  const sideMethod = chosenSide ? 'manual' : guess?.method ?? 'position';
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -236,7 +236,7 @@ export default function AmbassadorScreen() {
         <Text style={styles.body}>{t('ambassador.thanksBody', { road: snap?.road ?? t('spot.street') })}</Text>
         <TouchableOpacity
           style={styles.primaryBtn}
-          onPress={() => { setDone(false); setPhoto(null); setFix(null); setRule(null); setNote(''); }}
+          onPress={() => { setDone(false); setPhoto(null); setFix(null); setChosenSide(null); setRule(null); setNote(''); }}
           activeOpacity={0.85}
         >
           <Text style={styles.primaryText}>{t('ambassador.another')}</Text>
@@ -298,7 +298,7 @@ export default function AmbassadorScreen() {
             </Text>
             <TouchableOpacity
               style={styles.flipBtn}
-              onPress={() => { setSide(s => (s === 'left' ? 'right' : 'left')); setSideMethod('manual'); }}
+              onPress={() => setChosenSide(side === 'left' ? 'right' : 'left')}
             >
               <Ionicons name="swap-horizontal" size={16} color="#00E676" />
               <Text style={styles.flipText}>{t('ambassador.flip')}</Text>

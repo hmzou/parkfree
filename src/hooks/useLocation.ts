@@ -1,9 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { AppState } from 'react-native';
 import * as Location from 'expo-location';
 import { Coordinate } from '../types';
-
-// Ottawa city hall as default fallback
-const OTTAWA_DEFAULT: Coordinate = { latitude: 45.4215, longitude: -75.6972 };
 
 /** Android emulators / BlueStacks often never return a GPS fix — avoid hanging forever */
 const CURRENT_POSITION_TIMEOUT_MS = 12_000;
@@ -11,34 +9,37 @@ const CURRENT_POSITION_TIMEOUT_MS = 12_000;
 const LAST_KNOWN_TIMEOUT_MS = 3_000;
 /**
  * Android can leave the permission request unanswered behind its own "Location
- * Accuracy" dialog; never let that keep the app on the loading screen.
+ * Accuracy" dialog; never let that keep the app waiting.
  */
 const PERMISSION_TIMEOUT_MS = 15_000;
 
 type PermissionStatus = 'undetermined' | 'granted' | 'denied';
 
-interface UseLocationResult {
-  coordinate: Coordinate;
-  permissionStatus: PermissionStatus;
-  /** Only the first launch: the map is hidden until the first answer */
-  loading: boolean;
-  /** A retry from the map is running; the map stays on screen */
-  locating: boolean;
-  /**
-   * True only once a real position has arrived. Until then `coordinate` is the
-   * downtown Ottawa fallback and must not be drawn as "you are here" — a
-   * permission can be granted while the OS still refuses (e.g. macOS Location
-   * Services off for the browser), which used to put the user at City Hall.
-   */
-  hasFix: boolean;
-  /** Horizontal accuracy of the last fix in metres, for the accuracy circle */
-  accuracyMeters: number | null;
-  requestPermission: () => Promise<void>;
-}
-
 interface Fix {
   coordinate: Coordinate;
+  /** Horizontal accuracy in metres */
   accuracy: number | null;
+}
+
+interface UseLocationResult {
+  /**
+   * Null until a real position has arrived. A permission can be granted while
+   * the OS still refuses (e.g. macOS Location Services off for the browser).
+   */
+  coordinate: Coordinate | null;
+  accuracyMeters: number | null;
+  permissionStatus: PermissionStatus;
+  /** Asking the phone where it is, at launch or on request */
+  locating: boolean;
+  /** Asks again, showing the permission question if the system still allows it */
+  locate: () => Promise<void>;
+}
+
+function toFix({ coords }: Location.LocationObject): Fix {
+  return {
+    coordinate: { latitude: coords.latitude, longitude: coords.longitude },
+    accuracy: coords.accuracy ?? null,
+  };
 }
 
 /** expo-location's web remove() throws ("removeSubscription is not a function") */
@@ -50,140 +51,90 @@ function stopWatcher(sub: Location.LocationSubscription | null): void {
   }
 }
 
-function delayReject(ms: number): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error('location-timeout')), ms);
-  });
+function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    promise.catch(() => null),
+    new Promise<null>(resolve => { setTimeout(() => resolve(null), ms); }),
+  ]);
 }
 
-async function resolveCoordinate(): Promise<Fix | null> {
-  try {
-    const loc = await Promise.race([
-      // A quick coarse fix gets the map up; the high-accuracy watcher below
-      // replaces it within seconds.
-      Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      }),
-      delayReject(CURRENT_POSITION_TIMEOUT_MS),
-    ]);
-    return {
-      coordinate: { latitude: loc.coords.latitude, longitude: loc.coords.longitude },
-      accuracy: loc.coords.accuracy ?? null,
-    };
-  } catch {
-    try {
-      const last = await Promise.race([
-        Location.getLastKnownPositionAsync(),
-        delayReject(LAST_KNOWN_TIMEOUT_MS),
-      ]);
-      if (last) {
-        return {
-          coordinate: { latitude: last.coords.latitude, longitude: last.coords.longitude },
-          accuracy: last.coords.accuracy ?? null,
-        };
-      }
-    } catch {
-      // fall through to the default
-    }
-    return null;
-  }
+/** A quick coarse fix gets the map to the right place; the watcher refines it within seconds. */
+async function currentFix(): Promise<Fix | null> {
+  const found = await within(
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+    CURRENT_POSITION_TIMEOUT_MS,
+  ) ?? await within(Location.getLastKnownPositionAsync(), LAST_KNOWN_TIMEOUT_MS);
+  return found && toFix(found);
 }
 
 export function useLocation(): UseLocationResult {
-  const [coordinate, setCoordinate] = useState<Coordinate>(OTTAWA_DEFAULT);
+  const [fix, setFix] = useState<Fix | null>(null);
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus>('undetermined');
-  const [loading, setLoading] = useState(true);
-  const [locating, setLocating] = useState(false);
-  const [hasFix, setHasFix] = useState(false);
-  const [accuracyMeters, setAccuracyMeters] = useState<number | null>(null);
-
-  const applyFix = useCallback((fix: Fix | null) => {
-    if (!fix) return;
-    setCoordinate(fix.coordinate);
-    setAccuracyMeters(fix.accuracy);
-    setHasFix(true);
-  }, []);
+  const [locating, setLocating] = useState(true);
   const watcherRef = useRef<Location.LocationSubscription | null>(null);
+  const goneRef = useRef(false);
+  const busyRef = useRef(false);
 
-  const startWatching = useCallback(() => {
+  const startWatching = useCallback(async () => {
+    // GPS-level accuracy: a Wi-Fi or cell fix can be a few blocks off, which
+    // matters when the question is which side of the street you're on.
+    const watcher = await Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.High, distanceInterval: 10 },
+      position => setFix(toFix(position)),
+    ).catch(() => null);
     // A retry must not stack a second watcher on top of the first
     stopWatcher(watcherRef.current);
-    watcherRef.current = null;
-    Location.watchPositionAsync(
-      {
-        // GPS-level accuracy: a Wi-Fi/cell fix can be a few blocks off, which
-        // matters when the question is which side of the street you're on.
-        // Spot reloads have their own 500 m threshold, so frequent updates are cheap.
-        accuracy: Location.Accuracy.High,
-        distanceInterval: 10,
-      },
-      loc => {
-        applyFix({
-          coordinate: { latitude: loc.coords.latitude, longitude: loc.coords.longitude },
-          accuracy: loc.coords.accuracy ?? null,
-        });
-      },
-    )
-      .then(sub => {
-        watcherRef.current = sub;
-      })
-      .catch(() => {
-        /* optional */
-      });
-  }, [applyFix]);
+    watcherRef.current = watcher;
+    if (goneRef.current) stopWatcher(watcher);
+  }, []);
 
-  const askAndLocate = useCallback(async () => {
+  const start = useCallback(async (ask: boolean) => {
+    busyRef.current = true;
     try {
-      const { status } = await Promise.race([
-        Location.requestForegroundPermissionsAsync(),
-        delayReject(PERMISSION_TIMEOUT_MS),
-      ]);
-      if (status === 'granted') {
-        setPermissionStatus('granted');
-        applyFix(await resolveCoordinate());
-        startWatching();
-      } else {
-        setPermissionStatus('denied');
+      let permission = await within(Location.getForegroundPermissionsAsync(), PERMISSION_TIMEOUT_MS);
+      if (ask && permission?.status !== 'granted') {
+        permission = await within(Location.requestForegroundPermissionsAsync(), PERMISSION_TIMEOUT_MS);
       }
-    } catch (err) {
-      // A timeout means Android never answered: keep what we knew, don't claim "denied"
-      if ((err as Error)?.message !== 'location-timeout') setPermissionStatus('denied');
-    }
-  }, [startWatching, applyFix]);
-
-  /** Retry from the map ("find me", "Retry"): never hides the map behind the loading screen. */
-  const requestPermission = useCallback(async () => {
-    setLocating(true);
-    try {
-      await askAndLocate();
+      // No answer is not a "no": keep what we knew
+      if (!permission) return;
+      setPermissionStatus(permission.status === 'granted' ? 'granted' : permission.status === 'denied' ? 'denied' : 'undetermined');
+      if (permission.status !== 'granted') return;
+      const found = await currentFix();
+      if (found) setFix(found);
+      await startWatching();
     } finally {
+      busyRef.current = false;
       setLocating(false);
     }
-  }, [askAndLocate]);
+  }, [startWatching]);
 
   useEffect(() => {
-    (async () => {
-      const { status } = await Promise.race([
-        Location.getForegroundPermissionsAsync(),
-        delayReject(PERMISSION_TIMEOUT_MS),
-      ]);
-      if (status === 'granted') {
-        setPermissionStatus('granted');
-        applyFix(await resolveCoordinate());
-        startWatching();
-      } else if (status === 'denied') {
-        setPermissionStatus('denied');
-      } else {
-        await askAndLocate();
-      }
-      setLoading(false);
-    })().catch(() => setLoading(false));
-
+    goneRef.current = false;
+    void start(true);
+    // Back from Settings, where location may have just been turned on
+    const appState = AppState.addEventListener('change', state => {
+      if (state !== 'active' || watcherRef.current || busyRef.current) return;
+      setLocating(true);
+      void start(false);
+    });
     return () => {
+      goneRef.current = true;
+      appState.remove();
       stopWatcher(watcherRef.current);
       watcherRef.current = null;
     };
-  }, [askAndLocate, startWatching, applyFix]);
+  }, [start]);
 
-  return { coordinate, permissionStatus, loading, locating, hasFix, accuracyMeters, requestPermission };
+  const locate = useCallback(() => {
+    setLocating(true);
+    return start(true);
+  }, [start]);
+
+  return {
+    coordinate: fix?.coordinate ?? null,
+    accuracyMeters: fix?.accuracy ?? null,
+    permissionStatus,
+    locating,
+    locate,
+  };
 }

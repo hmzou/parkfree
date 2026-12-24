@@ -1,10 +1,4 @@
-/**
- * SessionContext — single shared session state across all tabs.
- *
- * Without this, each screen calling useSession() creates its own
- * Firebase subscription + local state, meaning tab switches cause
- * the session bar to flash away and re-appear.
- */
+/** One shared parking session for every screen. */
 import React, { createContext, useContext } from 'react';
 import { useSession } from '../hooks/useSession';
 

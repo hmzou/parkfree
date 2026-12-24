@@ -1,50 +1,49 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TouchableOpacity,
-  TextInput,
   ActivityIndicator,
-  Alert,
-  ScrollView,
   KeyboardAvoidingView,
+  Modal,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { SpotType, Coordinate } from '../types';
+import { useToast } from '../contexts/ToastContext';
 import { t } from '../i18n';
-import { submitUserSpot, ensureAnonymousAuth } from '../services/firebase';
-import { detectCity } from '../services/overpass';
+import { ensureAnonymousAuth, submitUserSpot } from '../services/firebase';
+import { detectCity } from '../services/geo';
+import { Coordinate, SpotType } from '../types';
+import { CloseButton, COLORS } from './ui';
 
 interface Props {
-  visible: boolean;
+  /** Where the spot is; null keeps the form closed */
   coordinate: Coordinate | null;
   onClose: () => void;
-  onSubmitted: () => void;
 }
 
-const SPOT_TYPES: { value: SpotType; labelKey: string }[] = [
-  { value: 'street', labelKey: 'addSpot.street' },
-  { value: 'lot', labelKey: 'addSpot.lot' },
-  { value: 'garage', labelKey: 'addSpot.garage' },
-];
+const SPOT_TYPES: SpotType[] = ['street', 'lot', 'garage'];
 
-export const AddSpotModal: React.FC<Props> = ({
-  visible,
-  coordinate,
-  onClose,
-  onSubmitted,
-}) => {
+export const AddSpotModal: React.FC<Props> = ({ coordinate, onClose }) => {
+  const toast = useToast();
   const [selectedType, setSelectedType] = useState<SpotType>('street');
   const [restrictions, setRestrictions] = useState('');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  const handleSubmit = useCallback(async () => {
+  const close = () => {
+    setFailed(false);
+    onClose();
+  };
+
+  const submit = async () => {
     if (!coordinate) return;
     setSubmitting(true);
+    setFailed(false);
     try {
       const user = await ensureAnonymousAuth();
       await submitUserSpot({
@@ -52,49 +51,46 @@ export const AddSpotModal: React.FC<Props> = ({
         lat: coordinate.latitude,
         lng: coordinate.longitude,
         type: selectedType,
-        notes,
-        timeRestrictions: restrictions || null,
+        notes: notes.trim(),
+        timeRestrictions: restrictions.trim() || null,
         city: detectCity(coordinate.latitude, coordinate.longitude),
       });
-
-      Alert.alert(t('addSpot.submitted'), t('addSpot.submittedMessage'));
       setRestrictions('');
       setNotes('');
       setSelectedType('street');
-      onSubmitted();
-      onClose();
-    } catch {
-      Alert.alert(t('errors.submitFailed'), t('errors.retry'));
+      close();
+      toast({ title: t('addSpot.submitted'), detail: t('addSpot.submittedMessage') });
+    } catch (err) {
+      console.warn('Spot not submitted:', err);
+      setFailed(true);
     } finally {
       setSubmitting(false);
     }
-  }, [coordinate, selectedType, notes, restrictions, onClose, onSubmitted]);
+  };
 
   return (
     <Modal
-      visible={visible}
+      visible={coordinate !== null}
       animationType="slide"
       transparent
-      onRequestClose={onClose}
+      onRequestClose={close}
     >
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={onClose} />
+        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={close} accessible={false} />
 
         <View style={styles.sheet}>
           <View style={styles.handle} />
 
           <ScrollView showsVerticalScrollIndicator={false}>
             <View style={styles.headerRow}>
-              <View>
+              <View style={styles.flex}>
                 <Text style={styles.title}>{t('addSpot.title')}</Text>
                 <Text style={styles.subtitle}>{t('addSpot.subtitle')}</Text>
               </View>
-              <TouchableOpacity onPress={onClose}>
-                <Ionicons name="close" size={24} color="#AAA" />
-              </TouchableOpacity>
+              <CloseButton onPress={close} />
             </View>
 
             {coordinate && (
@@ -109,23 +105,17 @@ export const AddSpotModal: React.FC<Props> = ({
             {/* Type selector */}
             <Text style={styles.fieldLabel}>{t('addSpot.type')}</Text>
             <View style={styles.typeRow}>
-              {SPOT_TYPES.map(st => (
+              {SPOT_TYPES.map(type => (
                 <TouchableOpacity
-                  key={st.value}
-                  style={[
-                    styles.typeChip,
-                    selectedType === st.value && styles.typeChipSelected,
-                  ]}
-                  onPress={() => setSelectedType(st.value)}
+                  key={type}
+                  style={[styles.typeChip, selectedType === type && styles.typeChipSelected]}
+                  onPress={() => setSelectedType(type)}
                   activeOpacity={0.8}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selectedType === type }}
                 >
-                  <Text
-                    style={[
-                      styles.typeChipText,
-                      selectedType === st.value && styles.typeChipTextSelected,
-                    ]}
-                  >
-                    {t(st.labelKey)}
+                  <Text style={[styles.typeChipText, selectedType === type && styles.typeChipTextSelected]}>
+                    {t(`addSpot.${type}`)}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -136,9 +126,11 @@ export const AddSpotModal: React.FC<Props> = ({
             <TextInput
               style={styles.textInput}
               placeholder={t('addSpot.restrictionsPlaceholder')}
-              placeholderTextColor="#555"
+              placeholderTextColor="#888"
               value={restrictions}
               onChangeText={setRestrictions}
+              maxLength={100}
+              accessibilityLabel={t('addSpot.restrictions')}
               returnKeyType="next"
             />
 
@@ -147,18 +139,20 @@ export const AddSpotModal: React.FC<Props> = ({
             <TextInput
               style={[styles.textInput, styles.textArea]}
               placeholder={t('addSpot.notesPlaceholder')}
-              placeholderTextColor="#555"
+              placeholderTextColor="#888"
               value={notes}
               onChangeText={setNotes}
+              maxLength={300}
+              accessibilityLabel={t('addSpot.notes')}
               multiline
               numberOfLines={3}
               textAlignVertical="top"
             />
 
-            {/* Submit */}
+            {failed && <Text style={styles.error}>{t('errors.submitFailed')} · {t('errors.tryAgain')}</Text>}
             <TouchableOpacity
               style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
-              onPress={handleSubmit}
+              onPress={() => void submit()}
               disabled={submitting || !coordinate}
               activeOpacity={0.8}
             >
@@ -192,6 +186,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 40,
     maxHeight: '85%',
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
   },
   handle: {
     width: 40,
@@ -224,7 +221,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   coordText: {
-    color: '#555',
+    color: COLORS.textDim,
     fontSize: 12,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
   },
@@ -275,6 +272,11 @@ const styles = StyleSheet.create({
   textArea: {
     height: 80,
     paddingTop: 12,
+  },
+  error: {
+    color: COLORS.danger,
+    fontSize: 13,
+    marginBottom: 8,
   },
   submitBtn: {
     backgroundColor: '#00C853',

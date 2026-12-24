@@ -1,123 +1,123 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, TouchableOpacity, Text, Switch } from 'react-native';
+import { StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { t } from '../i18n';
-import { legendItems, MAP_COLORS } from './mapStyle';
+import { useLocale } from '../contexts/LocaleContext';
+import { LegendItem, legendItems, MAP_COLORS } from './mapStyle';
+import { CloseButton, COLORS } from './ui';
+
+export const LegendRow: React.FC<{ item: LegendItem }> = ({ item }) => (
+  <View style={styles.row}>
+    <View
+      style={[
+        item.shape === 'line' ? styles.line : styles.dot,
+        item.shape === 'ring'
+          ? { backgroundColor: MAP_COLORS.unclearFill, borderColor: item.color, borderWidth: 2 }
+          : { backgroundColor: item.color },
+      ]}
+    />
+    <Text style={styles.label}>{t(item.key)}</Text>
+  </View>
+);
 
 interface Props {
-  showOverlays: boolean;
-  onToggleOverlays: (value: boolean) => void;
+  showLayers: boolean;
+  onToggleLayers: (value: boolean) => void;
   showWinterParking: boolean;
 }
 
-// Not memoized — needs to re-render when locale changes so t() calls update
-export const MapLegend: React.FC<Props> = ({ showOverlays, onToggleOverlays, showWinterParking }) => {
+export const MapLegend: React.FC<Props> = ({ showLayers, onToggleLayers, showWinterParking }) => {
+  useLocale();
   const [open, setOpen] = useState(false);
-  return (
-    <View style={styles.legendContainer}>
-      <TouchableOpacity
-        style={styles.legendToggle}
-        onPress={() => setOpen(v => !v)}
-        activeOpacity={0.85}
-      >
-        <Ionicons name={open ? 'close' : 'information-circle-outline'} size={18} color="#fff" />
-        {!open && <Text style={styles.legendToggleText}>{t('map.legend')}</Text>}
+  if (!open) {
+    return (
+      <TouchableOpacity style={styles.toggle} onPress={() => setOpen(true)} activeOpacity={0.85} accessibilityRole="button">
+        <Ionicons name="information-circle-outline" size={18} color="#fff" />
+        <Text style={styles.toggleText}>{t('map.legend')}</Text>
       </TouchableOpacity>
-      {open && (
-        <View style={styles.legendPanel}>
-          {legendItems(showOverlays, showWinterParking).map(item => (
-            <View key={item.key} style={styles.legendRow}>
-              <View
-                style={[
-                  item.shape === 'line' ? styles.legendLine : styles.legendDot,
-                  item.shape === 'ring'
-                    ? { backgroundColor: MAP_COLORS.unclearFill, borderColor: item.color, borderWidth: 2 }
-                    : { backgroundColor: item.color },
-                ]}
-              />
-              <Text style={styles.legendLabel}>{t(item.key)}</Text>
-            </View>
-          ))}
-          <View style={styles.divider} />
-          <View style={styles.legendRow}>
-            <Text style={[styles.legendLabel, styles.toggleLabel]}>{t('map.cityLayers')}</Text>
-            <Switch
-              value={showOverlays}
-              onValueChange={onToggleOverlays}
-              trackColor={{ false: '#333', true: '#00C853' }}
-              thumbColor="#fff"
-            />
-          </View>
-        </View>
-      )}
+    );
+  }
+  return (
+    <View style={styles.panel}>
+      <View style={styles.row}>
+        <Text style={styles.title}>{t('map.legend')}</Text>
+        <CloseButton onPress={() => setOpen(false)} />
+      </View>
+      {legendItems(showLayers, showWinterParking).map(item => <LegendRow key={item.key} item={item} />)}
+      <View style={styles.divider} />
+      <View style={styles.row}>
+        <Text style={[styles.label, styles.grow]}>{t('map.cityLayers')}</Text>
+        <Switch
+          value={showLayers}
+          onValueChange={onToggleLayers}
+          trackColor={{ false: '#333', true: '#00C853' }}
+          thumbColor="#fff"
+          accessibilityLabel={t('map.cityLayers')}
+        />
+      </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  legendContainer: {
-    position: 'absolute',
-    bottom: 80,
-    left: 12,
-  },
-  legendToggle: {
+  toggle: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    gap: 4,
-    backgroundColor: 'rgba(26,26,26,0.92)',
+    gap: 5,
+    minHeight: 36,
+    backgroundColor: COLORS.card,
     borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    paddingHorizontal: 12,
   },
-  legendToggleText: {
-    color: '#fff',
-    fontSize: 12,
+  toggleText: {
+    color: COLORS.text,
+    fontSize: 13,
     fontWeight: '600',
   },
-  legendPanel: {
-    marginTop: 6,
-    backgroundColor: 'rgba(26,26,26,0.95)',
-    borderRadius: 12,
-    padding: 10,
-    gap: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
-    shadowRadius: 6,
-    elevation: 6,
-    minWidth: 200,
+  panel: {
+    alignSelf: 'flex-start',
+    maxWidth: 300,
+    backgroundColor: COLORS.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.line,
+    padding: 12,
+    gap: 7,
   },
-  legendRow: {
+  title: {
+    color: COLORS.text,
+    fontSize: 14,
+    fontWeight: '700',
+    flex: 1,
+  },
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  legendDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  dot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
   },
-  legendLine: {
+  line: {
     width: 14,
     height: 4,
     borderRadius: 2,
   },
-  legendLabel: {
-    color: '#CCC',
-    fontSize: 12,
+  label: {
+    color: '#EEE',
+    fontSize: 13,
+    flexShrink: 1,
   },
-  toggleLabel: {
+  grow: {
     flex: 1,
   },
   divider: {
     height: 1,
-    backgroundColor: '#333',
-    marginVertical: 2,
+    backgroundColor: COLORS.line,
   },
 });

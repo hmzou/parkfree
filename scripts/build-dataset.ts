@@ -10,6 +10,8 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { DatasetSpot, ParkFreeDataset, OverlayKind } from '../src/services/dataset';
+import { curbFeatures, hasCurbAnswer, OsmWay } from './curbs';
 import {
   BBox,
   buildRegionQuery,
@@ -17,9 +19,7 @@ import {
   parseOverpassElements,
   REGION_BBOX,
   runOverpassQuery,
-} from '../src/services/overpass';
-import type { DatasetSpot, ParkFreeDataset, OverlayKind } from '../src/services/dataset';
-import { curbFeatures, hasCurbAnswer, OsmWay } from './curbs';
+} from './lib/overpass';
 
 const OUT_FILE = join(__dirname, '..', 'assets', 'data', 'parkfree-data.json');
 const ARCGIS = 'https://maps.ottawa.ca/arcgis/rest/services/Parking/MapServer';

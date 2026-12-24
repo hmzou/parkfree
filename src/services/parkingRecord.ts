@@ -1,22 +1,19 @@
 import { getLocale, t } from '../i18n';
 import { ParkingRecord, ParkingSession, ParkingSpot } from '../types';
+import { sessionTimes } from './localSession';
 import { prettyRoad } from './nearestStreet';
-import { streetStayMinutes } from './parkingRules';
+import type { StreetVerdict } from './parkingRules';
+import { verdictHeadline } from './verdictText';
 
-interface PositionInfo {
-  positionSource: 'gps' | 'map';
-  accuracyMeters: number | null;
-  dataAsOf: string | null;
-}
+type PositionInfo = Pick<ParkingRecord, 'positionSource' | 'accuracyMeters' | 'dataAsOf'>;
 
 /** Record for "I parked here" on a street line: the line's rule as the card showed it. */
 export function buildStreetRecord(
   info: Record<string, unknown> & { kind: string },
-  verdict: string,
+  verdict: StreetVerdict,
   position: PositionInfo,
   now: Date = new Date(),
 ): ParkingRecord {
-  const stay = streetStayMinutes(info, now);
   const basis = typeof info.basis === 'string'
     ? info.basis
     : info.kind === 'paid' || info.kind === 'permit' || info.kind === 'free15' ? 'city' : 'default';
@@ -25,8 +22,8 @@ export function buildStreetRecord(
     city: info.city === 'Gatineau' ? 'Gatineau' : 'Ottawa',
     kind: info.kind,
     basis,
-    verdict,
-    leaveBy: stay && stay > 0 ? new Date(now.getTime() + stay * 60_000).toISOString() : null,
+    verdict: verdictHeadline(verdict, now),
+    leaveBy: verdict.leaveBy?.toISOString() ?? null,
     maxstay: typeof info.maxstay === 'string' ? info.maxstay : null,
     ...position,
     locale: getLocale(),
@@ -34,28 +31,22 @@ export function buildStreetRecord(
 }
 
 /** Record for parking at a pin (lot, garage or mapped street spot). */
-export function buildSpotRecord(
-  spot: ParkingSpot,
-  verdict: string,
-  position: Omit<PositionInfo, 'positionSource'>,
-): ParkingRecord {
+export function buildSpotRecord(spot: ParkingSpot, position: PositionInfo, now: Date = new Date()): ParkingRecord {
   return {
     road: null,
     city: spot.city,
     kind: spot.type,
-    basis: spot.source === 'osm' ? 'osm' : spot.source ?? 'user',
-    verdict,
-    leaveBy: spot.rule?.leaveBy ? spot.rule.leaveBy.toISOString() : null,
+    basis: spot.source,
+    verdict: spot.rule ? verdictHeadline(spot.rule, now) : '',
+    leaveBy: spot.rule?.leaveBy?.toISOString() ?? null,
     maxstay: spot.timeRestrictions ?? null,
-    positionSource: 'map',
     ...position,
     locale: getLocale(),
   };
 }
 
 function formatDateTime(date: Date): string {
-  const locale = getLocale() === 'fr' ? 'fr-CA' : 'en-CA';
-  return date.toLocaleString(locale, {
+  return date.toLocaleString(t('common.dateLocale'), {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
     hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
   });
@@ -66,6 +57,8 @@ function basisText(record: ParkingRecord): string {
     case 'osm': return t('record.basisOsm');
     case 'default': return t(record.city === 'Gatineau' ? 'record.basisDefaultGatineau' : 'record.basisDefaultOttawa');
     case 'city': return t('record.basisCity');
+    case 'ambassador': return t('record.basisAmbassador');
+    case 'driver': return t('record.basisDriver');
     default: return t('record.basisOther');
   }
 }
@@ -75,22 +68,35 @@ export interface RecordLine {
   value: string;
 }
 
-/** The record as labelled lines, in the app's current language. */
-export function recordLines(session: ParkingSession): RecordLine[] {
+/** The server never saw this session, so only the phone's clock vouches for it. */
+function onlyOnPhone(session: ParkingSession): boolean {
+  return !!session.localOnly || !!session.pending;
+}
+
+/**
+ * The record as labelled lines, in the app's current language. `phoneEnds` is
+ * when the car really left, for departures the server heard about late.
+ */
+export function recordLines(session: ParkingSession, phoneEnds?: Record<string, string>): RecordLine[] {
   const r = session.record;
+  const { start, end, serverStart, serverEnd } = sessionTimes(session, phoneEnds);
+  const stamp = (date: Date, server: Date | null) =>
+    (server || onlyOnPhone(session) ? `${formatDateTime(date)} (${t('record.phoneClock')})` : formatDateTime(date));
+
   const lines: RecordLine[] = [
     { label: t('record.id'), value: session.id },
-    { label: t('record.parkedAt'), value: formatDateTime(session.startTime) },
-    {
-      label: t('record.leftAt'),
-      value: session.endTime ? formatDateTime(session.endTime) : t('record.stillParked'),
-    },
-    {
-      label: t('record.location'),
-      value: `${r?.road ? `${r.road}, ` : ''}${r?.city ?? session.spotCity ?? ''} (${session.lat.toFixed(5)}, ${session.lng.toFixed(5)})`,
-    },
-    { label: t('record.mapLink'), value: `https://www.openstreetmap.org/?mlat=${session.lat.toFixed(5)}&mlon=${session.lng.toFixed(5)}#map=19/${session.lat.toFixed(5)}/${session.lng.toFixed(5)}` },
+    { label: t('record.parkedAt'), value: stamp(start, serverStart) },
   ];
+  if (serverStart) lines.push({ label: t('record.serverStart'), value: formatDateTime(serverStart) });
+  lines.push({ label: t('record.leftAt'), value: end ? stamp(end, serverEnd) : t('record.stillParked') });
+  if (serverEnd) lines.push({ label: t('record.serverEnd'), value: formatDateTime(serverEnd) });
+
+  const at = `${session.lat.toFixed(5)}, ${session.lng.toFixed(5)}`;
+  const [lat, lng] = at.split(', ');
+  lines.push(
+    { label: t('record.location'), value: `${r?.road ? `${r.road}, ` : ''}${r?.city ?? session.spotCity ?? ''} (${at})` },
+    { label: t('record.mapLink'), value: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=19/${lat}/${lng}` },
+  );
   if (r) {
     lines.push({
       label: t('record.position'),
@@ -104,15 +110,22 @@ export function recordLines(session: ParkingSession): RecordLine[] {
     lines.push({ label: t('record.ruleSource'), value: basisText(r) });
     if (r.dataAsOf) lines.push({ label: t('record.dataAsOf'), value: formatDateTime(new Date(r.dataAsOf)) });
   }
-  if (session.endTime && r?.leaveBy) {
-    const over = session.endTime.getTime() > Date.parse(r.leaveBy);
+  if (end && r?.leaveBy) {
+    const over = end.getTime() > Date.parse(r.leaveBy);
     lines.push({ label: t('record.withinLimit'), value: t(over ? 'record.no' : 'record.yes') });
   }
   return lines;
 }
 
+/** How far the record can be trusted: which clock set its times. */
+export function integrityText(session: ParkingSession, phoneEnds?: Record<string, string>): string {
+  if (onlyOnPhone(session)) return t('record.integrityPhone');
+  const { serverStart, serverEnd } = sessionTimes(session, phoneEnds);
+  return t(serverStart || serverEnd ? 'record.integrityLate' : 'record.integrity');
+}
+
 /** Plain text to share or print, with a note on how the times were recorded. */
-export function recordText(session: ParkingSession): string {
-  const body = recordLines(session).map(l => `${l.label}: ${l.value}`).join('\n');
-  return `${t('record.title')}\n\n${body}\n\n${t('record.integrity')}\n${t('record.disclaimer')}`;
+export function recordText(session: ParkingSession, phoneEnds?: Record<string, string>): string {
+  const body = recordLines(session, phoneEnds).map(l => `${l.label}: ${l.value}`).join('\n');
+  return `${t('record.title')}\n\n${body}\n\n${integrityText(session, phoneEnds)}\n${t('record.disclaimer')}`;
 }
