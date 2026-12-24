@@ -40,8 +40,9 @@ export function formatClock(minutes: number): string {
 /** "April 1" from month × 100 + day */
 export function formatDate(monthDay: number): string {
   // A leap year, so February 29 is a date
-  return new Date(2028, Math.floor(monthDay / 100) - 1, monthDay % 100)
+  const date = new Date(2028, Math.floor(monthDay / 100) - 1, monthDay % 100)
     .toLocaleDateString(intlLocale(), { month: 'long', day: 'numeric' });
+  return getLocale() === 'fr' ? date.replace(/^1(?=\s)/, '1er') : date;
 }
 
 export function joinList(items: string[]): string {

@@ -16,6 +16,9 @@
     "preset": "jest-expo",
     "roots": [
       "<rootDir>/__tests__"
+    ],
+    "testMatch": [
+      "**/*.test.ts"
     ]
   },
   "dependencies": {

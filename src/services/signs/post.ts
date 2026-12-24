@@ -1,5 +1,5 @@
 import { normaliseSign, ParsedPlate, parsePlate } from './parse';
-import type { Group, SignPlate } from './plate';
+import type { Group, SignAction, SignPlate } from './plate';
 import type { Box, SignSymbol } from './symbol';
 
 /**
@@ -11,6 +11,10 @@ export interface SignLine extends Box { text: string }
 export interface ReadPlate extends ParsedPlate {
   /** The words it was read from, one line each */
   text: string;
+  /** What else it was read from, so a correction can start again from there */
+  symbol: SignSymbol | null;
+  /** Whom the wheelchair or the car below a crossed-out P keeps the space for */
+  reserved: Group | null;
 }
 
 type Piece = Box & ({ text: string } | { symbol: SignSymbol });
@@ -65,7 +69,7 @@ function inReadingOrder(pieces: Piece[]): Piece[] {
   });
 }
 
-interface Draft { symbol: SignSymbol | null; reserved: Group | null; lines: string[] }
+interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[] }
 
 const isEmpty = (plate: ParsedPlate) => (
   plate.times.length === 0 && plate.limit === null && !plate.season && plate.except.length === 0 && plate.doubts.length === 0
@@ -104,14 +108,18 @@ function settle(symbol: SignSymbol | null, { action, actionFrom }: ParsedPlate):
 /** Below this share of the photo's long side, the words under a symbol can be too small to read */
 const FAR_SYMBOL = 0.045;
 
-function finish({ symbol, reserved, lines }: Draft): ReadPlate {
+function finish({ symbol, reserved, lines }: Draft, picked: SignAction | null = null): ReadPlate {
   const text = lines.join('\n');
   const plate = parsePlate(text);
-  const { action, actionFrom } = settle(symbol, plate);
+  const { action, actionFrom } = picked
+    ? { action: picked, actionFrom: 'person' as const }
+    : settle(symbol, plate);
   // Next to a wheelchair, "by permit only" is about the accessible permit
   const others = plate.except.filter(group => group !== 'permit' && group !== 'other' && group !== reserved);
   const doubts = new Set(plate.doubts);
-  if (symbol && lines.length === 0 && Math.min(symbol.width, symbol.height) < FAR_SYMBOL) doubts.add('words');
+  // Parking signs always say how long, when or for whom, and small letters can't be read from afar
+  const far = symbol && Math.min(symbol.width, symbol.height) < FAR_SYMBOL;
+  if (isEmpty(plate) && (action === 'parking' || far)) doubts.add('words');
   // "7H" where nobody may park is no time limit, but what's left of "7H-9H"
   if (action && action !== 'parking' && plate.limit !== null && plate.except.length === 0) doubts.add('hours');
   return {
@@ -123,7 +131,27 @@ function finish({ symbol, reserved, lines }: Draft): ReadPlate {
     limit: action === 'parking' ? plate.limit : null,
     paid: action === 'parking' && plate.paid,
     text,
+    symbol,
+    reserved,
   };
+}
+
+export interface Correction {
+  text?: string;
+  /** The symbol the driver sees on the sign */
+  seen?: Pick<ReadPlate, 'reserved'> & { action: SignAction };
+}
+
+/** The plate again, after the driver corrected its words or picked its symbol. */
+export function correctPlate(plate: ReadPlate, { text = plate.text, seen }: Correction): ReadPlate {
+  const picked = seen?.action ?? (plate.actionFrom === 'person' ? plate.action : null);
+  const reserved = seen ? seen.reserved : plate.reserved;
+  return finish({ symbol: plate.symbol, reserved, lines: text.split('\n') }, picked);
+}
+
+/** Nothing on it yet, for a sign described by hand. */
+export function emptyPlate(): ReadPlate {
+  return finish({ symbol: null, reserved: null, lines: [] });
 }
 
 /** Below another symbol of about its size, with room for no more than the word "except" in between */
