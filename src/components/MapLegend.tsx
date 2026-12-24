@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import React from 'react';
+import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { t } from '../i18n';
 import { useLocale } from '../contexts/LocaleContext';
@@ -21,17 +21,19 @@ export const LegendRow: React.FC<{ item: LegendItem }> = ({ item }) => (
 );
 
 interface Props {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   showLayers: boolean;
   onToggleLayers: (value: boolean) => void;
   showWinterParking: boolean;
 }
 
-export const MapLegend: React.FC<Props> = ({ showLayers, onToggleLayers, showWinterParking }) => {
+export const MapLegend: React.FC<Props> = ({ open, onOpenChange, showLayers, onToggleLayers, showWinterParking }) => {
   useLocale();
-  const [open, setOpen] = useState(false);
+  const { height } = useWindowDimensions();
   if (!open) {
     return (
-      <TouchableOpacity style={styles.toggle} onPress={() => setOpen(true)} activeOpacity={0.85} accessibilityRole="button">
+      <TouchableOpacity style={styles.toggle} onPress={() => onOpenChange(true)} activeOpacity={0.85} accessibilityRole="button">
         <Ionicons name="information-circle-outline" size={18} color="#fff" />
         <Text style={styles.toggleText}>{t('map.legend')}</Text>
       </TouchableOpacity>
@@ -41,9 +43,12 @@ export const MapLegend: React.FC<Props> = ({ showLayers, onToggleLayers, showWin
     <View style={styles.panel}>
       <View style={styles.row}>
         <Text style={styles.title}>{t('map.legend')}</Text>
-        <CloseButton onPress={() => setOpen(false)} />
+        <CloseButton onPress={() => onOpenChange(false)} />
       </View>
-      {legendItems(showLayers, showWinterParking).map(item => <LegendRow key={item.key} item={item} />)}
+      {/* On a short screen the list scrolls, so the close button above it stays in reach */}
+      <ScrollView style={{ maxHeight: height * 0.42 }} contentContainerStyle={styles.list}>
+        {legendItems(showLayers, showWinterParking).map(item => <LegendRow key={item.key} item={item} />)}
+      </ScrollView>
       <View style={styles.divider} />
       <View style={styles.row}>
         <Text style={[styles.label, styles.grow]}>{t('map.cityLayers')}</Text>
@@ -80,11 +85,15 @@ const styles = StyleSheet.create({
   panel: {
     alignSelf: 'flex-start',
     maxWidth: 300,
+    flexShrink: 1,
     backgroundColor: COLORS.card,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: COLORS.line,
     padding: 12,
+    gap: 7,
+  },
+  list: {
     gap: 7,
   },
   title: {
