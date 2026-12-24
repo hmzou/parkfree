@@ -157,10 +157,10 @@ export default function ProfileScreen() {
           </>
         )}
         <Button
-          label={t('ambassador.photoSign')}
-          icon="camera"
+          label={t('map.scanSign')}
+          icon="scan"
           kind="solid"
-          onPress={() => router.push('/ambassador')}
+          onPress={() => router.push('/scan')}
         />
       </View>
 

@@ -365,7 +365,6 @@
   },
   "ambassador": {
     "title": "Ambassador",
-    "photoSign": "Photograph the sign",
     "profileBlurb": "Ambassadors photograph parking signs. Each photo colours that side of the street for every driver.",
     "signsPhotographed": "Signs photographed",
     "levelLabel": "Level",
@@ -373,53 +372,7 @@
     "level1": "Ambassador",
     "level2": "Street captain",
     "level3": "Neighbourhood expert",
-    "nextLevel": "%{count} more signs to the next level",
-    "joinTitle": "Become an ambassador",
-    "joinBody": "Ambassadors photograph parking signs so the map shows the real rules, curb by curb. You need an account so your photos can be checked and credited.",
-    "joinButton": "Sign in or create an account",
-    "howTitle": "Photograph a parking sign",
-    "step1": "Stand on the sidewalk next to the sign, close to the curb it applies to.",
-    "step2": "Point your phone at the sign and take the photo. We use your position and compass to find the street and the side.",
-    "step3": "Pick what the sign says. That stretch of curb is coloured right away.",
-    "takePhoto": "Take the photo",
-    "retake": "Retake photo",
-    "cameraDenied": "ParkFree needs the camera to photograph signs. Allow it in your phone settings.",
-    "noLocation": "We couldn't get your location. Turn on location and try again.",
-    "photoFailed": "The photo didn't work. Try again.",
-    "noStreet": "We couldn't find a street within 35 m of you. Stand closer to the sign's street and retake the photo.",
-    "street": "Street",
-    "side": "Side of the street",
-    "sideValue": "The %{dir} side",
-    "dir": {
-      "north": "north",
-      "east": "east",
-      "south": "south",
-      "west": "west"
-    },
-    "flip": "Other side",
-    "sideByPosition": "Based on the side you're standing on. Tap \"Other side\" if the sign is across the street.",
-    "sideByHeading": "Your phone was pointing across the street, so we picked the far side. Tap \"Other side\" if that's wrong.",
-    "sideManual": "You picked the side.",
-    "accuracy": "Location accurate to about %{meters} m",
-    "usedTap": "We couldn't read your location, so we used the street you tapped.",
-    "whatSays": "What does the sign say?",
-    "rule": {
-      "free": "Free, no limit",
-      "timeLimit": "Free, time limit",
-      "paid": "Paid parking",
-      "permit": "Permit only",
-      "noParking": "No parking",
-      "noStopping": "No stopping"
-    },
-    "hours": "Limit",
-    "notePlaceholder": "Hours and days on the sign, e.g. 8 AM - 5 PM MON-FRI",
-    "submit": "Colour this curb",
-    "privacy": "The photo is stored with your account so the sign can be checked. Your name is never shown on the map.",
-    "thanksTitle": "Thanks, ambassador!",
-    "thanksBody": "That side of %{road} is now coloured for every ParkFree driver.",
-    "another": "Photograph another sign",
-    "backToMap": "Back to the map",
-    "notUnderstood": "Type only the hours, days and dates on the sign, for example 8 AM - 5 PM MON-FRI. Leave it empty if there are none."
+    "nextLevel": "%{count} more signs to the next level"
   },
   "verdict": {
     "freeUntil": "Free now · until %{time}",
@@ -472,7 +425,7 @@
       "paidLimit": "Paid parking for up to %{limit}"
     },
     "except": {
-      "permit": "Except with a permit for this area",
+      "permit": "Except with the permit shown on the sign",
       "accessible": "Except with an accessible parking permit",
       "electric": "Except electric vehicles, usually only while charging",
       "delivery": "Except for deliveries and loading",
@@ -484,7 +437,7 @@
       "other": "Except those named on the sign"
     },
     "noLimitFor": {
-      "permit": "No limit with a permit for this area",
+      "permit": "No limit with the permit shown on the sign",
       "accessible": "No limit with an accessible parking permit",
       "electric": "The limit doesn't apply to electric vehicles",
       "delivery": "The limit doesn't apply to deliveries",
@@ -495,5 +448,96 @@
       "motorcycle": "The limit doesn't apply to motorcycles",
       "other": "The limit doesn't apply to those named on the sign"
     }
+  },
+  "scan": {
+    "title": "Scan a parking sign",
+    "intro": "Take a photo of the sign. Your phone reads it, explains it and tells you if you can park right now.",
+    "tip": {
+      "close": "Get close, so the sign fills most of the photo.",
+      "all": "Include every sign on the post.",
+      "arrow": "Check the arrows: a sign only counts on the side its arrow points to."
+    },
+    "takePhoto": "Take a photo",
+    "choosePhoto": "Choose a photo",
+    "byHand": "Describe the sign without a photo",
+    "again": "New photo",
+    "reading": "Reading the sign…",
+    "nothingFound": "We couldn't find a parking sign on this photo. Get closer and try again, or describe the sign below.",
+    "noReader": "This browser can't read the words on a photo. Type them below and we'll explain the sign.",
+    "photoFailed": "The photo didn't work. Try again.",
+    "cameraDenied": "ParkFree needs the camera to scan a sign. Allow it in your phone's settings, or describe the sign without a photo.",
+    "check": "Compare this with the sign first",
+    "checkDetail": "Something below isn't clear. Once it's right, we'll tell you if you can park.",
+    "whichSymbol": "Which symbol is on the sign?",
+    "crossedOut": "Is the P crossed out in red?",
+    "symbol": {
+      "accessible": "Accessible parking only",
+      "electric": "Electric vehicles only"
+    },
+    "words": "Words on the sign",
+    "wordsExample": "For example: 2 H, 9 AM - 4 PM, MON-FRI",
+    "wordsExampleQuebec": "For example: 90 MIN, 8h-17h, LUN À VEN",
+    "unused": "Words we didn't use: %{words}",
+    "doubt": {
+      "hours": "Are these the hours on the sign? We couldn't read them all clearly.",
+      "days": "Are these the days on the sign? We couldn't read them all clearly.",
+      "season": "Are these the dates on the sign? We couldn't read them all clearly.",
+      "words": "We have no words for this sign yet, such as a time limit or hours. Add them, or tell us there's nothing more on it."
+    },
+    "right": "That's right",
+    "correct": "Correct it",
+    "official": "Official sign %{code}: %{name}",
+    "officialSheet": "See it",
+    "here": "Counts for my spot",
+    "hereHint": "Switch off the signs whose arrow points away from your car.",
+    "noneHere": "No sign counts here, so these are the city's usual rules.",
+    "noCity": "We don't know which city you're in, so its own limits and winter bans aren't included.",
+    "addPlate": "Add a sign",
+    "photoPrivacy": "The photo stays on your phone unless you add the sign to the map. The sign itself always wins over what we read.",
+    "signWins": "The sign itself always wins over what we say here.",
+    "record": {
+      "paid": "Same as the City's record: paid parking on this block.",
+      "paidLimit": "Same as the City's record: paid parking on this block, %{limit} at most.",
+      "paidOther": "The City's record says %{limit} at most on this block. If the sign says something else, the sign wins.",
+      "paidMissing": "The City charges for parking on this block. Look for a pay station too.",
+      "permitSame": "Same as the City's record: permit area %{area}.",
+      "permit": "According to the City, this street is in permit area %{area}.",
+      "free15": "Same as the City's record: free 15-minute parking."
+    },
+    "map": {
+      "title": "Add this sign to the map",
+      "blurb": "This side of the street gets the right colour for every driver.",
+      "account": "Help other drivers: with an account, you can colour this side of the street for everyone.",
+      "signIn": "Sign in or create an account",
+      "side": "The %{direction} side",
+      "north": "north",
+      "east": "east",
+      "south": "south",
+      "west": "west",
+      "otherSide": "Other side",
+      "usedTap": "We couldn't get your position, so this is the street you tapped.",
+      "arrow": "Where does the arrow point, seen facing the sign?",
+      "arrows": {
+        "left": "Left",
+        "right": "Right",
+        "both": "Both ways or no arrow"
+      },
+      "send": "Add to the map",
+      "failed": "The sign wasn't sent. Check your connection and try again.",
+      "privacy": "The photo and your position are kept privately so the sign can be checked. Your name is never shown.",
+      "thanks": "Thank you!",
+      "thanksDetail": "This side of %{road} is now coloured for every ParkFree driver."
+    },
+    "guide": {
+      "open": "Official parking signs, explained",
+      "title": "Official parking signs",
+      "ontario": "Ontario",
+      "quebec": "Quebec",
+      "sourceON": "Simplified drawings. Source: Ontario Traffic Manual, Book 5. Tap a sign to see the original.",
+      "sourceQC": "Simplified drawings. Source: Quebec's Ministry of Transport. Tap a sign to see the original."
+    },
+    "pick": "Pick the symbol on the sign",
+    "pickDetail": "Then we'll tell you if you can park. Add the words on the sign too: the hours and days matter.",
+    "done": "Done"
   }
 }

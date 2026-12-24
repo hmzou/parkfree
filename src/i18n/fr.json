@@ -365,7 +365,6 @@
   },
   "ambassador": {
     "title": "Ambassadeur",
-    "photoSign": "Photographier le panneau",
     "profileBlurb": "Les ambassadeurs photographient les panneaux de stationnement. Chaque photo colore ce côté de la rue pour tous les conducteurs.",
     "signsPhotographed": "Panneaux photographiés",
     "levelLabel": "Niveau",
@@ -373,53 +372,7 @@
     "level1": "Ambassadeur",
     "level2": "Capitaine de rue",
     "level3": "Expert du quartier",
-    "nextLevel": "Encore %{count} panneaux pour le prochain niveau",
-    "joinTitle": "Devenir ambassadeur",
-    "joinBody": "Les ambassadeurs photographient les panneaux pour que la carte montre les vraies règles, bordure par bordure. Il faut un compte pour que vos photos puissent être vérifiées et créditées.",
-    "joinButton": "Se connecter ou créer un compte",
-    "howTitle": "Photographier un panneau",
-    "step1": "Placez-vous sur le trottoir à côté du panneau, près de la bordure qu’il vise.",
-    "step2": "Visez le panneau et prenez la photo. Votre position et la boussole servent à trouver la rue et le côté.",
-    "step3": "Choisissez ce que dit le panneau. Cette partie de la bordure est colorée tout de suite.",
-    "takePhoto": "Prendre la photo",
-    "retake": "Reprendre la photo",
-    "cameraDenied": "ParkFree a besoin de l’appareil photo pour photographier les panneaux. Autorisez-le dans les réglages.",
-    "noLocation": "Impossible d’obtenir votre position. Activez la localisation et réessayez.",
-    "photoFailed": "La photo n’a pas fonctionné. Réessayez.",
-    "noStreet": "Aucune rue trouvée à moins de 35 m. Rapprochez-vous de la rue du panneau et reprenez la photo.",
-    "street": "Rue",
-    "side": "Côté de la rue",
-    "sideValue": "Le côté %{dir}",
-    "dir": {
-      "north": "nord",
-      "east": "est",
-      "south": "sud",
-      "west": "ouest"
-    },
-    "flip": "Autre côté",
-    "sideByPosition": "Selon le côté où vous êtes. Touchez « Autre côté » si le panneau est de l’autre côté de la rue.",
-    "sideByHeading": "Votre téléphone visait l’autre côté de la rue, nous avons donc choisi le côté opposé. Touchez « Autre côté » si c’est faux.",
-    "sideManual": "Vous avez choisi le côté.",
-    "accuracy": "Position précise à environ %{meters} m",
-    "usedTap": "Impossible de lire votre position : nous avons utilisé la rue touchée.",
-    "whatSays": "Que dit le panneau?",
-    "rule": {
-      "free": "Gratuit, sans limite",
-      "timeLimit": "Gratuit, durée limitée",
-      "paid": "Stationnement payant",
-      "permit": "Permis seulement",
-      "noParking": "Stationnement interdit",
-      "noStopping": "Arrêt interdit"
-    },
-    "hours": "Limite",
-    "notePlaceholder": "Heures et jours du panneau, p. ex. 8h-17h LUN-VEN",
-    "submit": "Colorer cette bordure",
-    "privacy": "La photo est conservée avec votre compte pour vérifier le panneau. Votre nom n’apparaît jamais sur la carte.",
-    "thanksTitle": "Merci, ambassadeur!",
-    "thanksBody": "Ce côté de %{road} est maintenant coloré pour tous les conducteurs ParkFree.",
-    "another": "Photographier un autre panneau",
-    "backToMap": "Retour à la carte",
-    "notUnderstood": "N’écrivez que les heures, les jours et les dates du panneau, par exemple 8h-17h LUN-VEN. Laissez vide s’il n’y en a pas."
+    "nextLevel": "Encore %{count} panneaux pour le prochain niveau"
   },
   "verdict": {
     "freeUntil": "Gratuit maintenant · jusqu’à %{time}",
@@ -472,7 +425,7 @@
       "paidLimit": "Stationnement payant de %{limit} au plus"
     },
     "except": {
-      "permit": "Sauf avec un permis pour ce secteur",
+      "permit": "Sauf avec le permis indiqué sur le panneau",
       "accessible": "Sauf avec une vignette pour personnes handicapées",
       "electric": "Sauf véhicules électriques, souvent seulement pendant la recharge",
       "delivery": "Sauf pour la livraison et le chargement",
@@ -484,7 +437,7 @@
       "other": "Sauf ceux nommés sur le panneau"
     },
     "noLimitFor": {
-      "permit": "Sans limite avec un permis pour ce secteur",
+      "permit": "Sans limite avec le permis indiqué sur le panneau",
       "accessible": "Sans limite avec une vignette pour personnes handicapées",
       "electric": "La limite ne vise pas les véhicules électriques",
       "delivery": "La limite ne vise pas les livraisons",
@@ -495,5 +448,96 @@
       "motorcycle": "La limite ne vise pas les motos",
       "other": "La limite ne vise pas ceux nommés sur le panneau"
     }
+  },
+  "scan": {
+    "title": "Scanner un panneau",
+    "intro": "Prenez le panneau en photo. Votre téléphone le lit, l’explique et vous dit si vous pouvez stationner maintenant.",
+    "tip": {
+      "close": "Approchez-vous, pour que le panneau occupe presque toute la photo.",
+      "all": "Prenez tous les panneaux du poteau.",
+      "arrow": "Regardez les flèches : un panneau ne vaut que du côté indiqué par sa flèche."
+    },
+    "takePhoto": "Prendre une photo",
+    "choosePhoto": "Choisir une photo",
+    "byHand": "Décrire le panneau sans photo",
+    "again": "Nouvelle photo",
+    "reading": "Lecture du panneau…",
+    "nothingFound": "Nous n’avons pas trouvé de panneau de stationnement sur cette photo. Approchez-vous et réessayez, ou décrivez le panneau ci-dessous.",
+    "noReader": "Ce navigateur ne peut pas lire les mots sur une photo. Écrivez-les ci-dessous et nous expliquerons le panneau.",
+    "photoFailed": "La photo n’a pas fonctionné. Réessayez.",
+    "cameraDenied": "ParkFree a besoin de l’appareil photo pour scanner un panneau. Autorisez-le dans les réglages du téléphone, ou décrivez le panneau sans photo.",
+    "check": "Comparez d’abord avec le panneau",
+    "checkDetail": "Un détail ci-dessous n’est pas clair. Une fois qu’il est exact, nous vous dirons si vous pouvez stationner.",
+    "whichSymbol": "Quel symbole y a-t-il sur le panneau?",
+    "crossedOut": "Le P est-il barré en rouge?",
+    "symbol": {
+      "accessible": "Réservé aux personnes handicapées",
+      "electric": "Réservé aux véhicules électriques"
+    },
+    "words": "Mots sur le panneau",
+    "wordsExample": "Par exemple : 2 H, 9 AM - 4 PM, MON-FRI",
+    "wordsExampleQuebec": "Par exemple : 90 MIN, 8h-17h, LUN À VEN",
+    "unused": "Mots non utilisés : %{words}",
+    "doubt": {
+      "hours": "Est-ce bien les heures du panneau? Nous n’avons pas pu toutes les lire clairement.",
+      "days": "Est-ce bien les jours du panneau? Nous n’avons pas pu tous les lire clairement.",
+      "season": "Est-ce bien les dates du panneau? Nous n’avons pas pu toutes les lire clairement.",
+      "words": "Nous n’avons pas encore les mots de ce panneau, comme une durée ou des heures. Ajoutez-les, ou confirmez qu’il n’y a rien d’autre dessus."
+    },
+    "right": "C’est exact",
+    "correct": "Corriger",
+    "official": "Panneau officiel %{code} : %{name}",
+    "officialSheet": "Voir",
+    "here": "Vaut pour ma place",
+    "hereHint": "Désactivez les panneaux dont la flèche pointe ailleurs que vers votre voiture.",
+    "noneHere": "Aucun panneau ne vaut ici : ce sont les règles habituelles de la ville.",
+    "noCity": "Nous ne savons pas dans quelle ville vous êtes : ses propres limites et interdictions hivernales ne sont pas incluses.",
+    "addPlate": "Ajouter un panneau",
+    "photoPrivacy": "La photo reste sur votre téléphone, sauf si vous ajoutez le panneau à la carte. Le panneau a toujours priorité sur notre lecture.",
+    "signWins": "Le panneau a toujours priorité sur ce que nous disons ici.",
+    "record": {
+      "paid": "Conforme aux données de la Ville : stationnement payant sur ce tronçon.",
+      "paidLimit": "Conforme aux données de la Ville : stationnement payant sur ce tronçon, %{limit} au plus.",
+      "paidOther": "Selon les données de la Ville, c’est %{limit} au plus sur ce tronçon. Si le panneau dit autre chose, il a priorité.",
+      "paidMissing": "La Ville fait payer le stationnement sur ce tronçon. Cherchez aussi une borne de paiement.",
+      "permitSame": "Conforme aux données de la Ville : zone de permis %{area}.",
+      "permit": "Selon la Ville, cette rue fait partie de la zone de permis %{area}.",
+      "free15": "Conforme aux données de la Ville : stationnement gratuit de 15 minutes."
+    },
+    "map": {
+      "title": "Ajouter ce panneau à la carte",
+      "blurb": "Ce côté de la rue prend la bonne couleur pour tous les conducteurs.",
+      "account": "Aidez les autres conducteurs : avec un compte, vous pouvez colorer ce côté de la rue pour tout le monde.",
+      "signIn": "Se connecter ou créer un compte",
+      "side": "Le côté %{direction}",
+      "north": "nord",
+      "east": "est",
+      "south": "sud",
+      "west": "ouest",
+      "otherSide": "Autre côté",
+      "usedTap": "Nous n’avons pas pu obtenir votre position : c’est la rue que vous avez touchée.",
+      "arrow": "Où pointe la flèche, vue face au panneau?",
+      "arrows": {
+        "left": "À gauche",
+        "right": "À droite",
+        "both": "Des deux côtés ou sans flèche"
+      },
+      "send": "Ajouter à la carte",
+      "failed": "Le panneau n’a pas été envoyé. Vérifiez votre connexion et réessayez.",
+      "privacy": "La photo et votre position sont conservées en privé pour vérifier le panneau. Votre nom n’est jamais affiché.",
+      "thanks": "Merci!",
+      "thanksDetail": "Ce côté de %{road} est maintenant coloré pour tous les conducteurs ParkFree."
+    },
+    "guide": {
+      "open": "Les panneaux officiels expliqués",
+      "title": "Panneaux de stationnement officiels",
+      "ontario": "Ontario",
+      "quebec": "Québec",
+      "sourceON": "Dessins simplifiés. Source : Ontario Traffic Manual, Book 5. Touchez un panneau pour voir l’original.",
+      "sourceQC": "Dessins simplifiés. Source : ministère des Transports du Québec. Touchez un panneau pour voir l’original."
+    },
+    "pick": "Choisissez le symbole du panneau",
+    "pickDetail": "Nous vous dirons ensuite si vous pouvez stationner. Écrivez aussi les mots du panneau : les heures et les jours comptent.",
+    "done": "Terminé"
   }
 }

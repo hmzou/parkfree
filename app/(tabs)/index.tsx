@@ -26,7 +26,6 @@ import {
   showsSpot,
 } from '../../src/components/mapStyle';
 import { DEFAULT_CENTER } from '../../src/components/mapTypes';
-import { parkedMessage } from '../../src/components/parkedMessage';
 import { useLocale } from '../../src/contexts/LocaleContext';
 import { useSessionContext } from '../../src/contexts/SessionContext';
 import { useToast } from '../../src/contexts/ToastContext';
@@ -36,6 +35,7 @@ import { useLatest } from '../../src/hooks/useLatest';
 import { useLocation } from '../../src/hooks/useLocation';
 import { useNow } from '../../src/hooks/useNow';
 import { useParkedCar } from '../../src/hooks/useParkedCar';
+import { useParkHere } from '../../src/hooks/useParkHere';
 import { useSpots } from '../../src/hooks/useSpots';
 import { useStreetLayer } from '../../src/hooks/useStreetLayer';
 import { useWinter } from '../../src/hooks/useWinter';
@@ -43,11 +43,11 @@ import { t } from '../../src/i18n';
 import { sessionPlace, spotTypeName } from '../../src/i18n/places';
 import { detectCity, haversineMeters, inRegion } from '../../src/services/geo';
 import type { GeocodingResult } from '../../src/services/geocoding';
-import { nearestFreeStreet, NearestStreet, prettyRoad } from '../../src/services/nearestStreet';
-import { nearLimit, streetSpotId } from '../../src/services/occupancy';
-import { buildSpotRecord, buildStreetRecord } from '../../src/services/parkingRecord';
+import { nearestFreeStreet, NearestStreet } from '../../src/services/nearestStreet';
+import { buildSpotRecord } from '../../src/services/parkingRecord';
 import { nearestFreeSpots, StreetVerdict } from '../../src/services/parkingRules';
 import type { NewParking } from '../../src/services/sessionManager';
+import { streetParking } from '../../src/services/streetParking';
 import { Coordinate, DirectionsTarget, ParkingSpot } from '../../src/types';
 
 /** Room for a card that hasn't been drawn yet */
@@ -82,7 +82,8 @@ export default function MapScreen() {
   const { coordinate, accuracyMeters, permissionStatus, locating, locate } = useLocation();
   const { status: winter, context: rules, checked: winterChecked } = useWinter(now);
   const { spots, overlays, streets, signs, takenSpots, reportCounts, dataAsOf } = useSpots(now, rules);
-  const { session, startParking, stopParking } = useSessionContext();
+  const { session, stopParking } = useSessionContext();
+  const parkHere = useParkHere();
   const { car: savedCar, remember, forget } = useParkedCar();
   const cityLots = useCityLots();
 
@@ -256,11 +257,9 @@ export default function MapScreen() {
 
   // ─── Parking ────────────────────────────────────────────────────────────────
 
-  const park = async (parking: NewParking) => {
+  const park = (parking: NewParking) => {
     closeCard();
-    const reminders = await startParking(parking);
-    void forget();
-    toast(parkedMessage(sessionPlace(parking), parking.leaveBy !== null, reminders));
+    return parkHere(parking);
   };
 
   const parkAtSpot = (target: ParkingSpot, leaveBy: Date | null) => park({
@@ -275,25 +274,16 @@ export default function MapScreen() {
   });
 
   const parkOnStreet = (verdict: StreetVerdict, info: OverlayInfo) => {
-    const tap = { lat: Number(info.tapLat), lng: Number(info.tapLng) };
-    const here = coordinate && metresApart(coordinate, toCoordinate(tap)) < AT_STREET_M ? coordinate : null;
-    const city = String(info.city ?? (detectCity(tap.lat, tap.lng) === 'Gatineau' ? 'Gatineau' : 'Ottawa'));
-    const road = prettyRoad(info.road);
-    return park({
-      // Everyone can see this id, so it is the point on the street and not where the phone is
-      spotId: streetSpotId(tap.lat, tap.lng),
-      lat: here?.latitude ?? tap.lat,
-      lng: here?.longitude ?? tap.lng,
-      leaveBy: nearLimit(verdict.leaveBy, now),
-      spotType: 'street',
-      spotCity: city,
-      label: road && `${road} · ${city}`,
-      record: buildStreetRecord({ ...info, city }, verdict, {
-        positionSource: here ? 'gps' : 'map',
-        accuracyMeters: here ? accuracyMeters : null,
-        dataAsOf,
-      }, now),
-    });
+    const at = { lat: Number(info.tapLat), lng: Number(info.tapLng) };
+    const near = coordinate !== null && metresApart(coordinate, toCoordinate(at)) < AT_STREET_M;
+    const city = String(info.city ?? (detectCity(at.lat, at.lng) === 'Gatineau' ? 'Gatineau' : 'Ottawa'));
+    return park(streetParking({
+      info: { ...info, city },
+      verdict,
+      at,
+      phone: near ? { coordinate, accuracyMeters } : null,
+      dataAsOf,
+    }, now));
   };
 
   const leave = async () => {
@@ -314,7 +304,7 @@ export default function MapScreen() {
   };
 
   const scanSign = (at?: { lat: unknown; lng: unknown }) => {
-    router.push({ pathname: '/ambassador', params: at ? { lat: String(at.lat), lng: String(at.lng) } : {} });
+    router.push({ pathname: '/scan', params: at ? { lat: String(at.lat), lng: String(at.lng) } : {} });
   };
 
   // ─── Screen ─────────────────────────────────────────────────────────────────

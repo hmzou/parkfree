@@ -1,6 +1,6 @@
 import { encodeSign, decodeSign, MAX_CODE_LENGTH, SignPlate } from '../src/services/signs/plate';
 import { parsePlate } from '../src/services/signs/parse';
-import { completePlates, parsePost, parseTyped } from '../src/services/signs/post';
+import { completePlates, correctPlate, emptyPlate, parsePost, parseTyped } from '../src/services/signs/post';
 import { signVerdict } from '../src/services/signs/rules';
 import { officialSign } from '../src/services/signs/catalogue';
 import { describePlate } from '../src/services/signs/describe';
@@ -169,6 +169,23 @@ describe('a post with several plates', () => {
     expect(parsePost([], [ring('red', 'noParking', 0.1)])[0].doubts).toEqual([]);
   });
 
+  it('starts again from the symbol when the driver corrects the words', () => {
+    const [plate] = parsePost([line('7h-9h', 0.3), line('LUN I VEN', 0.35)], [ring('red', 'noParking', 0.1)]);
+    expect(plate).toMatchObject({ action: 'noParking', doubts: ['days'] });
+    const fixed = correctPlate(plate, { text: '7h-9h\nLUN À VEN' });
+    expect(fixed).toMatchObject({ action: 'noParking', actionFrom: 'symbol', doubts: [], times: [{ days: [1, 2, 3, 4, 5] }] });
+    // What the driver sees counts more than what the camera saw, also after another correction
+    const seen = correctPlate(fixed, { seen: { action: 'noStopping', reserved: null } });
+    expect(correctPlate(seen, { text: '7h-10h' })).toMatchObject({ action: 'noStopping', actionFrom: 'person', times: [{ hours: [[420, 600]] }] });
+  });
+
+  it('can be described by hand from nothing', () => {
+    expect(completePlates([emptyPlate()])).toBeNull();
+    const accessible = correctPlate(emptyPlate(), { seen: { action: 'noParking', reserved: 'accessible' } });
+    expect(encodeSign(completePlates([accessible])!)).toBe('N|||accessible|');
+    expect(encodeSign(completePlates([correctPlate(emptyPlate(), { text: '2 HR PARKING\n9AM-5PM' })])!)).toBe('P120|0123456:540-1020|||');
+  });
+
   it('takes no time limit from a plate that forbids', () => {
     expect(parsePost([line('7h', 0.3)], [ring('red', 'noParking', 0.1)])[0].doubts).toEqual(['hours']);
   });
@@ -264,10 +281,10 @@ describe('explaining a sign', () => {
   it('says it in both languages', () => {
     setLocale('en');
     expect(describePlate(plate).replace(/\u202f/g, ' '))
-      .toBe('No parking · Tue, 8:30 a.m. to 11:30 a.m. · Only from April 1 to December 1 · Except with a permit for this area');
+      .toBe('No parking · Tue, 8:30 a.m. to 11:30 a.m. · Only from April 1 to December 1 · Except with the permit shown on the sign');
     setLocale('fr');
     expect(describePlate(plate).replace(/[\u202f\u00a0]/g, ' '))
-      .toBe('Stationnement interdit · mar., de 8 h 30 à 11 h 30 · Seulement du 1 avril au 1 décembre · Sauf avec un permis pour ce secteur');
+      .toBe('Stationnement interdit · mar., de 8 h 30 à 11 h 30 · Seulement du 1er avril au 1er décembre · Sauf avec le permis indiqué sur le panneau');
   });
 
   it('finds the official sign', () => {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { AppState } from 'react-native';
 import * as Location from 'expo-location';
+import { within } from '../services/position';
 import { Coordinate } from '../types';
 
 /** Android emulators / BlueStacks often never return a GPS fix — avoid hanging forever */
@@ -49,13 +50,6 @@ function stopWatcher(sub: Location.LocationSubscription | null): void {
   } catch {
     // Nothing to clean up; the browser watch dies with the page
   }
-}
-
-function within<T>(promise: Promise<T>, ms: number): Promise<T | null> {
-  return Promise.race([
-    promise.catch(() => null),
-    new Promise<null>(resolve => { setTimeout(() => resolve(null), ms); }),
-  ]);
 }
 
 /** A quick coarse fix gets the map to the right place; the watcher refines it within seconds. */

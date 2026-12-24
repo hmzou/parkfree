@@ -68,8 +68,23 @@ function isNewer(a: ParkFreeDataset, b: ParkFreeDataset): boolean {
   return Date.parse(a.generatedAt) > Date.parse(b.generatedAt);
 }
 
-export function getBundledDataset(): ParkFreeDataset {
-  return bundled;
+// Shared by every screen
+let current = bundled;
+const listeners = new Set<() => void>();
+
+export function currentDataset(): ParkFreeDataset {
+  return current;
+}
+
+export function onDatasetChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function switchTo(dataset: ParkFreeDataset): void {
+  if (!isNewer(dataset, current)) return;
+  current = dataset;
+  listeners.forEach(listener => listener());
 }
 
 async function readStored(): Promise<ParkFreeDataset | null> {
@@ -83,38 +98,35 @@ async function readStored(): Promise<ParkFreeDataset | null> {
   }
 }
 
-/** Newest of the bundled copy and the last downloaded copy. */
-export async function loadDataset(): Promise<ParkFreeDataset> {
+/** Switches to the last downloaded copy if it is newer than the bundled one. */
+export async function loadDataset(): Promise<void> {
   const stored = await readStored();
-  return stored && isNewer(stored, bundled) ? stored : bundled;
+  if (stored) switchTo(stored);
 }
 
-/**
- * Download the hosted copy if it has not been checked recently. Resolves to
- * the new dataset when it is newer than `current`, otherwise null.
- */
-export async function refreshDataset(current: ParkFreeDataset): Promise<ParkFreeDataset | null> {
+/** Downloads the hosted copy if it has not been checked recently, and switches to it when it is newer. */
+export async function refreshDataset(): Promise<void> {
   let etag: string | null = null;
   if (AsyncStorage) {
     const checkedAt = Number(await AsyncStorage.getItem(CHECKED_AT_KEY).catch(() => null));
-    if (Number.isFinite(checkedAt) && Date.now() - checkedAt < REMOTE_CHECK_INTERVAL_MS) return null;
+    if (Number.isFinite(checkedAt) && Date.now() - checkedAt < REMOTE_CHECK_INTERVAL_MS) return;
     etag = await AsyncStorage.getItem(ETAG_KEY).catch(() => null);
     // Record the attempt up front so a failing server isn't retried on every launch
     await AsyncStorage.setItem(CHECKED_AT_KEY, String(Date.now())).catch(() => null);
   }
   // Conditional request: an unchanged file costs a 304, not a multi-MB download
   const response = await fetch(datasetUrl(), etag ? { headers: { 'If-None-Match': etag } } : undefined);
-  if (response.status === 304) return null;
+  if (response.status === 304) return;
   if (!response.ok) throw new Error(`Dataset download failed: ${response.status}`);
   const text = await response.text();
   const remote = JSON.parse(text);
-  if (!isValid(remote) || !isNewer(remote, current)) return null;
+  if (!isValid(remote) || !isNewer(remote, current)) return;
   const newEtag = response.headers.get('ETag');
   if (text.length <= MAX_STORED_CHARS) {
     await AsyncStorage?.setItem(STORAGE_KEY, text).catch(() => null);
     if (newEtag) await AsyncStorage?.setItem(ETAG_KEY, newEtag).catch(() => null);
   }
-  return remote;
+  switchTo(remote);
 }
 
 export function datasetToSpots(dataset: ParkFreeDataset): ParkingSpot[] {

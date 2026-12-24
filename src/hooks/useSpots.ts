@@ -11,13 +11,8 @@ import {
 import { isOccupiedNow } from '../services/occupancy';
 import { SignReport, signReportFeatures, subscribeToSignReports } from '../services/signs/reports';
 import { evaluateSpot, RuleContext, RuleVerdict } from '../services/parkingRules';
-import {
-  datasetToSpots,
-  getBundledDataset,
-  loadDataset,
-  ParkFreeDataset,
-  refreshDataset,
-} from '../services/dataset';
+import { datasetToSpots } from '../services/dataset';
+import { useDataset } from './useDataset';
 
 /** A spot on a street line someone is parked in right now (drawn orange). */
 export interface TakenSpot {
@@ -89,25 +84,11 @@ interface UseSpotsResult {
 
 /** `now` moves the rules along and drops holds that expired, which Firestore doesn't announce. */
 export function useSpots(now: Date, context: RuleContext): UseSpotsResult {
-  const [dataset, setDataset] = useState<ParkFreeDataset>(getBundledDataset);
+  const dataset = useDataset();
   const [remoteSpots, setRemoteSpots] = useState<ParkingSpot[]>([]);
   const [userSpots, setUserSpots] = useState<ParkingSpot[]>([]);
   const [reports, setReports] = useState<TakenReport[]>([]);
   const [signReports, setSignReports] = useState<SignReport[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    loadDataset()
-      .then(loaded => {
-        if (!cancelled) setDataset(loaded);
-        return refreshDataset(loaded);
-      })
-      .then(newer => {
-        if (newer && !cancelled) setDataset(newer);
-      })
-      .catch(err => console.warn('Dataset update failed:', err));
-    return () => { cancelled = true; };
-  }, []);
 
   useEffect(() => {
     const unsubscribe = [

@@ -1,4 +1,3 @@
-import { Coordinate } from '../types';
 import { readJson, removeKeys, writeJson } from './storage';
 
 /**
@@ -33,8 +32,4 @@ export async function saveParkedCar(car: Omit<ParkedCar, 'savedAt'>): Promise<Pa
 
 export async function clearParkedCar(): Promise<void> {
   await removeKeys(STORAGE_KEY);
-}
-
-export function parkedCarCoordinate(car: Pick<ParkedCar, 'lat' | 'lng'> | null): Coordinate | null {
-  return car ? { latitude: car.lat, longitude: car.lng } : null;
 }
