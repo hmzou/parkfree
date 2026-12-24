@@ -1,4 +1,6 @@
 import { ParkingSpot } from '../types';
+import { ottawaHoliday } from './holidays';
+import { MeterStatus, meterStatus, parseMeterHours } from './meters';
 import { haversineMeters } from './overpass';
 
 /**
@@ -6,9 +8,10 @@ import { haversineMeters } from './overpass';
  *
  * Ottawa, Traffic and Parking By-law 2017-301:
  *   s.16(2) max 3 h between 7:00 and 19:00 Mon–Fri, 6 h on Saturdays and
- *   holidays. The City's own page says 6 h on weekends, so Sundays use 6 h.
- *   s.16(6)-(7) overnight bans Nov 15 – Apr 1 only apply once the City declares
- *   a Winter Weather Parking Ban, which has no machine-readable feed.
+ *   holidays (Sundays count as holidays, see holidays.ts).
+ *   s.16(3) a car that leaves may not park within 300 m for an hour.
+ *   s.16(6)-(9) winter bans Nov 15 – Apr 1 apply once the City declares one
+ *   (see ottawaBan.ts), except on the commercial streets it exempts.
  * Gatineau, Règlement 300-2006 art. 5:
  *   Dec 1 – Apr 1 no street parking Mon–Fri 0:00–6:00 and Sat–Sun 3:00–6:00
  *   without a winter permit. Permits are not modelled.
@@ -16,7 +19,8 @@ import { haversineMeters } from './overpass';
  * All times use the device clock, which is assumed to be on Eastern time.
  */
 
-export type RuleLevel = 'ok' | 'limited' | 'banned' | 'unclear';
+/** `pay`: allowed, at a running meter. `unclear`: only the signs can say. */
+export type RuleLevel = 'ok' | 'limited' | 'pay' | 'banned' | 'unclear';
 
 export interface RuleNote {
   key: string;
@@ -35,6 +39,8 @@ export interface RuleVerdict {
 export interface RuleContext {
   /** Snow forecast is heavy enough that Ottawa may declare a parking ban. */
   ottawaBanLikely?: boolean;
+  /** A ban the City has declared, whether running or still to come. */
+  ottawaBan?: { start: Date; end: Date | null } | null;
 }
 
 export const OTTAWA_WEEKDAY_LIMIT_MINUTES = 3 * 60;
@@ -58,20 +64,25 @@ function addMinutes(date: Date, minutes: number): Date {
   return new Date(date.getTime() + minutes * 60_000);
 }
 
-/** Parse OSM maxstay strings like "Max 2 hours", "Max 30 min" into minutes. */
+/** Parse limits like "Max 2 hours", "30 min", "0.5 h", "1 h 30" or "1.5 hours" into minutes. */
 export function parseMaxstayMinutes(restrictions: string | null | undefined): number | null {
   if (!restrictions) return null;
-  const s = restrictions.toLowerCase();
-  const hMatch = s.match(/(\d+)\s*h/);
-  if (hMatch) {
-    const hours = parseInt(hMatch[1], 10);
-    const mMatch = s.match(/(\d+)\s*h.*?(\d+)\s*m/);
-    const extraMins = mMatch ? parseInt(mMatch[2], 10) : 0;
-    return hours * 60 + extraMins;
+  const s = restrictions.toLowerCase().replace(',', '.');
+  const hours = s.match(/(\d+(?:\.\d+)?|\.\d+)\s*h/);
+  if (hours) {
+    const extra = s.slice(hours.index! + hours[0].length).match(/^[a-z.]*\s*(\d{1,2})(?:\s*m|\s*$)/);
+    return Math.round(parseFloat(hours[1]) * 60) + (extra ? parseInt(extra[1], 10) : 0);
   }
-  const mMatch = s.match(/(\d+)\s*m(?:in)?/);
-  if (mMatch) return parseInt(mMatch[1], 10);
-  return null;
+  const minutes = s.match(/(\d+)\s*m(?:in|$|\b)/);
+  return minutes ? parseInt(minutes[1], 10) : null;
+}
+
+/** Minutes the unsigned-street limit allows on this day. */
+export function ottawaLimitMinutes(day: Date): number {
+  const dow = day.getDay();
+  return dow === 0 || dow === 6 || ottawaHoliday(day)
+    ? OTTAWA_WEEKEND_LIMIT_MINUTES
+    : OTTAWA_WEEKDAY_LIMIT_MINUTES;
 }
 
 /**
@@ -86,11 +97,7 @@ export function ottawaDefaultLeaveBy(start: Date): Date {
     const windowEnd = atHour(day, OTTAWA_LIMIT_END_HOUR);
     const from = start > windowStart ? start : windowStart;
     if (from >= windowEnd) continue;
-    const dow = day.getDay();
-    const limit = dow === 0 || dow === 6
-      ? OTTAWA_WEEKEND_LIMIT_MINUTES
-      : OTTAWA_WEEKDAY_LIMIT_MINUTES;
-    const deadline = addMinutes(from, limit);
+    const deadline = addMinutes(from, ottawaLimitMinutes(day));
     if (deadline <= windowEnd) return deadline;
   }
   // Every window is longer than its limit, so the loop always returns.
@@ -132,6 +139,25 @@ export function nextGatineauBan(t: Date): Date | null {
   return null;
 }
 
+/**
+ * A declared Ottawa ban as it affects a car parked now: a verdict when the ban
+ * is running, a deadline when it is still to come.
+ */
+function ottawaBanEffect(now: Date, context: RuleContext): { verdict?: RuleVerdict; deadline?: Date } {
+  const ban = context.ottawaBan;
+  if (!ban) return {};
+  if (now < ban.start) return { deadline: ban.start };
+  return {
+    verdict: {
+      level: 'banned',
+      leaveBy: null,
+      // Past its planned end, only the City's notice reopens the streets
+      allowedFrom: ban.end && ban.end > now ? ban.end : null,
+      notes: [{ key: 'rules.ottawaBanActive' }],
+    },
+  };
+}
+
 function earliest(dates: Date[]): Date | null {
   if (dates.length === 0) return null;
   return dates.reduce((a, b) => (b < a ? b : a));
@@ -163,17 +189,26 @@ export function evaluateSpot(
     }
   }
 
+  if (isStreet && spot.city === 'Ottawa') {
+    const { verdict, deadline } = ottawaBanEffect(now, context);
+    if (verdict) return verdict;
+    if (deadline) {
+      deadlines.push(deadline);
+      notes.push({ key: 'rules.ottawaBanSoon' });
+    }
+  }
+
   const posted = parseMaxstayMinutes(spot.timeRestrictions);
   if (posted !== null && posted > 0) {
     deadlines.push(addMinutes(now, posted));
     notes.push({ key: 'rules.posted', params: { limit: spot.timeRestrictions ?? '' } });
   } else if (isStreet && spot.city === 'Ottawa') {
     deadlines.push(ottawaDefaultLeaveBy(now));
-    notes.push({ key: 'rules.ottawaDefault' });
+    notes.push({ key: ottawaHoliday(now) ? 'rules.ottawaHoliday' : 'rules.ottawaDefault' });
   }
 
   let unclear = false;
-  if (isStreet && spot.city === 'Ottawa' && context.ottawaBanLikely && isOttawaBanSeason(now)) {
+  if (isStreet && spot.city === 'Ottawa' && context.ottawaBanLikely && !context.ottawaBan && isOttawaBanSeason(now)) {
     notes.push({ key: 'rules.ottawaSnowBan' });
     unclear = true;
   }
@@ -253,46 +288,90 @@ export interface StreetProps {
   city?: unknown;
   /** Posted limit mapped in OpenStreetMap, e.g. "2 h" */
   maxstay?: unknown;
+  /** Paid blocks: longest stay in hours, and when the meters run (see meters.ts) */
+  maxStayHours?: unknown;
+  meter?: unknown;
+  /** Permit zone name: signs there usually limit visitors to 1 to 3 h by day */
+  permit?: unknown;
+  /** 1 on the commercial streets where parking stays allowed during a winter ban */
+  banExempt?: unknown;
 }
 
-/**
- * The rule for a free street line right now: Ottawa's unsigned-street default
- * (or the mapped limit), Gatineau's winter overnight ban. Paid and 15-minute
- * lines have their own limits and are handled by the caller.
- */
-export function streetVerdict(props: StreetProps, now: Date = new Date()): RuleVerdict {
+export interface StreetVerdict extends RuleVerdict {
+  /** Paid blocks with known hours: what the meters are doing now */
+  meter?: MeterStatus;
+}
+
+function paidVerdict(props: StreetProps, now: Date): StreetVerdict {
+  const maxHours = parseFloat(String(props.maxStayHours ?? ''));
+  const maxStay = Number.isFinite(maxHours) && maxHours > 0 ? addMinutes(now, maxHours * 60) : null;
+  const hours = parseMeterHours(props.meter);
+  if (!hours) {
+    return { level: 'pay', leaveBy: maxStay, allowedFrom: null, notes: [{ key: 'rules.meterUnknown' }] };
+  }
+
+  const meter = meterStatus(hours, now);
+  if (meter.phase === 'peak') {
+    return { level: 'unclear', leaveBy: null, allowedFrom: meter.until, notes: [{ key: 'rules.rushHour' }], meter };
+  }
+  if (meter.phase === 'free') {
+    const deadlines = [ottawaDefaultLeaveBy(now), ...(meter.until ? [meter.until] : [])];
+    return { level: 'limited', leaveBy: earliest(deadlines), allowedFrom: null, notes: [{ key: 'rules.meterOff' }], meter };
+  }
+
+  // Paying now. If the meters stop before the maximum stay runs out, the car
+  // may remain for free until they start again or the by-law limit is reached.
+  const stops = meter.until;
+  let leaveBy = maxStay;
+  if (stops && meter.next === 'free' && (!maxStay || stops <= maxStay)) {
+    const restart = meterStatus(hours, stops).until;
+    leaveBy = earliest([ottawaDefaultLeaveBy(now), ...(restart ? [restart] : [])]);
+  } else if (stops && meter.next === 'peak') {
+    leaveBy = earliest([stops, ...(maxStay ? [maxStay] : [])]);
+  }
+  return { level: 'pay', leaveBy, allowedFrom: null, notes: [{ key: 'rules.meterOn' }], meter };
+}
+
+/** What a driver may do on this line right now. */
+export function streetVerdict(
+  props: StreetProps,
+  now: Date = new Date(),
+  context: RuleContext = {},
+): StreetVerdict {
   const city = props.city === 'Gatineau' ? 'Gatineau' : 'Ottawa';
+  const exempt = Number(props.banExempt) === 1;
+  const ctx: RuleContext = exempt ? {} : context;
+
+  if (props.kind === 'noParking') return { level: 'banned', leaveBy: null, allowedFrom: null, notes: [] };
+  if (props.kind === 'unknown') return { level: 'unclear', leaveBy: null, allowedFrom: null, notes: [] };
+  if (props.kind === 'paid' || props.kind === 'free15') {
+    // City meters and 15-minute bays exist only in Ottawa
+    const ban = ottawaBanEffect(now, ctx);
+    if (ban.verdict) return ban.verdict;
+    const verdict: StreetVerdict = props.kind === 'paid'
+      ? paidVerdict(props, now)
+      : { level: 'limited', leaveBy: addMinutes(now, 15), allowedFrom: null, notes: [{ key: 'rules.free15' }] };
+    if (ban.deadline && (!verdict.leaveBy || ban.deadline < verdict.leaveBy)) {
+      return { ...verdict, leaveBy: ban.deadline, notes: [{ key: 'rules.ottawaBanSoon' }, ...verdict.notes] };
+    }
+    return verdict;
+  }
+
   const maxstay = typeof props.maxstay === 'string' ? props.maxstay : null;
-  return evaluateSpot(
+  const verdict = evaluateSpot(
     { type: 'street', city, timeRestrictions: maxstay, feeUnknown: false, seasonalBan: false },
     now,
+    ctx,
   );
+  if (props.permit && !maxstay && verdict.level !== 'banned') {
+    return { ...verdict, notes: [{ key: 'rules.permitZone' }, ...verdict.notes] };
+  }
+  return verdict;
 }
 
-/**
- * Minutes a car parked now may stay on this line: a number, `null` when no
- * limit applies (Gatineau outside the winter ban), or 0 when parking is banned
- * right now.
- */
-export function streetStayMinutes(
-  props: StreetProps & { maxStayHours?: unknown },
-  now: Date = new Date(),
-): number | null {
-  switch (props.kind) {
-    case 'street':
-    case 'permit': {
-      const verdict = streetVerdict(props, now);
-      if (verdict.level === 'banned') return 0;
-      if (!verdict.leaveBy) return null;
-      return Math.max(1, Math.round((verdict.leaveBy.getTime() - now.getTime()) / 60_000));
-    }
-    case 'free15':
-      return 15;
-    case 'paid': {
-      const hours = parseInt(String(props.maxStayHours ?? ''), 10);
-      return Number.isFinite(hours) && hours > 0 ? hours * 60 : null;
-    }
-    default:
-      return 0;
-  }
+/** Can a car be left here for free right now (within the time limit)? */
+export function isFreeNow(props: StreetProps, now: Date, context: RuleContext = {}): boolean {
+  if (!['street', 'permit', 'free15', 'paid'].includes(String(props.kind))) return false;
+  const { level } = streetVerdict(props, now, context);
+  return level === 'ok' || level === 'limited';
 }
