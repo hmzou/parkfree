@@ -20,7 +20,7 @@ Write to the contact email on ParkFree's Google Play page, from the address on y
 - Your parking history and parking records.
 - Your sign photos and the signs you added to the map.
 
-"Spot is full", "Wrong colour?" and new-spot reports stay. They hold a place and a scrambled code, not your name or email. A "taken" mark on a spot expires by itself.
+"Spot is full", "Wrong colour?" and new-spot reports stay. They hold a place and a scrambled code, not your name or email. Feedback messages stay too, with a scrambled code and whatever you wrote. A "taken" mark on a spot expires by itself.
 
 ---
 
@@ -44,4 +44,4 @@ La suppression est immédiate et irréversible.
 - Votre historique et vos preuves de stationnement.
 - Vos photos de panneaux et les panneaux ajoutés à la carte.
 
-Les signalements « place pleine », « mauvaise couleur » et « nouvelle place » restent. Ils contiennent un endroit et un code brouillé, ni votre nom ni votre courriel. La marque « prise » d'une place expire d'elle-même.
+Les signalements « place pleine », « mauvaise couleur » et « nouvelle place » restent. Ils contiennent un endroit et un code brouillé, ni votre nom ni votre courriel. Les commentaires envoyés restent aussi, avec un code brouillé et ce que vous avez écrit. La marque « prise » d'une place expire d'elle-même.

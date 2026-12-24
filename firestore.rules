@@ -171,6 +171,22 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
+    // Messages from the Feedback form — write-only for drivers.
+    match /feedback/{id} {
+      allow read, update, delete: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['kind', 'message', 'appVersion', 'platform', 'locale',
+             'by', 'createdAt'])
+        && request.resource.data.kind in ['idea', 'problem', 'other']
+        && shortText(request.resource.data.message, 1000)
+        && request.resource.data.message.size() > 0
+        && shortText(request.resource.data.appVersion, 20)
+        && request.resource.data.platform in ['android', 'ios', 'web']
+        && request.resource.data.locale in ['en', 'fr']
+        && request.resource.data.by == sha(request.auth.uid + '_feedback')
+        && request.resource.data.createdAt == request.time;
+    }
+
     // Business parking records — public read, admin write only.
     match /businessParking/{id} {
       allow read: if true;
