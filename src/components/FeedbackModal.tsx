@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useLocale } from '../contexts/LocaleContext';
 import { useToast } from '../contexts/ToastContext';
 import { t } from '../i18n';
 import { FEEDBACK_MAX_LENGTH, FeedbackKind, submitFeedback } from '../services/firebase';
-import { Button, Chip, CloseButton, COLORS } from './ui';
+import { Button, Chip, CloseButton, COLORS, KeyboardSafe } from './ui';
 
 const KINDS: FeedbackKind[] = ['idea', 'problem', 'other'];
 
@@ -48,7 +48,7 @@ export const FeedbackModal: React.FC<{ visible: boolean; onClose: () => void }> 
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardSafe>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={close} accessible={false} />
         <View style={styles.sheet}>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -93,13 +93,12 @@ export const FeedbackModal: React.FC<{ visible: boolean; onClose: () => void }> 
             />
           </ScrollView>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardSafe>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.6)',

@@ -1,6 +1,6 @@
 /** Buttons and cards shared by everything that opens over the map. */
 import React from 'react';
-import { StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { t } from '../i18n';
 
@@ -76,6 +76,14 @@ export const CloseButton: React.FC<{ onPress: () => void; label?: string }> = ({
   </TouchableOpacity>
 );
 
+/**
+ * Fills the screen and keeps a form above the keyboard. Android needs it as much as iOS:
+ * the app draws behind the system bars, so its window doesn't shrink for the keyboard.
+ */
+export const KeyboardSafe: React.FC<{ style?: StyleProp<ViewStyle>; children: React.ReactNode }> = ({ style, children }) => (
+  <KeyboardAvoidingView style={[styles.fill, style]} behavior="padding">{children}</KeyboardAvoidingView>
+);
+
 export const cardStyles = StyleSheet.create({
   card: {
     backgroundColor: COLORS.card,
@@ -124,6 +132,7 @@ export const cardStyles = StyleSheet.create({
 });
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   button: {
     flexDirection: 'row',
     alignItems: 'center',

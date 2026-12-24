@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   ScrollView,
@@ -17,7 +16,7 @@ import { t } from '../i18n';
 import { submitUserSpot } from '../services/firebase';
 import { detectCity } from '../services/geo';
 import { Coordinate, SpotType } from '../types';
-import { CloseButton, COLORS } from './ui';
+import { CloseButton, COLORS, KeyboardSafe } from './ui';
 
 interface Props {
   /** Where the spot is; null keeps the form closed */
@@ -73,16 +72,13 @@ export const AddSpotModal: React.FC<Props> = ({ coordinate, onClose }) => {
       transparent
       onRequestClose={close}
     >
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <KeyboardSafe>
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={close} accessible={false} />
 
         <View style={styles.sheet}>
           <View style={styles.handle} />
 
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <View style={styles.headerRow}>
               <View style={styles.flex}>
                 <Text style={styles.title}>{t('addSpot.title')}</Text>
@@ -167,7 +163,7 @@ export const AddSpotModal: React.FC<Props> = ({ coordinate, onClose }) => {
             <View style={{ height: 20 }} />
           </ScrollView>
         </View>
-      </KeyboardAvoidingView>
+      </KeyboardSafe>
     </Modal>
   );
 };
