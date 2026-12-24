@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -14,6 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { KeyboardSafe } from '../src/components/ui';
 import { t } from '../src/i18n';
 import { useLocale } from '../src/contexts/LocaleContext';
 import { useAuth } from '../src/contexts/AuthContext';
@@ -354,7 +354,7 @@ export default function AccountScreen() {
   const switchMode = (m: Mode) => { setMode(m); setError(null); setInfo(null); };
 
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardSafe style={styles.root}>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"
@@ -469,7 +469,7 @@ export default function AccountScreen() {
           </>
         )}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardSafe>
   );
 }
 

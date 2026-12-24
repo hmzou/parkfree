@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { RulePanel } from '../src/components/RulePanel';
 import { AddToMap } from '../src/components/scan/AddToMap';
 import { PlateCard } from '../src/components/scan/PlateCard';
 import { SignGuide } from '../src/components/scan/SignGuide';
-import { Button, cardStyles, CloseButton, COLORS } from '../src/components/ui';
+import { Button, cardStyles, CloseButton, COLORS, KeyboardSafe } from '../src/components/ui';
 import { useLocale } from '../src/contexts/LocaleContext';
 import { useSessionContext } from '../src/contexts/SessionContext';
 import { useDataset } from '../src/hooks/useDataset';
@@ -150,7 +150,7 @@ export default function ScanScreen() {
   const start = !plates && !reading;
   const noSymbol = plates?.some(plate => plate.here && ruleOf(plate) === null);
   return (
-    <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardSafe style={styles.root}>
       <ScrollView
         contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"
@@ -247,7 +247,7 @@ export default function ScanScreen() {
         <Button label={t('scan.guide.open')} icon="book-outline" onPress={() => setGuideOpen(true)} />
       </ScrollView>
       <SignGuide visible={guideOpen} province={province} onClose={() => setGuideOpen(false)} />
-    </KeyboardAvoidingView>
+    </KeyboardSafe>
   );
 }
 
