@@ -12,7 +12,7 @@ This happens right away and cannot be undone.
 
 ## Without the app
 
-Write to the contact email on ParkFree's Google Play page, from the address on your account, with the subject "Delete my ParkFree account". We delete it within 30 days and reply to confirm.
+Write to [parkfree.app@gmail.com](mailto:parkfree.app@gmail.com) from the address on your account, with the subject "Delete my ParkFree account". We delete it within 30 days and reply to confirm.
 
 ## What is deleted
 
@@ -36,7 +36,7 @@ La suppression est immédiate et irréversible.
 
 ## Sans l'application
 
-Écrivez au courriel de contact indiqué sur la page Google Play de ParkFree, depuis l'adresse de votre compte, avec l'objet « Supprimer mon compte ParkFree ». Nous le supprimons dans les 30 jours et vous le confirmons.
+Écrivez à [parkfree.app@gmail.com](mailto:parkfree.app@gmail.com) depuis l'adresse de votre compte, avec l'objet « Supprimer mon compte ParkFree ». Nous le supprimons dans les 30 jours et vous le confirmons.
 
 ## Ce qui est supprimé
 

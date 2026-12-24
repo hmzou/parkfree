@@ -60,7 +60,7 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 
 ## URLs
 
-- Privacy policy: `https://github.com/hmzou/parkfree/blob/master/docs/privacy.md`. It sends people to the contact email on the Google Play page, so fill that in under Store settings.
+- Privacy policy: `https://github.com/hmzou/parkfree/blob/master/docs/privacy.md`. Its contact address, `parkfree.app@gmail.com`, is also the one under Store settings.
 - Support URL: the GitHub repository, or the same page.
 
 ## Google Play — Data safety form
@@ -85,7 +85,7 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 
 The Mapbox lines follow its own guidance for this form (App Store Privacy FAQ, linked from https://www.mapbox.com/telemetry). People can turn it off with the ⓘ button on the map.
 
-Content rating questionnaire: Utility/Navigation, no violence, no purchases. User-generated content: sign photos are reviewed and are not shown to other users; the map only shows the rule. Target audience: 18+.
+Content rating questionnaire, answered on December 24, 2026: category "all other app types"; online content: yes (the map and parking data are downloaded); shares the user's location with others: yes (a taken spot shows where someone just parked, without a name); everything else: no. Other drivers never see typed text or photos: a sign is stored as a code, and new spots are checked first. Result: everyone, 3+. Answer it again if any of this changes. Target audience: 18+.
 
 ## Apple — App Privacy ("nutrition label")
 
