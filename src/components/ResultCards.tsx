@@ -10,7 +10,7 @@ import { RuleContext, StreetProps, streetVerdict } from '../services/parkingRule
 import { verdictShort } from '../services/verdictText';
 import type { NearestStreet } from '../services/nearestStreet';
 import { MAP_COLORS } from './mapStyle';
-import { Button, cardStyles, CloseButton, COLORS } from './ui';
+import { Button, ButtonRow, cardStyles, CloseButton, COLORS } from './ui';
 
 export function streetName(street: NearestStreet): string {
   return street.road ?? t('spot.street');
@@ -40,7 +40,7 @@ export const GlanceCard: React.FC<GlanceProps> = ({ street, fromUser, now, conte
     <TouchableOpacity style={[cardStyles.card, styles.glance]} activeOpacity={0.85} onPress={onPress} accessibilityRole="button">
       <View style={styles.dot} />
       <View style={cardStyles.grow}>
-        <Text style={styles.title} numberOfLines={1}>{freeOn(street)}</Text>
+        <Text style={styles.title} numberOfLines={2}>{freeOn(street)}</Text>
         <Text style={cardStyles.subtitle} numberOfLines={2}>
           {t(fromUser ? 'map.fromYou' : 'map.fromCentre', { distance })} · {streetAnswer(street, now, context)}
         </Text>
@@ -96,7 +96,7 @@ export const SearchResultCard: React.FC<SearchProps> = ({
               <Text style={cardStyles.subtitle}>{best.detail}</Text>
             </View>
           </View>
-          <View style={cardStyles.row}>
+          <ButtonRow>
             <Button style={cardStyles.share} icon="eye" label={t('search.viewSpot')} onPress={best.show} />
             <Button
               style={cardStyles.share}
@@ -105,7 +105,7 @@ export const SearchResultCard: React.FC<SearchProps> = ({
               label={t('actions.getDirections')}
               onPress={() => onDirections(best.target)}
             />
-          </View>
+          </ButtonRow>
         </>
       ) : (
         <Text style={cardStyles.line}>{t('search.noNearbySpots')}</Text>

@@ -76,15 +76,15 @@ export const TimerBar: React.FC<Props> = ({ session, onLeave, onFindCar }) => {
 
       <View style={styles.row}>
         <View style={styles.info}>
+          <Text style={[styles.time, { color }]}>{text}</Text>
           <View style={styles.dotRow}>
             <View style={[styles.dot, { backgroundColor: color }]} />
-            <Text style={styles.label} numberOfLines={1}>
+            {/* The time to leave comes first: on a small phone the end is what gets cut */}
+            <Text style={styles.label} numberOfLines={2}>
+              {session.leaveBy ? `${t('session.until', { time: formatWhen(session.leaveBy, now) })} · ` : ''}
               {sessionPlace(session)}
-              {session.leaveBy ? ` · ${t('session.until', { time: formatWhen(session.leaveBy, now) })}` : ''}
             </Text>
           </View>
-          <Text style={[styles.time, { color }]} numberOfLines={1}>{text}</Text>
-          {notShared && <Text style={styles.offline}>{t('session.onPhoneOnly')}</Text>}
         </View>
 
         {onFindCar && (
@@ -104,6 +104,7 @@ export const TimerBar: React.FC<Props> = ({ session, onLeave, onFindCar }) => {
           <Text style={styles.leaveBtnText}>{t('actions.leaving')}</Text>
         </TouchableOpacity>
       </View>
+      {notShared && <Text style={styles.offline}>{t('session.onPhoneOnly')}</Text>}
     </View>
   );
 };
@@ -126,7 +127,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingVertical: 14,
   },
   info: {
@@ -136,17 +137,18 @@ const styles = StyleSheet.create({
   },
   dotRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 6,
   },
   dot: {
     width: 8,
     height: 8,
     borderRadius: 4,
+    marginTop: 4,
     flexShrink: 0,
   },
   label: {
     fontSize: 12,
+    lineHeight: 16,
     color: '#AAA',
     fontWeight: '500',
     flexShrink: 1,
@@ -159,6 +161,9 @@ const styles = StyleSheet.create({
   offline: {
     color: '#FFB300',
     fontSize: 12,
+    marginTop: -6,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
   },
   findBtn: {
     width: 40,
@@ -175,7 +180,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F44336',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 12,
     gap: 6,

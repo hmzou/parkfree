@@ -24,7 +24,7 @@ export const SignDrawing: React.FC<{ sign: Pick<SignPlate, 'action' | 'except'>;
   if (action === 'noStanding') {
     return (
       <View style={[styles.sign, frame, { height: size }]} aria-hidden>
-        <Text style={[styles.words, { fontSize: size * 0.16 }]} allowFontScaling={false}>{'NO\nSTANDING'}</Text>
+        <Text style={[styles.words, { fontSize: size * 0.14 }]} allowFontScaling={false}>{'NO\nSTANDING'}</Text>
       </View>
     );
   }

@@ -16,6 +16,7 @@ import { GlanceCard, SearchResultCard } from '../../src/components/ResultCards';
 import { SpotCard } from '../../src/components/SpotCard';
 import { StayFinder } from '../../src/components/StayFinder';
 import { TimerBar } from '../../src/components/TimerBar';
+import { CardFrame } from '../../src/components/ui';
 import { WinterBanner } from '../../src/components/WinterBanner';
 import {
   buildPlacesGeoJSON,
@@ -240,8 +241,10 @@ export default function MapScreen() {
 
   // ─── The closest free street ────────────────────────────────────────────────
 
-  const aroundUser = !center || (coordinate !== null && metresApart(center, coordinate) < AT_USER_M);
-  const from = aroundUser ? coordinate : center;
+  const aroundUser = located && (!center || metresApart(center, coordinate) < AT_USER_M);
+  // Without a position the map opens downtown, so answer for there. Not while the phone
+  // is still looking: the downtown street would only flash by.
+  const from = aroundUser ? coordinate : center ?? (locating ? null : DEFAULT_CENTER);
   const fromKey = from && `${from.latitude.toFixed(4)},${from.longitude.toFixed(4)}`;
   const nearest = useMemo(
     () => (from ? nearestFreeStreet(overlays, from, now, rules, filters.confirmedOnly) : null),
@@ -405,19 +408,20 @@ export default function MapScreen() {
             onStayFor={() => setFindingStay(true)}
             onFindCar={car && !session ? findCar : undefined}
           />
-          {!coordinate && !locating && (permissionStatus === 'granted' ? (
+          {/* The timer needs the room more, and by then the map shows the car */}
+          {!coordinate && !locating && !session && (permissionStatus === 'granted' ? (
             // The browser or the phone still refuses: say so instead of pretending you're downtown
             <Banner
               icon="warning-outline"
               tone="warn"
-              text={t(Platform.OS === 'web' ? 'map.noFixWeb' : 'map.noFix')}
+              text={t(Platform.OS === 'web' ? 'map.noFixWeb' : center ? 'map.noFixMoved' : 'map.noFix')}
               actionLabel={t('errors.retry')}
               onPress={() => void locate()}
             />
           ) : (
             <Banner
               icon="location-outline"
-              text={t('map.locationOff')}
+              text={t(center ? 'map.locationOffMoved' : 'map.locationOff')}
               actionLabel={t('map.enableLocation')}
               onPress={turnOnLocation}
             />
@@ -431,11 +435,11 @@ export default function MapScreen() {
           />
         </View>
 
-        <View style={styles.bottom} pointerEvents="box-none">
+        <View style={[styles.bottom, { top: insets.top + 8 }]} pointerEvents="box-none">
           {(!cardView || wide) && (
             <View style={styles.controls} pointerEvents="box-none">
               {/* A card pushes it up into the filters */}
-              {cardView ? <View /> : (
+              {!cardView && (
                 <MapLegend
                   open={legendOpen}
                   onOpenChange={setLegendOpen}
@@ -457,7 +461,7 @@ export default function MapScreen() {
             </View>
           )}
           {cardView ? (
-            <View key={cardKey} style={wide && styles.cardWide} onLayout={handleCardLayout}>{cardView}</View>
+            <CardFrame key={cardKey} style={wide && styles.cardWide} onLayout={handleCardLayout}>{cardView}</CardFrame>
           ) : nearest && !session && (
             <View style={wide && styles.cardWide}>
               <GlanceCard
@@ -519,6 +523,7 @@ const styles = StyleSheet.create({
     left: 12,
     right: 12,
     bottom: BOTTOM_GAP,
+    justifyContent: 'flex-end',
     gap: 10,
   },
   controls: {

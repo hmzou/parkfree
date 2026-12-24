@@ -12,7 +12,39 @@ function googleIosUrlScheme(): string | null {
   return `com.googleusercontent.apps.${GOOGLE_IOS_CLIENT_ID.replace('.apps.googleusercontent.com', '')}`;
 }
 
-const CAMERA_USE = 'ParkFree uses the camera to read the parking signs you photograph.';
+/** What an iPhone says when the app asks for a permission, in the phone's language */
+const IOS_PERMISSIONS = {
+  en: {
+    NSCameraUsageDescription: 'ParkFree uses the camera to read the parking signs you photograph.',
+    NSLocationWhenInUseUsageDescription: 'ParkFree needs your location to find free parking near you.',
+    // Never asked for. Apple wants a text because the location library could.
+    NSMotionUsageDescription: 'ParkFree does not use motion data.',
+  },
+  fr: {
+    NSCameraUsageDescription: 'ParkFree utilise l’appareil photo pour lire les panneaux de stationnement que vous photographiez.',
+    NSLocationWhenInUseUsageDescription: 'ParkFree a besoin de votre position pour trouver du stationnement gratuit près de vous.',
+    NSMotionUsageDescription: 'ParkFree n’utilise pas les données de mouvement.',
+  },
+};
+
+/**
+ * What the app itself collects, in Apple's terms and as in docs/privacy.md. The
+ * map and Google libraries bring their own lists.
+ */
+const IOS_COLLECTED = [
+  { type: 'PreciseLocation', linked: true },
+  { type: 'Name', linked: true },
+  { type: 'EmailAddress', linked: true },
+  { type: 'UserID', linked: true },
+  { type: 'PhotosorVideos', linked: true },
+  { type: 'OtherUserContent', linked: true },
+  { type: 'SearchHistory', linked: false },
+].map(({ type, linked }) => ({
+  NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
+  NSPrivacyCollectedDataTypeLinked: linked,
+  NSPrivacyCollectedDataTypeTracking: false,
+  NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+}));
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
@@ -29,11 +61,18 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     bundleIdentifier: 'com.parkfree.app',
     usesAppleSignIn: APPLE_SIGN_IN,
     infoPlist: {
-      NSCameraUsageDescription: CAMERA_USE,
-      NSLocationWhenInUseUsageDescription:
-        'ParkFree needs your location to find free parking near you.',
+      ...IOS_PERMISSIONS.en,
       ITSAppUsesNonExemptEncryption: false,
     },
+    privacyManifests: {
+      NSPrivacyTracking: false,
+      NSPrivacyCollectedDataTypes: IOS_COLLECTED,
+    },
+  },
+  // Also how the App Store knows the app speaks both languages
+  locales: {
+    en: { ios: IOS_PERMISSIONS.en },
+    fr: { ios: IOS_PERMISSIONS.fr },
   },
   android: {
     adaptiveIcon: {
@@ -80,15 +119,16 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-location',
       {
         // Only ever used while the app is open
-        locationWhenInUsePermission: 'ParkFree needs your location to find free parking near you.',
+        locationWhenInUsePermission: IOS_PERMISSIONS.en.NSLocationWhenInUseUsageDescription,
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
+        motionUsagePermission: IOS_PERMISSIONS.en.NSMotionUsageDescription,
       },
     ],
     [
       'expo-image-picker',
       {
-        cameraPermission: CAMERA_USE,
+        cameraPermission: IOS_PERMISSIONS.en.NSCameraUsageDescription,
         photosPermission: false,
         microphonePermission: false,
       },

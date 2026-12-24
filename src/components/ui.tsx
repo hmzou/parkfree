@@ -1,6 +1,9 @@
 /** Buttons and cards shared by everything that opens over the map. */
-import React from 'react';
-import { KeyboardAvoidingView, StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import React, { useRef } from 'react';
+import {
+  KeyboardAvoidingView, LayoutChangeEvent, ScrollView, StyleProp, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View,
+  ViewStyle,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { t } from '../i18n';
 
@@ -34,9 +37,17 @@ export const Button: React.FC<ButtonProps> = ({
   label, icon, onPress, kind = 'outline', color = COLORS.accent, disabled = false, style,
 }) => {
   const solid = kind === 'solid';
+  // One word has no space to wrap at: without its full width, a phone breaks it in the middle
+  const oneWord = !/\s/.test(label);
   return (
     <TouchableOpacity
-      style={[styles.button, solid ? { backgroundColor: color, borderColor: color } : styles.outline, disabled && styles.disabled, style]}
+      style={[
+        styles.button,
+        solid ? { backgroundColor: color, borderColor: color } : styles.outline,
+        disabled && styles.disabled,
+        style,
+        oneWord && styles.keepWidth,
+      ]}
       onPress={onPress}
       disabled={disabled}
       activeOpacity={0.85}
@@ -47,6 +58,12 @@ export const Button: React.FC<ButtonProps> = ({
       <Text style={[styles.buttonText, solid ? styles.solidText : styles.outlineText]} numberOfLines={2}>{label}</Text>
     </TouchableOpacity>
   );
+};
+
+/** Buttons side by side. With large text, those that don't fit go on the next line. */
+export const ButtonRow: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { fontScale } = useWindowDimensions();
+  return <View style={[cardStyles.row, fontScale > 1.15 && styles.wrap]}>{children}</View>;
 };
 
 export const Chip: React.FC<{
@@ -83,6 +100,36 @@ export const CloseButton: React.FC<{ onPress: () => void; label?: string }> = ({
 export const KeyboardSafe: React.FC<{ style?: StyleProp<ViewStyle>; children: React.ReactNode }> = ({ style, children }) => (
   <KeyboardAvoidingView style={[styles.fill, style]} behavior="padding">{children}</KeyboardAvoidingView>
 );
+
+/**
+ * Holds an open card. One that is taller than the room it has (a small phone, large text)
+ * scrolls instead of losing its title and close button. Give each card its own `key`.
+ */
+export const CardFrame: React.FC<{
+  style?: StyleProp<ViewStyle>;
+  onLayout: (event: LayoutChangeEvent) => void;
+  children: React.ReactNode;
+}> = ({ style, onLayout, children }) => {
+  const scrollRef = useRef<ScrollView>(null);
+  const heightRef = useRef(0);
+  return (
+    <ScrollView
+      ref={scrollRef}
+      style={[styles.cardFrame, style]}
+      onLayout={onLayout}
+      // What a tap adds goes at the bottom: bring it into view
+      onContentSizeChange={(_, height) => {
+        if (heightRef.current > 0 && height > heightRef.current) scrollRef.current?.scrollToEnd();
+        heightRef.current = height;
+      }}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      bounces={false}
+    >
+      {children}
+    </ScrollView>
+  );
+};
 
 export const cardStyles = StyleSheet.create({
   card: {
@@ -149,6 +196,17 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.5,
+  },
+  keepWidth: {
+    flexShrink: 0,
+  },
+  cardFrame: {
+    flexGrow: 0,
+    flexShrink: 1,
+    borderRadius: 16,
+  },
+  wrap: {
+    flexWrap: 'wrap',
   },
   buttonText: {
     fontWeight: '700',

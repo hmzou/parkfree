@@ -333,10 +333,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#00E676',
     borderRadius: 12,
     paddingVertical: 12,
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   signInText: {
+    flexShrink: 1,
+    textAlign: 'center',
     color: '#111',
     fontWeight: '700',
     fontSize: 15,

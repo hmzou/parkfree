@@ -56,9 +56,12 @@ export function availableProviders(platform: string = Platform.OS): ProviderId[]
   const list: ProviderId[] = [];
   // Each provider needs its own setup in Firebase (and Azure / Apple), so its
   // button only appears once its settings are in the build
+  // On iPhones Apple accepts other companies' sign-ins only next to its own
+  // (App Review Guidelines, 4.8)
+  const others = platform !== 'ios' || APPLE_SIGN_IN;
   // On iOS, Google's library also needs the app's own iOS client id to open its page
-  if (GOOGLE_WEB_CLIENT_ID && (platform !== 'ios' || GOOGLE_IOS_CLIENT_ID)) list.push('google');
-  if (MICROSOFT_CLIENT_ID) list.push('microsoft');
+  if (GOOGLE_WEB_CLIENT_ID && others && (platform !== 'ios' || GOOGLE_IOS_CLIENT_ID)) list.push('google');
+  if (MICROSOFT_CLIENT_ID && others) list.push('microsoft');
   if (APPLE_SIGN_IN && (platform === 'ios' || platform === 'web')) list.push('apple');
   return list;
 }
@@ -225,6 +228,8 @@ interface NativeCredential {
   credential: AuthCredential;
   /** Apple only sends the name the first time */
   displayName?: string | null;
+  /** From Apple, good for five minutes: cancels the link with the person's Apple account */
+  appleCode?: string | null;
 }
 
 /* eslint-disable @typescript-eslint/no-require-imports */
@@ -259,6 +264,7 @@ async function nativeApple(): Promise<NativeCredential> {
     return {
       credential: new OAuthProvider('apple.com').credential({ idToken: res.identityToken, rawNonce }),
       displayName: name || null,
+      appleCode: res.authorizationCode,
     };
   } catch (err) {
     if ((err as { code?: string }).code === 'ERR_REQUEST_CANCELED') throw new AuthCancelled();
@@ -365,25 +371,59 @@ export async function signOut(): Promise<void> {
 /** Firebase deletes an account only within 5 minutes of a sign-in */
 const RECENT_SIGN_IN_MS = 4 * 60_000;
 
-/** Asks for the password, or for a fresh sign-in with Google and the like. */
-async function confirmOwner(user: User, password: string): Promise<void> {
+/**
+ * Asks for the password, or for a fresh sign-in with Google and the like.
+ * Resolves with Apple's code for `unlinkApple` when the account uses Apple.
+ */
+async function confirmOwner(user: User, password: string): Promise<string | null> {
   const { providers, email } = accountInfo(user);
-  if (providers.includes('password') && email) {
+  const usesPassword = providers.includes('password') && !!email;
+  if (usesPassword) {
     if (!password) throw Object.assign(new Error('Password missing'), { code: 'auth/missing-password' });
     await reauthenticateWithCredential(user, EmailAuthProvider.credential(email, password));
-    return;
   }
+  if (Platform.OS === 'ios' && providers.includes('apple')) {
+    // However recent the last sign-in is: only a new one gives the code
+    const native = await nativeApple();
+    await reauthenticateWithCredential(user, native.credential);
+    return native.appleCode ?? null;
+  }
+  if (usesPassword) return null;
   const { authTime } = await user.getIdTokenResult();
   const id = providers.find((p): p is ProviderId => p in FIREBASE_PROVIDER_IDS);
-  if (!id || Date.now() - Date.parse(authTime) < RECENT_SIGN_IN_MS) return;
+  if (!id || Date.now() - Date.parse(authTime) < RECENT_SIGN_IN_MS) return null;
   if (Platform.OS === 'web') {
     await reauthenticateWithPopup(user, webProvider(id));
-    return;
+    return null;
   }
   const native = id === 'google' ? await nativeGoogle()
     : id === 'apple' ? await nativeApple()
     : await nativeMicrosoft();
   await reauthenticateWithCredential(user, native.credential);
+  return null;
+}
+
+/**
+ * Takes ParkFree off the person's list of apps that use their Apple account, as
+ * Apple asks when an account is deleted. Firebase's own function wants an access
+ * token, which iPhones don't hand out; its server takes the code they do give.
+ * Works once Apple's key is in Firebase, see docs/ACCOUNTS.md.
+ */
+async function unlinkApple(user: User, code: string): Promise<void> {
+  const idToken = await user.getIdToken();
+  const res = await withTimeout(fetch(
+    `https://identitytoolkit.googleapis.com/v2/accounts:revokeToken?key=${auth.app.options.apiKey}`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // As Firebase's iPhone library does: the code belongs to this app
+        'X-Ios-Bundle-Identifier': Constants.expoConfig?.ios?.bundleIdentifier ?? '',
+      },
+      body: JSON.stringify({ providerId: 'apple.com', tokenType: 'CODE', token: code, idToken }),
+    },
+  ), 'Apple');
+  if (!res.ok) throw new Error(`Apple link: HTTP ${res.status}`);
 }
 
 /**
@@ -395,7 +435,7 @@ async function confirmOwner(user: User, password: string): Promise<void> {
 export async function deleteAccount(password = ''): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
-  await confirmOwner(user, password);
+  const appleCode = await confirmOwner(user, password);
   const mine = async (name: string) => (
     await withTimeout(getDocsFromServer(query(collection(db, name), where('userId', '==', user.uid))), 'Your data')
   ).docs;
@@ -411,5 +451,9 @@ export async function deleteAccount(password = ''): Promise<void> {
   }
   await Promise.all((await mine('sessions')).map(({ id }) => remove('sessions', id)));
   await clearPastSessions();
+  if (appleCode) {
+    // The account goes either way; the person can also remove the link in their iPhone's settings
+    await unlinkApple(user, appleCode).catch(err => console.warn('Apple link not removed:', err));
+  }
   await deleteUser(user);
 }

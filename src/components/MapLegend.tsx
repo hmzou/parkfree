@@ -65,10 +65,13 @@ export const MapLegend: React.FC<Props> = ({ open, onOpenChange, showLayers, onT
 };
 
 const styles = StyleSheet.create({
+  // Beside the round buttons and above the wide one, so it takes no room from either
   toggle: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 5,
     minHeight: 36,
     backgroundColor: COLORS.card,

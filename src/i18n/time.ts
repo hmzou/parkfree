@@ -4,6 +4,11 @@ function intlLocale(): string {
   return getLocale() === 'fr' ? 'fr-CA' : 'en-CA';
 }
 
+/** A line on a small screen never breaks inside "18 h 33", "6:33 p.m." or "2 h 15 min" */
+function unbroken(text: string): string {
+  return text.replace(/\s/g, '\u00a0');
+}
+
 function sameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear()
     && a.getMonth() === b.getMonth()
@@ -12,7 +17,7 @@ function sameDay(a: Date, b: Date): boolean {
 
 /** "3:00 p.m.", "tomorrow 10:00 a.m." or "Sat 1:00 p.m." relative to `now`. */
 export function formatWhen(date: Date, now: Date = new Date()): string {
-  const time = date.toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit' });
+  const time = unbroken(date.toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit' }));
   if (sameDay(date, now)) return time;
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
@@ -25,16 +30,16 @@ export function formatWhen(date: Date, now: Date = new Date()): string {
 export function formatDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = Math.round(minutes % 60);
-  if (h === 0) return t('time.minutes', { m });
-  if (m === 0) return t('time.hours', { h });
-  return t('time.hoursMinutes', { h, m });
+  if (h === 0) return unbroken(t('time.minutes', { m }));
+  if (m === 0) return unbroken(t('time.hours', { h }));
+  return unbroken(t('time.hoursMinutes', { h, m }));
 }
 
 /** "7:30 a.m." from minutes after midnight; an end past midnight belongs to the next day. */
 export function formatClock(minutes: number): string {
   if (minutes % 1440 === 0) return t('time.midnight');
   if (minutes === 720) return t('time.noon');
-  return new Date(2026, 0, 1, 0, minutes % 1440).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit' });
+  return unbroken(new Date(2026, 0, 1, 0, minutes % 1440).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit' }));
 }
 
 /** "April 1" from month × 100 + day */

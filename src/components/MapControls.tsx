@@ -1,6 +1,6 @@
 /** Filters above the map and buttons over it. */
 import React from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { t } from '../i18n';
 import { MAP_COLORS, MapFilters } from './mapStyle';
@@ -59,19 +59,27 @@ interface ButtonsProps {
   onScan: () => void;
 }
 
-export const MapButtons: React.FC<ButtonsProps> = ({ located, locating, onLocate, onAddSpot, onScan }) => (
-  <View style={styles.buttons} pointerEvents="box-none">
-    <RoundButton icon="add" label={t('map.addSpot')} onPress={onAddSpot} />
-    <RoundButton
-      icon={located ? 'locate' : 'locate-outline'}
-      color={located ? MAP_COLORS.user : '#AAA'}
-      label={t('map.locateMe')}
-      busy={locating}
-      onPress={onLocate}
-    />
-    <Button kind="solid" icon="scan" label={t('map.scanSign')} onPress={onScan} style={styles.scan} />
-  </View>
-);
+/** An iPhone SE or a small Android phone: a taller stack would cover the messages at the top */
+const SHORT_SCREEN = 700;
+
+export const MapButtons: React.FC<ButtonsProps> = ({ located, locating, onLocate, onAddSpot, onScan }) => {
+  const short = useWindowDimensions().height < SHORT_SCREEN;
+  return (
+    <View style={styles.buttons} pointerEvents="box-none">
+      <View style={[styles.pair, short && styles.beside]} pointerEvents="box-none">
+        <RoundButton icon="add" label={t('map.addSpot')} onPress={onAddSpot} />
+        <RoundButton
+          icon={located ? 'locate' : 'locate-outline'}
+          color={located ? MAP_COLORS.user : '#AAA'}
+          label={t('map.locateMe')}
+          busy={locating}
+          onPress={onLocate}
+        />
+      </View>
+      <Button kind="solid" icon="scan" label={t('map.scanSign')} onPress={onScan} style={styles.scan} />
+    </View>
+  );
+};
 
 const RoundButton: React.FC<{
   icon: keyof typeof Ionicons.glyphMap;
@@ -108,8 +116,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   buttons: {
+    marginLeft: 'auto',
+    maxWidth: '100%',
     alignItems: 'flex-end',
     gap: 10,
+  },
+  pair: {
+    gap: 10,
+  },
+  beside: {
+    flexDirection: 'row',
   },
   round: {
     width: 46,

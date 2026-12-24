@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Linking, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Linking, StyleSheet, Switch, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocale, t } from '../../i18n';
 import { officialSign, Province } from '../../services/signs/catalogue';
@@ -7,7 +7,7 @@ import { plateDetails, plateTitle } from '../../services/signs/describe';
 import type { Group, SignAction } from '../../services/signs/plate';
 import { correctScan, needsCheck, ruleOf, ScannedPlate } from '../../services/signs/scan';
 import { SignDrawing } from '../SignDrawing';
-import { Button, cardStyles, CloseButton, COLORS } from '../ui';
+import { Button, ButtonRow, cardStyles, CloseButton, COLORS } from '../ui';
 
 interface Choice { action: SignAction; reserved: Group | null; key: string }
 
@@ -21,6 +21,14 @@ const CHOICES: Choice[] = [
 /** Quebec has no such sign */
 const ONTARIO_CHOICES: Choice[] = [...CHOICES, { action: 'noStanding', reserved: null, key: 'sign.action.noStanding' }];
 
+/**
+ * Two choices per row where both fit, one where they don't: a small phone or
+ * large text. "Stationnement" is the word that needs the most room.
+ */
+const DRAWING = 36;
+const CHOICE_FRAME = DRAWING + 25;
+const LONGEST_WORD = 88;
+
 interface Props {
   plate: ScannedPlate;
   province: Province;
@@ -33,6 +41,7 @@ interface Props {
 /** One sign of the post: what it says, which official sign it is, and a way to put it right. */
 export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange, onRemove }) => {
   const rule = ruleOf(plate);
+  const { fontScale } = useWindowDimensions();
   // Stays open once the symbol is picked: the words come next
   const [open, setOpen] = useState(rule === null || plate.doubts.includes('words'));
   const unsure = rule !== null && needsCheck(plate);
@@ -71,7 +80,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
               <Text style={styles.doubtText}>{t(`scan.doubt.${doubt}`)}</Text>
             </View>
           ))}
-          <View style={cardStyles.row}>
+          <ButtonRow>
             <Button
               label={t('scan.right')}
               icon="checkmark"
@@ -80,7 +89,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
               style={cardStyles.share}
             />
             {!open && <Button label={t('scan.correct')} icon="create-outline" onPress={() => setOpen(true)} style={cardStyles.share} />}
-          </View>
+          </ButtonRow>
         </View>
       )}
 
@@ -92,13 +101,13 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
               return (
                 <TouchableOpacity
                   key={key}
-                  style={[styles.choice, selected && styles.chosen]}
+                  style={[styles.choice, { flexBasis: CHOICE_FRAME + LONGEST_WORD * fontScale }, selected && styles.chosen]}
                   onPress={() => onChange(correctScan(plate, { seen: { action, reserved } }))}
                   activeOpacity={0.8}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                 >
-                  <SignDrawing sign={{ action, except: reserved ? [reserved] : [] }} size={40} />
+                  <SignDrawing sign={{ action, except: reserved ? [reserved] : [] }} size={DRAWING} />
                   <Text style={styles.choiceText}>{t(key)}</Text>
                 </TouchableOpacity>
               );
@@ -182,14 +191,13 @@ const styles = StyleSheet.create({
   choice: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
     borderWidth: 1.5,
     borderColor: COLORS.line,
     borderRadius: 12,
-    padding: 8,
-    minWidth: '46%',
+    padding: 7,
     flexGrow: 1,
-    flexBasis: 0,
+    flexShrink: 1,
   },
   chosen: {
     borderColor: COLORS.accent,

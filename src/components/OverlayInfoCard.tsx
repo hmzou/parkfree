@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocale, t } from '../i18n';
 import { prettyRoad } from '../i18n/roads';
@@ -11,7 +11,7 @@ import { describePlate } from '../services/signs/describe';
 import { decodeSign } from '../services/signs/plate';
 import { RULE_TONE } from './RulePanel';
 import { MAP_COLORS, OverlayInfo } from './mapStyle';
-import { Button, cardStyles, CloseButton } from './ui';
+import { Button, ButtonRow, cardStyles, CloseButton } from './ui';
 
 const PARKING_KINDS = new Set(['street', 'paid', 'free15', 'sign']);
 /** Lines that have a sign to scan and a colour to correct */
@@ -23,6 +23,8 @@ const CORRECTIONS: { color: StreetColor; key: string; swatch: string }[] = [
 ];
 /** Limits commonly posted, in minutes, for a sign the map doesn't know */
 const SIGN_LIMITS = [30, 60, 120, 180];
+/** Longer explanations scroll, so the buttons below stay in view */
+const LINES_HEIGHT = 170;
 
 const LEVEL_COLOR: Record<RuleLevel, string> = {
   ok: MAP_COLORS.streetFree,
@@ -165,6 +167,7 @@ interface Props {
 export const OverlayInfoCard: React.FC<Props> = ({
   info, now, context, onDismiss, onParkHere, onScanSign, onDirections,
 }) => {
+  const { fontScale } = useWindowDimensions();
   const isStreet = STREET_KINDS.has(info.kind);
   const [signLimit, setSignLimit] = useState<number | null>(null);
   const [pickingLimit, setPickingLimit] = useState(false);
@@ -221,7 +224,12 @@ export const OverlayInfoCard: React.FC<Props> = ({
           <Text style={[styles.headlineText, { color: RULE_TONE[verdict.level].color }]}>{headline}</Text>
         </View>
       )}
-      <ScrollView style={styles.lines} contentContainerStyle={styles.linesContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={{ maxHeight: LINES_HEIGHT * fontScale, flexGrow: 0 }}
+        contentContainerStyle={styles.linesContent}
+        showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
+      >
         {lines.map(line => <Text key={line} style={styles.line}>{line}</Text>)}
       </ScrollView>
 
@@ -261,7 +269,7 @@ export const OverlayInfoCard: React.FC<Props> = ({
       ))}
 
       {(onDirections || (isStreet && onScanSign)) && (
-        <View style={cardStyles.row}>
+        <ButtonRow>
           {isStreet && onScanSign && (
             <Button
               label={t('map.scanSign')}
@@ -274,7 +282,7 @@ export const OverlayInfoCard: React.FC<Props> = ({
           {onDirections && (
             <Button label={t('actions.getDirections')} icon="navigate" onPress={() => onDirections(title)} style={cardStyles.share} />
           )}
-        </View>
+        </ButtonRow>
       )}
 
       <View style={styles.footer}>
@@ -342,10 +350,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 15,
     flex: 1,
-  },
-  lines: {
-    maxHeight: 170,
-    flexGrow: 0,
   },
   linesContent: {
     gap: 4,

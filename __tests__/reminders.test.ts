@@ -18,7 +18,7 @@ describe('planReminders', () => {
   it('warns before the limit and at the limit', () => {
     const [soon, up] = planReminders(parked(), 10, START);
     expect(soon).toMatchObject({ id: 'parking-soon', at: minutes(170) });
-    expect(soon.body).toContain('10 min left on Glebe Ave · Ottawa');
+    expect(soon.body).toContain('10\u00a0min left on Glebe Ave · Ottawa');
     // Moving the car a few metres doesn't restart Ottawa's limit
     expect(soon.body).toContain('300 m');
     expect(up).toMatchObject({ id: 'parking-up', at: minutes(180) });
@@ -51,10 +51,10 @@ describe('planReminders', () => {
 
 describe('describeSession', () => {
   it('shows hours, then seconds in the last hour, then how late it is', () => {
-    expect(describeSession(parked(), 10, START)).toMatchObject({ text: '3 h left', left: 1 });
+    expect(describeSession(parked(), 10, START)).toMatchObject({ text: '3\u00a0h left', left: 1 });
     expect(describeSession(parked(), 10, minutes(150))).toMatchObject({ text: '30m 00s left' });
     expect(describeSession(parked(), 10, minutes(180))).toMatchObject({ text: "Time's up!", left: 0 });
-    expect(describeSession(parked(), 10, minutes(195)).text).toBe('15 min over the limit');
+    expect(describeSession(parked(), 10, minutes(195)).text).toBe('15\u00a0min over the limit');
   });
 
   it('turns yellow with the reminder', () => {
@@ -64,7 +64,7 @@ describe('describeSession', () => {
 
   it('counts up without a limit', () => {
     const s = describeSession(parked({ leaveBy: null }), 10, minutes(75));
-    expect(s).toMatchObject({ text: 'Parked 1 h 15 min · no time limit', left: null });
+    expect(s).toMatchObject({ text: 'Parked 1\u00a0h\u00a015\u00a0min · no time limit', left: null });
   });
 });
 

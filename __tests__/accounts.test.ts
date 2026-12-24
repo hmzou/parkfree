@@ -62,9 +62,14 @@ describe('availableProviders', () => {
   };
 
   it('keeps Google off the iPhone until its own client id is there', () => {
-    expect(buttonsWith({ googleWebClientId: 'web-id' }))
-      .toEqual({ android: ['google'], ios: [], web: ['google'] });
-    expect(buttonsWith({ googleWebClientId: 'web-id', googleIosClientId: 'ios-id' }))
-      .toEqual({ android: ['google'], ios: ['google'], web: ['google'] });
+    expect(buttonsWith({ googleWebClientId: 'web-id', appleSignIn: true }))
+      .toEqual({ android: ['google'], ios: ['apple'], web: ['google', 'apple'] });
+    expect(buttonsWith({ googleWebClientId: 'web-id', googleIosClientId: 'ios-id', appleSignIn: true }))
+      .toEqual({ android: ['google'], ios: ['google', 'apple'], web: ['google', 'apple'] });
+  });
+
+  it('shows no other company on the iPhone without Apple next to it, as Apple asks', () => {
+    expect(buttonsWith({ googleWebClientId: 'web-id', googleIosClientId: 'ios-id', microsoftClientId: 'ms-id' }))
+      .toEqual({ android: ['google', 'microsoft'], ios: [], web: ['google', 'microsoft'] });
   });
 });
