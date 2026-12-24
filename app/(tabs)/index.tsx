@@ -91,6 +91,7 @@ export default function MapScreen() {
   const [center, setCenter] = useState<Coordinate | null>(null);
   const [filters, setFilters] = useState<MapFilters>({ freeNow: false, confirmedOnly: false, showTaken: true });
   const [showLayers, setShowLayers] = useState(true);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [card, setCard] = useState<OpenCard | null>(null);
   const [search, setSearch] = useState<GeocodingResult | null>(null);
   const [directions, setDirections] = useState<DirectionsTarget | null>(null);
@@ -435,15 +436,24 @@ export default function MapScreen() {
             <View style={styles.controls} pointerEvents="box-none">
               {/* A card pushes it up into the filters */}
               {cardView ? <View /> : (
-                <MapLegend showLayers={showLayers} onToggleLayers={setShowLayers} showWinterParking={winter.ottawaSeason} />
+                <MapLegend
+                  open={legendOpen}
+                  onOpenChange={setLegendOpen}
+                  showLayers={showLayers}
+                  onToggleLayers={setShowLayers}
+                  showWinterParking={winter.ottawaSeason}
+                />
               )}
-              <MapButtons
-                located={coordinate !== null}
-                locating={locating}
-                onLocate={showMe}
-                onAddSpot={() => setAddSpotAt(located ? coordinate : lookingAt)}
-                onScan={() => scanSign()}
-              />
+              {/* A phone has no room for these beside the open legend */}
+              {(!legendOpen || wide) && (
+                <MapButtons
+                  located={coordinate !== null}
+                  locating={locating}
+                  onLocate={showMe}
+                  onAddSpot={() => setAddSpotAt(located ? coordinate : lookingAt)}
+                  onScan={() => scanSign()}
+                />
+              )}
             </View>
           )}
           {cardView ? (
