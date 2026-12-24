@@ -1,15 +1,6 @@
 import { Coordinate } from '../types';
+import { prettyRoad } from '../i18n/roads';
 import { isFreeNow, restsOnDefault, RuleContext, ruleKey, StreetProps, streetVerdict } from './parkingRules';
-
-/** City data spells roads in capitals ("GLEBE AVE", "O'CONNOR ST"); show "Glebe Ave". */
-export function prettyRoad(name: unknown): string | null {
-  if (typeof name !== 'string' || !name.trim()) return null;
-  return name
-    .toLowerCase()
-    .replace(/(^|[\s\-.(/])([a-zà-ÿ])/g, (_, sep: string, ch: string) => sep + ch.toUpperCase())
-    // Irish surnames only ("O'Connor"); a possessive "'s" stays lower-case
-    .replace(/\bO['’]([a-z])/g, (_, ch: string) => `O'${ch.toUpperCase()}`);
-}
 
 export interface NearestStreet {
   /** Closest point on the street to the query point */

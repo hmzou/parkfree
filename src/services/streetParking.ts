@@ -1,5 +1,4 @@
 import type { Coordinate } from '../types';
-import { prettyRoad } from './nearestStreet';
 import { nearLimit, streetSpotId } from './occupancy';
 import { buildStreetRecord } from './parkingRecord';
 import type { StreetVerdict } from './parkingRules';
@@ -18,7 +17,6 @@ interface StreetParking {
 
 /** What to save when someone parks on a street. */
 export function streetParking({ info, verdict, at, phone, dataAsOf }: StreetParking, now: Date): NewParking {
-  const road = prettyRoad(info.road);
   return {
     // Everyone can see this id, so it is the point on the street and not where the phone is
     spotId: streetSpotId(at.lat, at.lng),
@@ -27,7 +25,7 @@ export function streetParking({ info, verdict, at, phone, dataAsOf }: StreetPark
     leaveBy: nearLimit(verdict.leaveBy, now),
     spotType: 'street',
     spotCity: info.city,
-    label: road && `${road} · ${info.city}`,
+    label: typeof info.road === 'string' ? info.road : null,
     record: buildStreetRecord(info, verdict, {
       positionSource: phone ? 'gps' : 'map',
       accuracyMeters: phone?.accuracyMeters ?? null,

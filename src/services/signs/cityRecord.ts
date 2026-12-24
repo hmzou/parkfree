@@ -1,6 +1,6 @@
 import { formatDuration } from '../../i18n/time';
 import { getLocale } from '../../i18n';
-import { closestStreets, prettyRoad } from '../nearestStreet';
+import { closestStreets } from '../nearestStreet';
 import type { SignPlate } from './plate';
 
 /**
@@ -31,7 +31,7 @@ export function cityRecordNotes(
       count: 1,
       maxMeters: REACH_METRES,
       // Next to an intersection the cross street is just as close
-      accept: properties => accept(properties) && (!road || !properties.road || prettyRoad(properties.road) === road),
+      accept: properties => accept(properties) && (!road || !properties.road || properties.road === road),
     },
   )[0]?.properties;
 
@@ -48,9 +48,9 @@ export function cityRecordNotes(
       : { match: 'differs', key: 'scan.record.paidOther', params });
   }
 
-  const permit = recordFor(({ area }) => !!area);
-  if (permit) {
-    const area = String((getLocale() === 'fr' ? permit.areaFr : null) ?? permit.area);
+  const residential = recordFor(({ permit }) => !!permit);
+  if (residential) {
+    const area = String((getLocale() === 'fr' ? residential.permitFr : null) ?? residential.permit);
     notes.push(plates.some(plate => plate.except.includes('permit'))
       ? { match: 'same', key: 'scan.record.permitSame', params: { area } }
       : { match: 'more', key: 'scan.record.permit', params: { area } });

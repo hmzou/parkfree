@@ -39,7 +39,7 @@
     "outsideArea": "ParkFree covers Ottawa and Gatineau, and you're outside that area."
   },
   "rules": {
-    "ottawaDefault": "Ottawa by-law: max 3 h on unsigned streets 7 am–7 pm weekdays, 6 h on weekends and holidays.",
+    "ottawaDefault": "Ottawa by-law: max 3 h on unsigned streets 7 am–7 pm weekdays, 6 h on weekends and holidays. Moving less than 300 m doesn't restart the limit.",
     "posted": "Posted limit: %{limit}",
     "gatineauNightBan": "Gatineau winter ban (Dec 1 – Apr 1): no street parking midnight–6 am weekdays, 3–6 am weekends, unless you have a winter permit.",
     "gatineauNightBanSoon": "Gatineau winter overnight ban applies (Dec 1 – Apr 1) unless you have a winter permit.",
@@ -86,7 +86,7 @@
   },
   "overlay": {
     "paid": "Paid street parking",
-    "paidDetail": "Between %{from} and %{to}",
+    "paidDetail": "From %{from} to %{to}",
     "maxStay": "Max stay %{hours} h",
     "permit": "Residential permit area: %{area}",
     "free15": "Free 15-minute parking",
@@ -95,7 +95,7 @@
     "cityLotFree": "%{free} of %{capacity} spaces free right now",
     "cityLotNoCount": "%{capacity} spaces, no live count",
     "source": "Source: City of Ottawa open data",
-    "streetNoDetail": "Highway, ramp or transit road — parking is never allowed.",
+    "streetNoDetail": "Parking is never allowed on highways, ramps and transit roads.",
     "paidRate": "$%{rate}/h",
     "paidDays5": "Mon–Fri",
     "paidDays6": "Mon–Sat",
@@ -122,7 +122,11 @@
     "takenDetail": "A ParkFree driver parked here recently.",
     "otherLimit": "The sign says something else?",
     "signLimit": "Limit on the sign:",
-    "oneReport": "Reported by one driver and not confirmed by anyone else yet."
+    "oneReport": "Reported by one driver and not confirmed by anyone else yet.",
+    "varies": "Depends on the date or time",
+    "variesDetail": "The sign here has rules for certain dates or hours, and the map data doesn't say exactly which. Read it before you park.",
+    "paidNear": "Near %{road}",
+    "ramp": "Highway, ramp or transit road"
   },
   "car": {
     "saved": "Car location saved on this phone",
@@ -358,7 +362,7 @@
       "network": "No connection. Check your internet and try again.",
       "cancelled": "Sign-in cancelled.",
       "popupBlocked": "Your browser blocked the sign-in window. Allow pop-ups for this site and try again.",
-      "providerOff": "This sign-in method isn't turned on yet. Use email for now.",
+      "providerOff": "This sign-in method isn't available yet. You can use ParkFree without an account.",
       "otherProvider": "This email is already used with another sign-in method. Use that one.",
       "recentLogin": "For your security, sign in again (or enter your password) before deleting your account.",
       "generic": "Something went wrong. Please try again."

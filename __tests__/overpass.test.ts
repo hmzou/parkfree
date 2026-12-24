@@ -140,6 +140,25 @@ describe('runOverpassQuery', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce({ ok: false, status: 504 } as Response);
 
-    await expect(runQuery('query')).rejects.toThrow('Overpass API error: 504');
+    await expect(runQuery('query', { rounds: 1 })).rejects.toThrow("OpenStreetMap didn't answer: HTTP 504");
+  });
+
+  it('starts over after every mirror failed', async () => {
+    const fetchMock = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    global.fetch = fetchMock;
+    await expect(runQuery('query', { rounds: 1 })).rejects.toThrow();
+    const mirrors = fetchMock.mock.calls.length;
+    fetchMock.mockResolvedValue(okResponse([node(7, {})])).mockClear();
+    for (let i = 0; i < mirrors; i++) fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(runQuery('query', { rounds: 2, pauseMs: 0 })).resolves.toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(mirrors + 1);
+  });
+
+  it('does not take a cut-off answer for a complete one', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, status: 200,
+      json: async () => ({ elements: [], remark: 'runtime error: Query timed out in "query" at line 3' }),
+    } as Response);
+    await expect(runQuery('query', { rounds: 1 })).rejects.toThrow('timed out');
   });
 });

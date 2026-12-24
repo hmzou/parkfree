@@ -433,7 +433,10 @@ export default function MapScreen() {
         <View style={styles.bottom} pointerEvents="box-none">
           {(!cardView || wide) && (
             <View style={styles.controls} pointerEvents="box-none">
-              <MapLegend showLayers={showLayers} onToggleLayers={setShowLayers} showWinterParking={winter.ottawaSeason} />
+              {/* A card pushes it up into the filters */}
+              {cardView ? <View /> : (
+                <MapLegend showLayers={showLayers} onToggleLayers={setShowLayers} showWinterParking={winter.ottawaSeason} />
+              )}
               <MapButtons
                 located={coordinate !== null}
                 locating={locating}

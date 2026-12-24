@@ -9,7 +9,7 @@ const minutes = (n: number) => new Date(START.getTime() + n * 60_000);
 
 const parked = (overrides: Partial<ParkingSession> = {}): ParkingSession => ({
   id: 's1', spotId: 'x', userId: '', lat: 45.4, lng: -75.7, startTime: START, endTime: null, active: true,
-  leaveBy: minutes(180), spotType: 'street', spotCity: 'Ottawa', label: 'Glebe Ave · Ottawa', ...overrides,
+  leaveBy: minutes(180), spotType: 'street', spotCity: 'Ottawa', label: 'av. Glebe Ave.', ...overrides,
 });
 
 beforeEach(() => setLocale('en'));

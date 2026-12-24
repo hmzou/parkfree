@@ -8,7 +8,7 @@ import { formatDistance } from '../i18n/distance';
 import { spotTypeName } from '../i18n/places';
 import { formatDuration } from '../i18n/time';
 import { NearestStreet, streetsForStay } from '../services/nearestStreet';
-import { findSpotsForStay, RuleContext, StreetProps, streetVerdict } from '../services/parkingRules';
+import { findSpotsForStay, restsOnDefault, RuleContext, StreetProps, streetVerdict } from '../services/parkingRules';
 import { verdictShort } from '../services/verdictText';
 import { streetName } from './ResultCards';
 import { cardStyles, Chip, CloseButton, COLORS } from './ui';
@@ -53,7 +53,7 @@ export const StayFinder: React.FC<Props> = ({
       title: streetName(street),
       detail: verdictShort(streetVerdict(street.properties as StreetProps, now, context), now),
       distanceMeters: street.distanceMeters,
-      checked: street.properties.basis !== 'default' && street.kind !== 'permit' && !street.properties.permit,
+      checked: !restsOnDefault(street.properties),
       select: () => onSelectStreet(street),
     }));
     const fromSpots = findSpotsForStay(spots, origin, stayMinutes, now).map(({ spot, distanceMeters, confirmed }): Choice => ({

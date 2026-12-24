@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { t } from '../../i18n';
+import { prettyRoad } from '../../i18n/roads';
 import { useAuth } from '../../contexts/AuthContext';
 import type { PhonePosition } from '../../services/position';
 import {
@@ -69,7 +70,7 @@ export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, 
     return (
       <View style={cardStyles.card}>
         <Text style={cardStyles.title}>{t('scan.map.thanks')}</Text>
-        <Text style={cardStyles.line}>{t('scan.map.thanksDetail', { road: street.road ?? t('spot.thisStreet') })}</Text>
+        <Text style={cardStyles.line}>{t('scan.map.thanksDetail', { road: prettyRoad(street.road) ?? t('spot.thisStreet') })}</Text>
       </View>
     );
   }
@@ -116,7 +117,7 @@ export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, 
 
       <View style={styles.row}>
         <View style={cardStyles.grow}>
-          <Text style={styles.value}>{street.road ?? t('spot.street')}</Text>
+          <Text style={styles.value}>{prettyRoad(street.road) ?? t('spot.street')}</Text>
           <Text style={cardStyles.line}>{t('scan.map.side', { direction: t(`scan.map.${curbDirection(street, side)}`) })}</Text>
         </View>
         <Button

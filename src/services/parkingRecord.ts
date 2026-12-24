@@ -1,7 +1,7 @@
 import { getLocale, t } from '../i18n';
+import { prettyRoad } from '../i18n/roads';
 import { ParkingRecord, ParkingSession, ParkingSpot } from '../types';
 import { sessionTimes } from './localSession';
-import { prettyRoad } from './nearestStreet';
 import type { StreetVerdict } from './parkingRules';
 import { describePlate } from './signs/describe';
 import { decodeSign } from './signs/plate';
@@ -18,9 +18,9 @@ export function buildStreetRecord(
 ): ParkingRecord {
   const basis = typeof info.basis === 'string'
     ? info.basis
-    : info.kind === 'paid' || info.kind === 'permit' || info.kind === 'free15' ? 'city' : 'default';
+    : info.kind === 'paid' || info.kind === 'free15' || info.basis === 'permit' ? 'city' : 'default';
   return {
-    road: prettyRoad(info.road),
+    road: typeof info.road === 'string' ? info.road : null,
     city: info.city === 'Gatineau' ? 'Gatineau' : 'Ottawa',
     kind: info.kind,
     basis,
@@ -94,10 +94,11 @@ export function recordLines(session: ParkingSession, phoneEnds?: Record<string, 
   lines.push({ label: t('record.leftAt'), value: end ? stamp(end, serverEnd) : t('record.stillParked') });
   if (serverEnd) lines.push({ label: t('record.serverEnd'), value: formatDateTime(serverEnd) });
 
+  const road = prettyRoad(r?.road);
   const at = `${session.lat.toFixed(5)}, ${session.lng.toFixed(5)}`;
   const [lat, lng] = at.split(', ');
   lines.push(
-    { label: t('record.location'), value: `${r?.road ? `${r.road}, ` : ''}${r?.city ?? session.spotCity ?? ''} (${at})` },
+    { label: t('record.location'), value: `${road ? `${road}, ` : ''}${r?.city ?? session.spotCity ?? ''} (${at})` },
     { label: t('record.mapLink'), value: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=19/${lat}/${lng}` },
   );
   if (r) {

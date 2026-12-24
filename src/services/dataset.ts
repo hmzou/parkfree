@@ -1,14 +1,13 @@
 import Constants from 'expo-constants';
 import { City, ParkingSpot, SpotType } from '../types';
+import { DATASET_VERSION, unpackDataset } from './datasetCodec';
 
 /**
- * Pre-built spot + city-layer data (scripts/build-dataset.ts). The copy bundled
- * in the app works offline; a newer copy is fetched from the repo at most
- * twice a day, so OSM edits reach users without an app release.
+ * Pre-built map data (scripts/build-dataset.ts): spots, street lines and places
+ * to search for. The copy bundled in the app works offline; a newer copy is
+ * fetched from the repo at most twice a day, so the weekly refresh reaches
+ * drivers without an app release.
  */
-
-/** `street`: unsigned public street, free by default; `noParking`: freeways, ramps, transit roads */
-export type OverlayKind = 'paid' | 'permit' | 'free15' | 'banAlternate' | 'street' | 'noParking' | 'unknown';
 
 export interface DatasetSpot {
   id: string;
@@ -21,27 +20,42 @@ export interface DatasetSpot {
   seasonalBan?: boolean;
 }
 
+/** `landmark`: what people drive across town for (malls, museums, stadiums, campuses) */
+export type PlaceKind =
+  | 'landmark' | 'health' | 'school' | 'culture' | 'sport' | 'park' | 'public' | 'worship' | 'food' | 'shop' | 'stay';
+
+/** A named place from OpenStreetMap, for the search bar */
+export interface Place {
+  kind: PlaceKind;
+  name: string;
+  /** When it differs from `name` */
+  nameFr?: string;
+  /** Another name people type, such as "CHEO" */
+  alias?: string;
+  /** Closest street */
+  road?: string;
+  lat: number;
+  lng: number;
+}
+
 export interface ParkFreeDataset {
-  version: number;
   generatedAt: string;
   /** When the OSM spots were last fetched; null if never */
   spotsGeneratedAt: string | null;
   spots: DatasetSpot[];
+  /** Street lines (see StreetProps in parkingRules.ts) and `banAlternate` points */
   overlays: GeoJSON.FeatureCollection;
+  places: Place[];
 }
 
-const DATASET_VERSION = 1;
 const DEFAULT_DATASET_URL =
   'https://raw.githubusercontent.com/hmzou/parkfree/master/assets/data/parkfree-data.json';
 const REMOTE_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
 const STORAGE_KEY = `dataset_v${DATASET_VERSION}`;
 const CHECKED_AT_KEY = `dataset_v${DATASET_VERSION}_checked_at`;
 const ETAG_KEY = `dataset_v${DATASET_VERSION}_etag`;
-/**
- * Android's AsyncStorage cannot read back rows over ~2 MB and web localStorage
- * caps at ~5 MB, so larger downloads are used for this session only.
- */
-const MAX_STORED_CHARS = 1_800_000;
+/** Android's AsyncStorage cannot read back rows over 2 MB; a file that outgrows it lasts until the app closes. */
+const MAX_STORED_CHARS = 1_900_000;
 
 const AsyncStorage = (() => {
   try {
@@ -52,16 +66,8 @@ const AsyncStorage = (() => {
   }
 })();
 
-const bundled: ParkFreeDataset = require('../../assets/data/parkfree-data.json');
-
 function datasetUrl(): string {
   return (Constants.expoConfig?.extra?.datasetUrl as string | undefined) || DEFAULT_DATASET_URL;
-}
-
-function isValid(data: unknown): data is ParkFreeDataset {
-  const d = data as ParkFreeDataset | null;
-  return !!d && d.version === DATASET_VERSION && Array.isArray(d.spots)
-    && d.overlays?.type === 'FeatureCollection';
 }
 
 function isNewer(a: ParkFreeDataset, b: ParkFreeDataset): boolean {
@@ -69,10 +75,12 @@ function isNewer(a: ParkFreeDataset, b: ParkFreeDataset): boolean {
 }
 
 // Shared by every screen
-let current = bundled;
+let current: ParkFreeDataset | null = null;
 const listeners = new Set<() => void>();
 
 export function currentDataset(): ParkFreeDataset {
+  current ??= unpackDataset(require('../../assets/data/parkfree-data.json'));
+  if (!current) throw new Error('The bundled map data is from another version: run npm run build:data');
   return current;
 }
 
@@ -82,7 +90,7 @@ export function onDatasetChange(listener: () => void): () => void {
 }
 
 function switchTo(dataset: ParkFreeDataset): void {
-  if (!isNewer(dataset, current)) return;
+  if (!isNewer(dataset, currentDataset())) return;
   current = dataset;
   listeners.forEach(listener => listener());
 }
@@ -91,8 +99,7 @@ async function readStored(): Promise<ParkFreeDataset | null> {
   if (!AsyncStorage) return null;
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : null;
-    return isValid(parsed) ? parsed : null;
+    return raw ? unpackDataset(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
@@ -119,8 +126,8 @@ export async function refreshDataset(): Promise<void> {
   if (response.status === 304) return;
   if (!response.ok) throw new Error(`Dataset download failed: ${response.status}`);
   const text = await response.text();
-  const remote = JSON.parse(text);
-  if (!isValid(remote) || !isNewer(remote, current)) return;
+  const remote = unpackDataset(JSON.parse(text));
+  if (!remote || !isNewer(remote, currentDataset())) return;
   const newEtag = response.headers.get('ETag');
   if (text.length <= MAX_STORED_CHARS) {
     await AsyncStorage?.setItem(STORAGE_KEY, text).catch(() => null);

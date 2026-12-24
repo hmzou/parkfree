@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocale, t } from '../i18n';
+import { prettyRoad } from '../i18n/roads';
 import { formatDuration, formatWhen } from '../i18n/time';
 import { isFree, RuleContext, RuleLevel, streetVerdict, StreetVerdict } from '../services/parkingRules';
 import { verdictHeadline, verdictNotes } from '../services/verdictText';
-import { prettyRoad } from '../services/nearestStreet';
 import { StreetColor, submitMapCorrection } from '../services/firebase';
 import { describePlate } from '../services/signs/describe';
 import { decodeSign } from '../services/signs/plate';
@@ -13,7 +13,7 @@ import { RULE_TONE } from './RulePanel';
 import { MAP_COLORS, OverlayInfo } from './mapStyle';
 import { Button, cardStyles, CloseButton } from './ui';
 
-const PARKING_KINDS = new Set(['street', 'paid', 'permit', 'free15', 'sign']);
+const PARKING_KINDS = new Set(['street', 'paid', 'free15', 'sign']);
 /** Lines that have a sign to scan and a colour to correct */
 const STREET_KINDS = new Set([...PARKING_KINDS, 'noParking', 'permitOnly', 'unknown']);
 const CORRECTIONS: { color: StreetColor; key: string; swatch: string }[] = [
@@ -45,7 +45,7 @@ function basisLines(info: OverlayInfo): string[] {
     return lines;
   }
   if (info.basis === 'osm') return [t(info.kind === 'noParking' ? 'overlay.mappedNoDetail' : 'overlay.mappedFreeDetail')];
-  if (info.basis === 'default') {
+  if (info.basis === 'default' || info.basis === 'permit') {
     return info.city === 'Gatineau'
       ? [t('overlay.gatineauDefaultDetail'), t('overlay.defaultBasis')]
       : [t('overlay.defaultBasis')];
@@ -57,23 +57,22 @@ function meterFacts(info: OverlayInfo): string[] {
   const lines: string[] = [];
   const facts: string[] = [];
   const days = Number(info.daysInEffect);
-  if (info.hourlyRate) facts.push(t('overlay.paidRate', { rate: Number(info.hourlyRate).toFixed(2) }));
+  if (info.hourlyRate) facts.push(t('overlay.paidRate', { rate: Number(info.hourlyRate).toLocaleString(t('common.dateLocale'), { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }));
   if (info.maxStayHours) facts.push(t('overlay.maxStay', { hours: parseFloat(String(info.maxStayHours)) }));
   if (days >= 5 && days <= 7) facts.push(t(`overlay.paidDays${days}`));
   if (facts.length) lines.push(facts.join(' · '));
-  if (info.from || info.to) {
-    lines.push(t('overlay.paidDetail', { from: prettyRoad(info.from) ?? '?', to: prettyRoad(info.to) ?? '?' }));
-  }
+  const [from, to] = [prettyRoad(info.from), prettyRoad(info.to)];
+  const near = from ?? to;
+  if (from && to) lines.push(t('overlay.paidDetail', { from, to }));
+  else if (near) lines.push(t('overlay.paidNear', { road: near }));
   return lines;
 }
 
 function streetTitle(info: OverlayInfo): string {
   const road = prettyRoad(info.road);
-  if (info.kind === 'permit' && !road) {
-    const area = getLocale() === 'fr' ? info.areaFr ?? info.area : info.area;
-    return t('overlay.permit', { area: area ?? '' });
-  }
-  return road ?? t(info.kind === 'paid' ? 'overlay.paid' : info.kind === 'free15' ? 'overlay.free15' : 'spot.street');
+  if (road) return road;
+  if (info.kind === 'noParking') return t(info.basis ? 'spot.thisStreet' : 'overlay.ramp');
+  return t(info.kind === 'paid' ? 'overlay.paid' : info.kind === 'free15' ? 'overlay.free15' : 'spot.street');
 }
 
 interface Description {
@@ -88,14 +87,19 @@ function describeStreet(info: OverlayInfo, verdict: StreetVerdict, now: Date): D
   const color = LEVEL_COLOR[verdict.level];
   const { icon } = RULE_TONE[verdict.level];
   if (info.kind === 'unknown') {
+    // Mapped from the sign, but its dates or hours can't be read reliably
+    const varies = info.basis === 'osm';
     return {
       title: streetTitle(info), color, icon,
-      headline: t('overlay.unknown'),
-      lines: [t('overlay.unknownDetail'), t('overlay.unknownHelp')],
+      headline: t(varies ? 'overlay.varies' : 'overlay.unknown'),
+      lines: [t(varies ? 'overlay.variesDetail' : 'overlay.unknownDetail'), t('overlay.unknownHelp')],
     };
   }
   const lines = [...verdictNotes(verdict, now)];
   if (info.kind === 'paid') lines.push(...meterFacts(info));
+  if (info.permit) {
+    lines.push(t('overlay.permit', { area: (getLocale() === 'fr' ? info.permitFr : null) ?? info.permit }));
+  }
   if (info.kind === 'noParking' && !info.basis) lines.push(t('overlay.streetNoDetail'));
   return { title: streetTitle(info), color, icon, headline: verdictHeadline(verdict, now), lines: [...lines, ...basisLines(info)] };
 }

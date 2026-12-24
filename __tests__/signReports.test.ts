@@ -32,7 +32,7 @@ const south = { lat: LAT - 0.0001, lng: -75.699 };
 describe('snapToStreet', () => {
   it('finds the street, its name and distance', () => {
     const snap = snapToStreet(street, north)!;
-    expect(snap.road).toBe('Bank St');
+    expect(snap.road).toBe('BANK ST');
     expect(snap.distanceMeters).toBeGreaterThan(10);
     expect(snap.distanceMeters).toBeLessThan(12);
     expect(streetBearing(snap)).toBeCloseTo(90, 0); // drawn eastward
@@ -51,16 +51,16 @@ describe('snapToStreet', () => {
 
   it('finds a straight block whose ends are far away', () => {
     const long = lines([{ kind: 'street', road: 'THIRD AVE' }, [[-75.704, LAT], [-75.696, LAT]]]);
-    expect(snapToStreet(long, { lat: LAT, lng: -75.7 })?.road).toBe('Third Ave');
+    expect(snapToStreet(long, { lat: LAT, lng: -75.7 })?.road).toBe('THIRD AVE');
   });
 
   it('takes the name of the line it runs along, never that of the cross street', () => {
-    const permit: [Record<string, unknown>, number[][]] = [{ kind: 'permit', area: 'Glebe' }, [[-75.7, LAT], [-75.698, LAT]]];
+    const unnamed: [Record<string, unknown>, number[][]] = [{ kind: 'free15' }, [[-75.7, LAT], [-75.698, LAT]]];
     const alongside: [Record<string, unknown>, number[][]] = [{ kind: 'street', road: 'THIRD AVE' }, [[-75.7, LAT + 0.00003], [-75.698, LAT + 0.00003]]];
     const across: [Record<string, unknown>, number[][]] = [{ kind: 'street', road: 'BANK ST' }, [[-75.699, LAT - 0.001], [-75.699, LAT + 0.001]]];
     const at = { lat: LAT - 0.00002, lng: -75.69903 };
-    expect(snapToStreet(lines(permit, alongside), at)).toMatchObject({ road: 'Third Ave', feature: { properties: { kind: 'permit' } } });
-    expect(snapToStreet(lines(permit, across), at)?.road ?? null).toBeNull();
+    expect(snapToStreet(lines(unnamed, alongside), at)).toMatchObject({ road: 'THIRD AVE', feature: { properties: { kind: 'free15' } } });
+    expect(snapToStreet(lines(unnamed, across), at)?.road ?? null).toBeNull();
   });
 });
 

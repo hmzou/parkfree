@@ -1,4 +1,4 @@
-import { closestStreets, nearestFreeStreet, prettyRoad, streetsForStay } from '../src/services/nearestStreet';
+import { closestStreets, nearestFreeStreet, streetsForStay } from '../src/services/nearestStreet';
 
 const line = (kind: string, road: string, coords: number[][]): GeoJSON.Feature => ({
   type: 'Feature',
@@ -15,7 +15,7 @@ const overlays: GeoJSON.FeatureCollection = {
     line('paid', 'PAID ST', [[-75.701, 45.4], [-75.699, 45.4]]),
     line('noParking', 'HWY', [[-75.701, 45.4001], [-75.699, 45.4001]]),
     line('street', 'NEAR ST', [[-75.702, 45.401], [-75.698, 45.401]]),
-    line('permit', 'FAR ST', [[-75.702, 45.403], [-75.698, 45.403]]),
+    line('street', 'FAR ST', [[-75.702, 45.403], [-75.698, 45.403]]),
   ],
 };
 
@@ -37,21 +37,6 @@ describe('nearestFreeStreet', () => {
 
   it('returns null when nothing is within walking range', () => {
     expect(nearestFreeStreet(overlays, { latitude: 45.5, longitude: -75.7 })).toBeNull();
-  });
-});
-
-describe('prettyRoad', () => {
-  it('title-cases city road names', () => {
-    expect(prettyRoad('GLEBE AVE')).toBe('Glebe Ave');
-    expect(prettyRoad("O'CONNOR ST")).toBe("O'Connor St");
-    expect(prettyRoad('ST. PATRICK ST')).toBe('St. Patrick St');
-    expect(prettyRoad('')).toBeNull();
-  });
-});
-
-describe('prettyRoad possessives', () => {
-  it("keeps a possessive 's lower-case", () => {
-    expect(prettyRoad("QUEEN'S WAY")).toBe("Queen's Way");
   });
 });
 
@@ -104,7 +89,7 @@ describe('what counts as free', () => {
       origin,
       { count: 5, maxMeters: 1500, accept: p => p.kind === 'street' },
     );
-    expect(hits.map(h => h.road)).toEqual(['Near St']);
+    expect(hits.map(h => h.road)).toEqual(['Near St', 'Far St']);
     expect(hits[0].distanceMeters).toBeLessThan(115);
   });
 });
