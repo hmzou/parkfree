@@ -38,7 +38,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
-      backgroundColor: '#00C853',
+      backgroundImage: './assets/adaptive-background.png',
+      // Only its shape is used, for icons tinted to match the wallpaper
+      monochromeImage: './assets/adaptive-icon.png',
+      backgroundColor: '#0C0F0D',
     },
     package: 'com.parkfree.app',
     permissions: [
@@ -64,7 +67,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ['expo-build-properties', { ios: { enableSceneSupport: true } }],
     [
       'expo-splash-screen',
-      { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#00C853' },
+      { image: './assets/splash.png', imageWidth: 160, resizeMode: 'contain', backgroundColor: '#0A0A0A' },
     ],
     [
       'expo-notifications',
