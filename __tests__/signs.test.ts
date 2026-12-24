@@ -33,6 +33,10 @@ describe('the words on Ontario signs', () => {
     ['PAY & DISPLAY\n2 H MAX\n9 AM - 5:30 PM\nMON - SAT', 'P120$|123456:540-1050|||'],
     ['NO PARKING 11 PM TO 6 AM', 'N|0123456:1380-1800|||'],
     ['NO PARKING EXCEPT SUNDAYS', 'N|123456:|||'],
+    ['PERMIT PARKING ONLY EXCEPT SUNDAYS', 'N|123456:||permit|'],
+    ['NO PARKING EXCEPT PERMIT HOLDERS ONLY', 'N|||permit|'],
+    ['FIRE ROUTE\nVEHICLES WILL BE TOWED', 'N||||t'],
+    ['VISITOR PARKING ONLY\nUNAUTHORIZED VEHICLES WILL BE TICKETED', 'N|||other|'],
   ])('reads %j', (text, code) => expect(codeOf(text)).toBe(code));
 });
 
@@ -51,6 +55,11 @@ describe('the words on Quebec signs', () => {
     ['P 2H - 8H @ 18H LUN AU VEN', 'P120|12345:480-1080|||'],
     ['Stationnement interdit\nde 0 h à 6 h\ndu 1er décembre au 1er avril', 'N|0123456:0-360|1201-401||'],
     ['\\A EN TOUT TEMPS', 'S||||'],
+    ['NE STATIONNEZ PAS ICI\nPAR ORDRE DU CHEF DE POLICE', 'N||||'],
+    ["VOIE D'ACCÈS POUR POMPIERS", 'N||||'],
+    ['STATIONNEMENT INTERDIT\nLES VÉHICULES NON AUTORISÉS SERONT REMORQUÉS', 'N||||t'],
+    ['RÉSERVÉE AUX VISITEURS', 'N|||other|'],
+    ['P 15 MIN 7h-9h30 LUN À VEN\nGARDERIE SEULEMENT\nEXCEPTÉ PÉRIODE INTERDITE', 'N|12345:420-570||other|'],
     // In force all week but for the hours named
     ['\\P EXCEPTE 09h-17h MARDI', 'N|013456:;2:0-540,1020-1440|||'],
   ])('reads %j', (text, code) => expect(codeOf(text)).toBe(code));
@@ -58,12 +67,36 @@ describe('the words on Quebec signs', () => {
   it('puts right what a camera gets wrong', () => {
     expect(codeOf('\\P 8H3O-1OH30 LUND1\n1 AVIL AU 1 DEC')).toBe('N|1:510-630|401-1201||');
     expect(codeOf('N0 PARKlNG\n7 AM - 9 AM\nMON-FRl')).toBe('N|12345:420-540|||');
+    expect(codeOf('\\P 7h - 8h LUN A VEN\n1 MARS Au 1 DElª')).toBe('N|12345:420-480|301-1201||');
+    expect(codeOf('NO STOPPING\n8AM-4PM\nSEPT1-JUNE30 Mon-Fri')).toBe('S|12345:480-960|901-630||');
+    // Russian letters that look like ours, as iPhones sometimes answer
+    expect(codeOf('NO PARKING\n\u0417AM-6\u0420M')).toBe('N|0123456:180-1080|||');
+    expect(codeOf('NE STATIONNEZ PAS\nPAR ORDRE, DIRECTEUR DE POLICE')).toBe('N||||');
   });
 
   it('flags what it cannot be sure of', () => {
     expect(parsePlate('NO PARKING 4-6 MON-FRI').doubts).toEqual(['hours']);
     expect(parsePlate('P 15 MIN 7H-9H 15H 17H').doubts).toEqual(['hours']);
     expect(parsePlate('\\P 9h-12h 1 AVRIL').doubts).toEqual(['season']);
+    expect(parsePlate('\\P 9h-12h 1 AVRIL AU DEC').doubts).toEqual(['season']);
+  });
+
+  it('never drops part of a sign without a word', () => {
+    // A dash, a letter or half of the hours went missing
+    for (const text of ['\\P 7AM\n9AM', '\\P 9h-16F30', '\\P 7h', '\\P 7h-9h 4PM', '\\P 1830-24h', 'P 02R 10h-20h', '\\P 18h30-14h30']) {
+      expect([text, parsePlate(text).doubts]).toEqual([text, ['hours']]);
+    }
+    // Tuesday to Thursday must not look free because "A" was read as "I"
+    expect(parsePlate('\\P 9h-18h LUN I VEN')).toMatchObject({ times: [{ days: [1, 2, 3, 4, 5] }], doubts: ['days'] });
+    expect(parsePlate('NO PARKING 9AM-5PM MON FRI')).toMatchObject({ times: [{ days: [1, 2, 3, 4, 5] }], doubts: ['days'] });
+    for (const text of ['\\P 7h-9h JN. AU VEN', '\\P 7h-9h LUN-VFN', '\\P 7h-9h LU MAR JEU', '\\P 7h-18h MR']) {
+      expect([text, parsePlate(text).doubts]).toEqual([text, ['days']]);
+    }
+    expect(parsePlate('\\P EXCEPTÉ').except).toEqual(['other']);
+    // Nothing missing from these
+    for (const text of ['\\P 9h-23h EXCEPTE S3R (2 SECTEURS)', '\\P LUNDI - 15 AVR AU 15 NOV', 'NO PARKING 9AM-5PM ZONE 5 FINE $50', 'P 15 MIN 7h-9h LUN. MAR. ET JEU.']) {
+      expect([text, parsePlate(text).doubts]).toEqual([text, []]);
+    }
   });
 });
 
@@ -102,15 +135,57 @@ describe('a post with several plates', () => {
     )).toBe('N|1:540-720|||/N|2:780-960|||');
   });
 
-  it('knows a crossed-out P over a green ring is reserved', () => {
-    expect(read([], [ring('red', 'noParking', 0.1), ring('green', 'parking', 0.27)])).toBe('N|||accessible|');
+  it('keeps the words of two posts apart', () => {
+    expect(read(
+      [
+        line('18h-21h', 0.5, 0.05), line('EXCEPTÉ', 0.6, 0.05), line('LIVRAISON', 0.65, 0.05),
+        line('15 min', 0.4, 0.5), line('7h-9h30', 0.52, 0.5), line('LUN À VEN', 0.58, 0.5), line('GARDERIE SEULEMENT', 0.67, 0.5),
+      ],
+      [ring('red', 'noParking', 0.3, 0.1)],
+    )).toBe('N|0123456:1080-1260||delivery|/N|12345:420-570||other|');
+    // The building behind the sign, and another sign further down the street
+    expect(read(
+      [line('LOADING ZONE', 0.5, 0.05), line('Commission scolaire', 0.3, 0.6), line('(867) 873-6555', 0.36, 0.6)],
+      [ring('red', 'noParking', 0.3, 0.1), { ...ring('red', null, 0.6, 0.8), width: 0.05, height: 0.04 }],
+    )).toBe('N|||delivery|');
+    // One post, with a gap in the line
+    expect(read([line('7h', 0.3, 0.1), line('-9h30', 0.3, 0.6)], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:420-570|||');
+  });
+
+  it('knows whom a space under a crossed-out P is kept for', () => {
+    const crossedP = ring('red', 'noParking', 0.1);
+    const below = (color: SignSymbol['color'], shows: SignSymbol['shows'], y: number): SignSymbol => ({ ...ring('green', null, y), color, shows });
+    expect(read([], [crossedP, below('green', 'wheelchair', 0.27)])).toBe('N|||accessible|');
+    expect(read([line('EXCEPTÉ', 0.26)], [crossedP, below('green', 'car', 0.32)])).toBe('N|||electric|');
+    // The permit here is the accessible one, not the neighbourhood's
+    expect(read([line('BY PERMIT ONLY', 0.45)], [crossedP, below('blue', 'wheelchair', 0.27)])).toBe('N|||accessible|');
+    // Too far down to belong to it
+    expect(read([], [crossedP, below('green', 'wheelchair', 0.7)])).toBe('N||||');
+  });
+
+  it('says so when a sign is too far away for its words', () => {
+    const small = { ...ring('red', 'noParking', 0.1), width: 0.03, height: 0.04 };
+    expect(parsePost([], [small])[0].doubts).toEqual(['words']);
+    expect(parsePost([], [ring('red', 'noParking', 0.1)])[0].doubts).toEqual([]);
+  });
+
+  it('takes no time limit from a plate that forbids', () => {
+    expect(parsePost([line('7h', 0.3)], [ring('red', 'noParking', 0.1)])[0].doubts).toEqual(['hours']);
+  });
+
+  it('never takes something green for permission to park', () => {
+    const letterO = ring('green', null, 0.52, 0.5);
+    expect(read([line('NO PARKING', 0.1), line('COMMUNITY GARDENS', 0.52)], [letterO])).toBe('N||||');
+    expect(read([line('9h-12h', 0.3)], [ring('green', null, 0.1)])).toBeNull();
   });
 
   it('asks when neither symbol nor words settle it', () => {
     expect(read([line('9h-12h', 0.3)], [ring('red', null, 0.1)])).toBeNull();
     expect(read([line('9h-12h', 0.3)], [])).toBeNull();
     // A camera reads a crossed-out P as a plain one
-    expect(parsePost([line('P', 0.1), line('9h-12h', 0.3)])[0].actionFrom).toBe('letter');
+    expect(read([line('P', 0.1), line('9h-12h', 0.3)], [])).toBeNull();
+    // It says how to park, not whether you may
+    expect(codeOf('ANGLE PARKING ONLY')).toBeNull();
   });
 
   it('lets the words "no standing" outrank the symbol', () => {
