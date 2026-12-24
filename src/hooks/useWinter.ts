@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AppState } from 'react-native';
 import { BanNotice, fetchBanNotices } from '../services/ottawaBan';
-import { isGatineauWinter, isOttawaBanSeason, RuleContext } from '../services/parkingRules';
+import { isGatineauWinter, isOttawaBanSeason, RuleContext } from '../services/cityRules';
 import { fetchSnowForecast, SnowDay, winterRuleContext, winterStatus, WinterStatus } from '../services/winter';
 
 const NOTICES_EVERY_MS = 15 * 60_000;

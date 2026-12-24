@@ -64,7 +64,12 @@
     "tomorrowAt": "tomorrow %{time}",
     "minutes": "%{m} min",
     "hours": "%{h} h",
-    "hoursMinutes": "%{h} h %{m} min"
+    "hoursMinutes": "%{h} h %{m} min",
+    "midnight": "midnight",
+    "noon": "noon",
+    "and": "%{first} and %{last}",
+    "everyDay": "Every day",
+    "dayRange": "%{first} to %{last}"
   },
   "winter": {
     "snowWarning": "%{cm} cm of snow forecast %{day}. Ottawa may call a parking ban.",
@@ -447,5 +452,46 @@
     "denied": "Notifications are off, so there won't be a reminder.",
     "web": "The countdown runs in this page. Reminders need the phone app.",
     "failed": "The reminder couldn't be set. Watch the countdown."
+  },
+  "sign": {
+    "fromTo": "%{from} to %{to}",
+    "everyDayAt": "Every day, %{hours}",
+    "season": "Only from %{from} to %{to}",
+    "schoolDays": "Only on school days",
+    "always": "At all times",
+    "tow": "Tow-away zone",
+    "action": {
+      "noStopping": "No stopping",
+      "noStanding": "No standing",
+      "noParking": "No parking",
+      "parking": "Parking allowed",
+      "limit": "Parking for up to %{limit}",
+      "paid": "Paid parking",
+      "paidLimit": "Paid parking for up to %{limit}"
+    },
+    "except": {
+      "permit": "Except with a permit for this area",
+      "accessible": "Except with an accessible parking permit",
+      "electric": "Except electric vehicles, usually only while charging",
+      "delivery": "Except for deliveries and loading",
+      "dropOff": "Except to drop off or pick up",
+      "bus": "Except buses",
+      "taxi": "Except taxis",
+      "carShare": "Except car-share vehicles",
+      "motorcycle": "Except motorcycles",
+      "other": "Except those named on the sign"
+    },
+    "noLimitFor": {
+      "permit": "No limit with a permit for this area",
+      "accessible": "No limit with an accessible parking permit",
+      "electric": "The limit doesn't apply to electric vehicles",
+      "delivery": "The limit doesn't apply to deliveries",
+      "dropOff": "The limit doesn't apply when dropping off or picking up",
+      "bus": "The limit doesn't apply to buses",
+      "taxi": "The limit doesn't apply to taxis",
+      "carShare": "The limit doesn't apply to car-share vehicles",
+      "motorcycle": "The limit doesn't apply to motorcycles",
+      "other": "The limit doesn't apply to those named on the sign"
+    }
   }
 }

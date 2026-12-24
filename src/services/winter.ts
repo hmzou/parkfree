@@ -1,6 +1,6 @@
 import { fetchJson } from './http';
 import { BanNotice, BanStatus, banStatus } from './ottawaBan';
-import { isGatineauWinter, isOttawaBanSeason, RuleContext } from './parkingRules';
+import { isGatineauWinter, isOttawaBanSeason, RuleContext } from './cityRules';
 
 /**
  * Winter parking: Ottawa's declared bans (see ottawaBan.ts), plus the snowfall

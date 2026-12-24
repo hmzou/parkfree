@@ -1,12 +1,10 @@
+import { gatineauBanAt, nextGatineauBan, ottawaDefaultLeaveBy } from '../src/services/cityRules';
 import {
+  allowedStayMinutes,
   evaluateSpot,
   findSpotsForStay,
-  gatineauBanAt,
   nearestFreeSpots,
-  nextGatineauBan,
-  ottawaDefaultLeaveBy,
   parseMaxstayMinutes,
-  allowedStayMinutes,
 } from '../src/services/parkingRules';
 import { ParkingSpot } from '../src/types';
 
