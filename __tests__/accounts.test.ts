@@ -48,4 +48,23 @@ describe('availableProviders', () => {
     expect(availableProviders('ios')).toEqual([]);
     expect(availableProviders('android')).toEqual([]);
   });
+
+  /** The buttons an app built with these settings shows on each platform */
+  const buttonsWith = (extra: Record<string, unknown>) => {
+    let shown: Record<string, string[]> = {};
+    jest.isolateModules(() => {
+      jest.doMock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { extra } } }));
+      const auth = jest.requireActual<typeof import('../src/services/auth')>('../src/services/auth');
+      shown = Object.fromEntries(['android', 'ios', 'web'].map(os => [os, auth.availableProviders(os)]));
+    });
+    jest.dontMock('expo-constants');
+    return shown;
+  };
+
+  it('keeps Google off the iPhone until its own client id is there', () => {
+    expect(buttonsWith({ googleWebClientId: 'web-id' }))
+      .toEqual({ android: ['google'], ios: [], web: ['google'] });
+    expect(buttonsWith({ googleWebClientId: 'web-id', googleIosClientId: 'ios-id' }))
+      .toEqual({ android: ['google'], ios: ['google'], web: ['google'] });
+  });
 });

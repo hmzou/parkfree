@@ -56,7 +56,8 @@ export function availableProviders(platform: string = Platform.OS): ProviderId[]
   const list: ProviderId[] = [];
   // Each provider needs its own setup in Firebase (and Azure / Apple), so its
   // button only appears once its settings are in the build
-  if (GOOGLE_WEB_CLIENT_ID) list.push('google');
+  // On iOS, Google's library also needs the app's own iOS client id to open its page
+  if (GOOGLE_WEB_CLIENT_ID && (platform !== 'ios' || GOOGLE_IOS_CLIENT_ID)) list.push('google');
   if (MICROSOFT_CLIENT_ID) list.push('microsoft');
   if (APPLE_SIGN_IN && (platform === 'ios' || platform === 'web')) list.push('apple');
   return list;
