@@ -4,6 +4,7 @@
  * language is used and a one-time picker asks them on first launch.
  */
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 import { getLocale, setLocale as setI18nLocale } from '../i18n';
 import { readText, writeText } from '../services/storage';
 
@@ -45,6 +46,11 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     });
     return () => { cancelled = true; };
   }, []);
+
+  // Tells browsers and screen readers how to read the page
+  useEffect(() => {
+    if (Platform.OS === 'web') document.documentElement.lang = locale;
+  }, [locale]);
 
   const setLocale = useCallback((l: Locale) => {
     setI18nLocale(l);   // update i18n module (affects t() calls)

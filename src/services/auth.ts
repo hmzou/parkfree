@@ -128,6 +128,7 @@ export function authErrorKey(err: unknown): string {
     case 'auth/invalid-email': return 'account.errors.emailInvalid';
     case 'auth/email-already-in-use': return 'account.errors.emailInUse';
     case 'auth/weak-password': return 'account.errors.passwordShort';
+    case 'auth/missing-password': return 'account.errors.passwordMissing';
     case 'auth/wrong-password':
     case 'auth/invalid-credential':
     case 'auth/invalid-login-credentials':
@@ -360,18 +361,20 @@ export async function signOut(): Promise<void> {
   await firebaseSignOut(auth);
 }
 
-/** Re-confirm identity before deleting (Firebase requires a recent sign-in). */
-export async function reauthenticate(password?: string): Promise<void> {
-  const user = auth.currentUser;
-  if (!user) return;
-  const info = accountInfo(user);
-  if (info.providers.includes('password')) {
-    if (!password || !user.email) throw Object.assign(new Error('password needed'), { code: 'auth/requires-recent-login' });
-    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+/** Firebase deletes an account only within 5 minutes of a sign-in */
+const RECENT_SIGN_IN_MS = 4 * 60_000;
+
+/** Asks for the password, or for a fresh sign-in with Google and the like. */
+async function confirmOwner(user: User, password: string): Promise<void> {
+  const { providers, email } = accountInfo(user);
+  if (providers.includes('password') && email) {
+    if (!password) throw Object.assign(new Error('Password missing'), { code: 'auth/missing-password' });
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(email, password));
     return;
   }
-  const id = info.providers.find((p): p is ProviderId => p in FIREBASE_PROVIDER_IDS);
-  if (!id) return;
+  const { authTime } = await user.getIdTokenResult();
+  const id = providers.find((p): p is ProviderId => p in FIREBASE_PROVIDER_IDS);
+  if (!id || Date.now() - Date.parse(authTime) < RECENT_SIGN_IN_MS) return;
   if (Platform.OS === 'web') {
     await reauthenticateWithPopup(user, webProvider(id));
     return;
@@ -384,12 +387,14 @@ export async function reauthenticate(password?: string): Promise<void> {
 
 /**
  * Delete the account and everything tied to it: parking sessions and records,
- * sign photos and reports. Store rules require in-app account deletion. Rejects
- * when something couldn't be removed, with the account still there to try again.
+ * sign photos and reports. Store rules require in-app account deletion. Nothing
+ * is touched until the owner is confirmed. Rejects when something couldn't be
+ * removed, with the account still there to try again.
  */
-export async function deleteAccount(): Promise<void> {
+export async function deleteAccount(password = ''): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
+  await confirmOwner(user, password);
   const mine = async (name: string) => (
     await withTimeout(getDocsFromServer(query(collection(db, name), where('userId', '==', user.uid))), 'Your data')
   ).docs;

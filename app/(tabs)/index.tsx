@@ -56,7 +56,7 @@ const CARD_HEIGHT = 320;
 const BOTTOM_GAP = 36;
 const WIDE_SCREEN = 720;
 /** Closer than this to the tapped street, the phone knows best where the car is */
-const AT_STREET_M = 200;
+const AT_STREET_M = 75;
 /** The map still counts as centred on the person */
 const AT_USER_M = 150;
 const SEARCH_RADIUS_M = 1500;
@@ -116,12 +116,15 @@ export default function MapScreen() {
   );
 
   // A session says where the car is, even after a restart; otherwise it's the place saved by hand
+  const parked = session ?? savedCar;
   const car = useMemo(
-    () => (session ? { lat: session.lat, lng: session.lng, label: sessionPlace(session) } : savedCar),
+    () => parked && { lat: parked.lat, lng: parked.lng, label: sessionPlace(parked) },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the label is in the app's language
-    [session, savedCar, locale],
+    [parked, locale],
   );
   const carAt = useMemo(() => car && toCoordinate(car), [car]);
+  // The driver's own spot already has the car on it
+  const othersParked = useMemo(() => takenSpots.filter(spot => spot.id !== session?.spotId), [takenSpots, session?.spotId]);
   const searchAt = useMemo(() => search && { latitude: search.latitude, longitude: search.longitude }, [search]);
 
   // ─── Moving around ──────────────────────────────────────────────────────────
@@ -298,8 +301,7 @@ export default function MapScreen() {
       toast({ title: t('car.forgotten') });
       return;
     }
-    const label = sessionPlace({ spotType: target.type, spotCity: target.city });
-    await remember({ lat: target.lat, lng: target.lng, label, spotId: target.id });
+    await remember({ lat: target.lat, lng: target.lng, spotId: target.id, spotType: target.type, spotCity: target.city });
     toast({ title: t('car.saved'), detail: t('car.savedHint') });
   };
 
@@ -377,7 +379,7 @@ export default function MapScreen() {
           signs={signLayer}
           places={places}
           showLayers={showLayers}
-          takenSpots={takenSpots}
+          takenSpots={othersParked}
           showTaken={filters.showTaken && !filters.freeNow}
           searchMarker={searchAt}
           parkedCar={carAt}
@@ -397,7 +399,8 @@ export default function MapScreen() {
           <FilterChips
             filters={filters}
             onChange={setFilters}
-            takenCount={takenSpots.length}
+            takenCount={othersParked.length}
+            wide={wide}
             onStayFor={() => setFindingStay(true)}
             onFindCar={car && !session ? findCar : undefined}
           />

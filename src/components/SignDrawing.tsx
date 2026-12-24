@@ -23,7 +23,7 @@ export const SignDrawing: React.FC<{ sign: Pick<SignPlate, 'action' | 'except'>;
   const frame = { width: size, borderRadius: size * 0.1, padding: size * 0.09 };
   if (action === 'noStanding') {
     return (
-      <View style={[styles.sign, frame, { height: size }]}>
+      <View style={[styles.sign, frame, { height: size }]} aria-hidden>
         <Text style={[styles.words, { fontSize: size * 0.16 }]} allowFontScaling={false}>{'NO\nSTANDING'}</Text>
       </View>
     );
@@ -32,7 +32,7 @@ export const SignDrawing: React.FC<{ sign: Pick<SignPlate, 'action' | 'except'>;
   const width = size * 0.085;
   const color = action === 'parking' ? GREEN : RED;
   return (
-    <View style={[styles.sign, frame]}>
+    <View style={[styles.sign, frame]} aria-hidden>
       <View style={[styles.ring, { width: ring, height: ring, borderRadius: ring / 2, borderWidth: width, borderColor: color }]}>
         {action === 'noStopping'
           ? <Octagon size={ring * 0.52} />

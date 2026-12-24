@@ -16,6 +16,10 @@ export function streetName(street: NearestStreet): string {
   return street.road ?? t('spot.street');
 }
 
+function freeOn(street: NearestStreet): string {
+  return t('map.nearestFree', { road: street.road ?? t('spot.thisStreet') });
+}
+
 function streetAnswer(street: NearestStreet, now: Date, context: RuleContext): string {
   return verdictShort(streetVerdict(street.properties as StreetProps, now, context), now);
 }
@@ -36,7 +40,7 @@ export const GlanceCard: React.FC<GlanceProps> = ({ street, fromUser, now, conte
     <TouchableOpacity style={[cardStyles.card, styles.glance]} activeOpacity={0.85} onPress={onPress} accessibilityRole="button">
       <View style={styles.dot} />
       <View style={cardStyles.grow}>
-        <Text style={styles.title} numberOfLines={1}>{t('map.nearestFree', { road: streetName(street) })}</Text>
+        <Text style={styles.title} numberOfLines={1}>{freeOn(street)}</Text>
         <Text style={cardStyles.subtitle} numberOfLines={2}>
           {t(fromUser ? 'map.fromYou' : 'map.fromCentre', { distance })} · {streetAnswer(street, now, context)}
         </Text>
@@ -65,7 +69,7 @@ export const SearchResultCard: React.FC<SearchProps> = ({
 }) => {
   const streetIsCloser = !!street && street.distanceMeters <= (spot?.distanceMeters ?? Infinity);
   const best = streetIsCloser ? {
-    title: t('map.nearestFree', { road: streetName(street) }),
+    title: freeOn(street),
     detail: `${t('search.fromThere', { distance: formatDistance(street.distanceMeters) })} · ${streetAnswer(street, now, context)}`,
     target: { lat: street.lat, lng: street.lng, label: streetName(street) },
     show: () => onSelectStreet(street),

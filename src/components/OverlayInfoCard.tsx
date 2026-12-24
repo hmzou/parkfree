@@ -11,6 +11,7 @@ import { describePlate } from '../services/signs/describe';
 import { decodeSign } from '../services/signs/plate';
 import { RULE_TONE } from './RulePanel';
 import { MAP_COLORS, OverlayInfo } from './mapStyle';
+import { Button, cardStyles, CloseButton } from './ui';
 
 const PARKING_KINDS = new Set(['street', 'paid', 'permit', 'free15', 'sign']);
 /** Lines that have a sign to scan and a colour to correct */
@@ -208,9 +209,7 @@ export const OverlayInfoCard: React.FC<Props> = ({
     <View style={[styles.card, { borderLeftColor: color }]}>
       <View style={styles.header}>
         <Text style={styles.title} accessibilityRole="header">{title}</Text>
-        <TouchableOpacity onPress={onDismiss} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('common.close')}>
-          <Ionicons name="close" size={20} color="#AAA" />
-        </TouchableOpacity>
+        <CloseButton onPress={onDismiss} />
       </View>
       {headline && (
         <View style={styles.headline}>
@@ -223,15 +222,13 @@ export const OverlayInfoCard: React.FC<Props> = ({
       </ScrollView>
 
       {canPark && (
-        <TouchableOpacity
-          style={[styles.parkBtn, { backgroundColor: isFree(verdict) ? MAP_COLORS.streetFree : RULE_TONE[verdict.level].color }]}
+        <Button
+          label={t('actions.parkHere')}
+          icon="car"
+          kind="solid"
+          color={isFree(verdict) ? MAP_COLORS.streetFree : RULE_TONE[verdict.level].color}
           onPress={() => onParkHere?.(verdict, asRead)}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-        >
-          <Ionicons name="car" size={18} color="#111" />
-          <Text style={styles.parkBtnText}>{t('actions.parkHere')}</Text>
-        </TouchableOpacity>
+        />
       )}
 
       {canPickLimit && (pickingLimit || info.kind === 'unknown' ? (
@@ -260,23 +257,18 @@ export const OverlayInfoCard: React.FC<Props> = ({
       ))}
 
       {(onDirections || (isStreet && onScanSign)) && (
-        <View style={styles.actions}>
+        <View style={cardStyles.row}>
           {isStreet && onScanSign && (
-            <TouchableOpacity
-              style={[styles.action, info.kind === 'unknown' && styles.actionStrong]}
+            <Button
+              label={t('map.scanSign')}
+              icon="scan"
+              kind={info.kind === 'unknown' ? 'solid' : 'outline'}
               onPress={onScanSign}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-            >
-              <Ionicons name="scan" size={16} color={info.kind === 'unknown' ? '#111' : '#fff'} />
-              <Text style={[styles.actionText, info.kind === 'unknown' && styles.actionTextStrong]}>{t('map.scanSign')}</Text>
-            </TouchableOpacity>
+              style={cardStyles.share}
+            />
           )}
           {onDirections && (
-            <TouchableOpacity style={styles.action} onPress={() => onDirections(title)} activeOpacity={0.85} accessibilityRole="button">
-              <Ionicons name="navigate" size={16} color="#fff" />
-              <Text style={styles.actionText}>{t('actions.getDirections')}</Text>
-            </TouchableOpacity>
+            <Button label={t('actions.getDirections')} icon="navigate" onPress={() => onDirections(title)} style={cardStyles.share} />
           )}
         </View>
       )}
@@ -358,46 +350,6 @@ const styles = StyleSheet.create({
     color: '#CCC',
     fontSize: 13,
     lineHeight: 18,
-  },
-  parkBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 12,
-    paddingVertical: 13,
-  },
-  parkBtnText: {
-    color: '#111',
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  action: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    borderRadius: 12,
-    paddingVertical: 11,
-    borderWidth: 1,
-    borderColor: '#444',
-  },
-  actionStrong: {
-    backgroundColor: '#00E676',
-    borderColor: '#00E676',
-  },
-  actionText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 14,
-  },
-  actionTextStrong: {
-    color: '#111',
   },
   chipRow: {
     flexDirection: 'row',

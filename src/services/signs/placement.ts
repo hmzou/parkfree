@@ -44,30 +44,42 @@ export interface SnappedStreet {
   road: string | null;
 }
 
+/** Lines drawn for one street can lie this far apart */
+const SAME_STREET_METRES = 8;
+const SAME_STREET_DEGREES = 25;
+
 /** The street line closest to `at`, within MAX_SNAP_METRES. Lots and other drivers' signs are ignored. */
 export function snapToStreet(overlays: GeoJSON.FeatureCollection, at: Pt): SnappedStreet | null {
   const { toXY } = projector(at);
-  const box = MAX_SNAP_METRES / 100_000;
   let best: SnappedStreet | null = null;
+  let named: SnappedStreet | null = null;
   for (const feature of overlays.features) {
     const kind = feature.properties?.kind;
     if (!kind || kind === 'cityLot' || kind === 'banAlternate' || kind === 'sign') continue;
+    const road = prettyRoad(feature.properties?.road);
     for (const line of lineParts(feature.geometry)) {
-      if (!line.some(([lng, lat]) => Math.abs(lat - at.lat) < box * 2 && Math.abs(lng - at.lng) < box * 3)) continue;
       for (let i = 0; i < line.length - 1; i++) {
         const [ax, ay] = toXY(line[i]);
         const [bx, by] = toXY(line[i + 1]);
+        // The whole segment lies out of reach on one side. Its ends may be a long block away.
+        if (Math.min(ax, bx) > MAX_SNAP_METRES || Math.max(ax, bx) < -MAX_SNAP_METRES
+          || Math.min(ay, by) > MAX_SNAP_METRES || Math.max(ay, by) < -MAX_SNAP_METRES) continue;
         const dx = bx - ax, dy = by - ay;
         const len2 = dx * dx + dy * dy;
         const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
         const d = Math.hypot(ax + t * dx, ay + t * dy);
-        if (d <= MAX_SNAP_METRES && (!best || d < best.distanceMeters)) {
-          best = { feature, line, segment: i, t, distanceMeters: d, road: prettyRoad(feature.properties?.road) };
-        }
+        if (d > MAX_SNAP_METRES) continue;
+        const snap = { feature, line, segment: i, t, distanceMeters: d, road };
+        if (!best || d < best.distanceMeters) best = snap;
+        if (road && (!named || d < named.distanceMeters)) named = snap;
       }
     }
   }
-  return best;
+  if (!best || best.road || !named) return best;
+  // Some lines have no name of their own, but run along one that does
+  const turn = angleBetween(streetBearing(best), streetBearing(named));
+  const along = Math.min(turn, 180 - turn) < SAME_STREET_DEGREES;
+  return along && named.distanceMeters - best.distanceMeters < SAME_STREET_METRES ? { ...best, road: named.road } : best;
 }
 
 /** Compass bearing (0 = north, clockwise) of the street at the snapped segment. */

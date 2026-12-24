@@ -23,7 +23,6 @@ import {
   availableProviders,
   deleteAccount,
   isEmail,
-  reauthenticate,
   resendVerification,
   resetPassword,
   signInWithEmail,
@@ -136,13 +135,7 @@ export default function AccountScreen() {
     const ok = await confirmAsync(t('account.deleteTitle'), t('account.deleteBody'), t('account.deleteConfirm'));
     if (!ok) return;
     void run('delete', async () => {
-      try {
-        await deleteAccount();
-      } catch (err) {
-        if ((err as { code?: string }).code !== 'auth/requires-recent-login') throw err;
-        await reauthenticate(deletePassword || undefined);
-        await deleteAccount();
-      }
+      await deleteAccount(deletePassword);
       setDeletePassword('');
       notify(t('account.deleted'));
       close();
@@ -152,7 +145,7 @@ export default function AccountScreen() {
   const providers = availableProviders();
   const header = (
     <View style={styles.header}>
-      <TouchableOpacity onPress={close} hitSlop={12} accessibilityLabel={t('common.close')}>
+      <TouchableOpacity accessibilityRole="button" onPress={close} hitSlop={12} accessibilityLabel={t('common.close')}>
         <Ionicons name="close" size={26} color="#fff" />
       </TouchableOpacity>
       <Text style={styles.headerTitle}>{t('account.title')}</Text>
@@ -194,6 +187,7 @@ export default function AccountScreen() {
                 autoFocus
               />
               <TouchableOpacity
+                accessibilityRole="button"
                 style={styles.smallBtn}
                 onPress={() => {
                   if (name.trim().length < 2) { setError(t('account.errors.nameShort')); return; }
@@ -209,6 +203,7 @@ export default function AccountScreen() {
             </View>
           ) : (
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.inlineRow}
               onPress={() => { setName(account.displayName ?? ''); setEditingName(true); }}
             >
@@ -243,6 +238,7 @@ export default function AccountScreen() {
           {account.email && !account.emailVerified && (
             <View style={styles.inlineRow}>
               <TouchableOpacity
+                accessibilityRole="button"
                 style={styles.linkBtn}
                 onPress={() => run('verify', async () => {
                   await resendVerification();
@@ -251,7 +247,7 @@ export default function AccountScreen() {
               >
                 <Text style={styles.link}>{t('account.resendVerification')}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.linkBtn} onPress={() => run('refresh', refresh)}>
+              <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => run('refresh', refresh)}>
                 <Text style={styles.link}>{t('account.iVerified')}</Text>
               </TouchableOpacity>
             </View>
@@ -262,6 +258,7 @@ export default function AccountScreen() {
         {messages}
 
         <TouchableOpacity
+          accessibilityRole="button"
           style={styles.secondaryBtn}
           onPress={() => run('signOut', async () => { await signOut(); close(); })}
           disabled={busy !== null}
@@ -289,7 +286,7 @@ export default function AccountScreen() {
               textContentType="password"
             />
           )}
-          <TouchableOpacity style={styles.dangerBtn} onPress={onDelete} disabled={busy !== null}>
+          <TouchableOpacity accessibilityRole="button" style={styles.dangerBtn} onPress={onDelete} disabled={busy !== null}>
             {busy === 'delete' ? <ActivityIndicator color="#fff" /> : (
               <Text style={styles.dangerBtnText}>{t('account.deleteConfirm')}</Text>
             )}
@@ -314,6 +311,7 @@ export default function AccountScreen() {
         textContentType={isNew ? 'newPassword' : 'password'}
       />
       <TouchableOpacity
+        accessibilityRole="button"
         onPress={() => setShowPassword(s => !s)}
         hitSlop={10}
         accessibilityLabel={showPassword ? t('account.hidePassword') : t('account.showPassword')}
@@ -339,7 +337,7 @@ export default function AccountScreen() {
   );
 
   const primary = (label: string, key: string, onPress: () => void) => (
-    <TouchableOpacity style={styles.primaryBtn} onPress={onPress} disabled={busy !== null} activeOpacity={0.85}>
+    <TouchableOpacity accessibilityRole="button" style={styles.primaryBtn} onPress={onPress} disabled={busy !== null} activeOpacity={0.85}>
       {busy === key ? <ActivityIndicator color="#111" /> : <Text style={styles.primaryText}>{label}</Text>}
     </TouchableOpacity>
   );
@@ -386,6 +384,7 @@ export default function AccountScreen() {
               </TouchableOpacity>
             ))}
             <TouchableOpacity
+              accessibilityRole="button"
               style={[styles.providerBtn, { backgroundColor: '#1F1F1F', borderWidth: 1, borderColor: '#333' }]}
               onPress={() => switchMode('signUp')}
               activeOpacity={0.85}
@@ -393,7 +392,7 @@ export default function AccountScreen() {
               <Ionicons name="mail-outline" size={20} color="#fff" />
               <Text style={[styles.providerText, { color: '#fff' }]}>{t('account.signUpEmail')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.linkBtn} onPress={() => switchMode('signIn')}>
+            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signIn')}>
               <Text style={styles.linkCenter}>{t('account.haveAccount')}</Text>
             </TouchableOpacity>
             {messages}
@@ -419,10 +418,10 @@ export default function AccountScreen() {
             <Text style={styles.hint}>{t('account.passwordRules', { min: 8 })}</Text>
             {messages}
             {primary(t('account.createButton'), 'signUp', onSignUp)}
-            <TouchableOpacity style={styles.linkBtn} onPress={() => switchMode('signIn')}>
+            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signIn')}>
               <Text style={styles.linkCenter}>{t('account.haveAccount')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.linkBtn} onPress={() => switchMode('start')}>
+            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('start')}>
               <Text style={styles.linkCenter}>{t('account.otherWays')}</Text>
             </TouchableOpacity>
           </>
@@ -435,13 +434,13 @@ export default function AccountScreen() {
             {passwordField(password, setPassword, t('account.password'), false)}
             {messages}
             {primary(t('account.signInButton'), 'signIn', onSignIn)}
-            <TouchableOpacity style={styles.linkBtn} onPress={() => switchMode('reset')}>
+            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('reset')}>
               <Text style={styles.linkCenter}>{t('account.forgot')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.linkBtn} onPress={() => switchMode('signUp')}>
+            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signUp')}>
               <Text style={styles.linkCenter}>{t('account.noAccount')}</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.linkBtn} onPress={() => switchMode('start')}>
+            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('start')}>
               <Text style={styles.linkCenter}>{t('account.otherWays')}</Text>
             </TouchableOpacity>
             <Text style={styles.note}>{t('account.signInNote')}</Text>
@@ -455,7 +454,7 @@ export default function AccountScreen() {
             {emailField}
             {messages}
             {primary(t('account.resetButton'), 'reset', onReset)}
-            <TouchableOpacity style={styles.linkBtn} onPress={() => switchMode('signIn')}>
+            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signIn')}>
               <Text style={styles.linkCenter}>{t('account.backToSignIn')}</Text>
             </TouchableOpacity>
           </>

@@ -205,7 +205,8 @@ export default function ScanScreen() {
 
             {plates.map(plate => (
               <PlateCard
-                key={plate.id}
+                // Another sign on the post starts the cards afresh: only the unfinished ones stay open
+                key={`${plate.id}/${plates.length}`}
                 plate={plate}
                 province={province}
                 several={plates.length > 1}
