@@ -297,6 +297,11 @@ export default function AccountScreen() {
   }
 
   // ── Signed out ─────────────────────────────────────────────────────────────
+  // The keyboard's own button does the same as the green one
+  const submit = () => {
+    if (busy === null) ({ start: () => {}, signUp: onSignUp, signIn: onSignIn, reset: onReset })[mode]();
+  };
+
   const passwordField = (value: string, set: (v: string) => void, placeholder: string, isNew: boolean) => (
     <View style={styles.passwordWrap}>
       <TextInput
@@ -309,6 +314,8 @@ export default function AccountScreen() {
         autoCapitalize="none"
         autoComplete={isNew ? 'new-password' : 'current-password'}
         textContentType={isNew ? 'newPassword' : 'password'}
+        returnKeyType="go"
+        onSubmitEditing={submit}
       />
       <TouchableOpacity
         accessibilityRole="button"
@@ -333,6 +340,8 @@ export default function AccountScreen() {
       autoCorrect={false}
       autoComplete="email"
       textContentType="emailAddress"
+      returnKeyType={mode === 'reset' ? 'go' : 'next'}
+      onSubmitEditing={mode === 'reset' ? submit : undefined}
     />
   );
 
