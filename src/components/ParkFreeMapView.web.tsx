@@ -1,8 +1,7 @@
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useLatest } from '../hooks/useLatest';
-import { t } from '../i18n';
 import {
   buildTakenGeoJSON,
   LINE_OFFSET,
@@ -13,7 +12,7 @@ import {
   pointGeoJSON,
   STREET_MIN_ZOOM,
 } from './mapStyle';
-import { DEFAULT_CENTER, ParkFreeMapViewHandle, ParkFreeMapViewProps, StreetLayer } from './mapTypes';
+import { openingView, ParkFreeMapViewHandle, ParkFreeMapViewProps, StreetLayer } from './mapTypes';
 
 export type { ParkFreeMapViewHandle } from './mapTypes';
 
@@ -177,7 +176,7 @@ const MAPBOX_TOKEN = (Constants.expoConfig?.extra?.mapboxAccessToken as string |
 const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function ParkFreeMapView(props, ref) {
   const {
     userCoordinate, userAccuracyMeters, spots, selectedSpot, streets, signs, places,
-    showLayers, takenSpots, showTaken, searchMarker, parkedCar,
+    showLayers, takenSpots, showTaken, searchMarker, parkedCar, onFailedChange,
   } = props;
   const containerRef = useRef<View>(null);
   const mapRef = useRef<any>(null);
@@ -207,7 +206,13 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
       if (map.project([longitude, latitude]).y < visible) return;
       map.easeTo({ center: [longitude, latitude], offset: [0, -covered / 2], duration: 300 });
     },
+    reload: () => {
+      setState('loading');
+      setAttempt(n => n + 1);
+    },
   }), [move]);
+
+  useEffect(() => onFailedChange(state === 'failed'), [state, onFailedChange]);
 
   useEffect(() => {
     const node = containerRef.current as unknown as HTMLElement | null;
@@ -223,12 +228,12 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
     loadMapbox().then(mapboxgl => {
       if (cancelled) return;
       mapboxgl.accessToken = MAPBOX_TOKEN;
-      const { longitude, latitude } = latest.current.userCoordinate ?? DEFAULT_CENTER;
+      const { longitude, latitude, zoom } = openingView(latest.current.userCoordinate);
       const map = new mapboxgl.Map({
         container: node,
         style: 'mapbox://styles/mapbox/dark-v11',
         center: [longitude, latitude],
-        zoom: 14,
+        zoom,
         attributionControl: false,
       });
       // No zoom buttons: pinch and scroll zoom, and the app's own buttons own that corner
@@ -349,18 +354,6 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
     <View style={styles.fill}>
       <View ref={containerRef} style={styles.map} />
       {state === 'loading' && <ActivityIndicator style={styles.center} size="large" color={MAP_COLORS.streetFree} />}
-      {state === 'failed' && (
-        <View style={[styles.center, styles.failed]}>
-          <Text style={styles.failedText}>{t('map.loadFailed')}</Text>
-          <TouchableOpacity
-            style={styles.retry}
-            onPress={() => { setState('loading'); setAttempt(n => n + 1); }}
-            accessibilityRole="button"
-          >
-            <Text style={styles.retryText}>{t('errors.retry')}</Text>
-          </TouchableOpacity>
-        </View>
-      )}
     </View>
   );
 });
@@ -383,27 +376,5 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '45%',
     alignSelf: 'center',
-  },
-  failed: {
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 24,
-  },
-  failedText: {
-    color: '#fff',
-    fontSize: 15,
-    textAlign: 'center',
-  },
-  retry: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#00E676',
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-  },
-  retryText: {
-    color: '#00E676',
-    fontWeight: '700',
-    fontSize: 14,
   },
 });

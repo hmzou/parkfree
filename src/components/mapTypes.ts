@@ -1,14 +1,22 @@
 import type { Coordinate, ParkingSpot } from '../types';
 import type { TakenSpot } from '../hooks/useSpots';
+import { inRegion } from '../services/geo';
 import type { LineStyle, OverlayInfo } from './mapStyle';
 
 export const DEFAULT_CENTER: Coordinate = { latitude: 45.4215, longitude: -75.6972 };
+
+/** Where the map opens, also when it starts again: on a driver who is in town, otherwise downtown */
+export function openingView(user: Coordinate | null): Coordinate & { zoom: number } {
+  return user && inRegion(user.latitude, user.longitude) ? { ...user, zoom: 16 } : { ...DEFAULT_CENTER, zoom: 14 };
+}
 
 export interface ParkFreeMapViewHandle {
   /** `covered`: pixels at the bottom a card is about to hide, so the point lands above it */
   flyTo: (latitude: number, longitude: number, zoomLevel?: number, covered?: number) => void;
   /** Moves the map only if the point is hidden behind a card covering the bottom `covered` pixels. */
   reveal: (latitude: number, longitude: number, covered: number) => void;
+  /** Starts the map again after it couldn't load */
+  reload: () => void;
 }
 
 /** Street lines plus how they look at this minute */
@@ -41,4 +49,6 @@ export interface ParkFreeMapViewProps {
   onOverlayPress: (info: OverlayInfo) => void;
   onMapMoved: (coord: Coordinate) => void;
   onLongPress: (coord: Coordinate) => void;
+  /** The map can't be drawn, not even our own lines (true), or it can again (false) */
+  onFailedChange: (failed: boolean) => void;
 }
