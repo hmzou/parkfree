@@ -1,16 +1,19 @@
 import {
-  ambassadorLevel,
   guessSignSide,
-  ruleToKind,
-  signReportFeatures,
   signStretch,
   snapToStreet,
   streetBearing,
+} from '../src/services/signs/placement';
+import { blankPlate, encodeSign } from '../src/services/signs/plate';
+import {
+  ambassadorLevel,
+  reportFromData,
   SignReport,
-} from '../src/services/ambassador';
+  signReportFeatures,
+} from '../src/services/signs/reports';
 
 jest.mock('../src/services/firebase', () => ({ db: {} }));
-jest.mock('firebase/firestore', () => ({}));
+jest.mock('firebase/firestore', () => ({ Timestamp: class Timestamp {} }));
 
 // A straight east–west street drawn west → east along latitude 45.42
 const LAT = 45.42;
@@ -63,59 +66,81 @@ describe('guessSignSide', () => {
 });
 
 describe('signStretch', () => {
+  const metresPerDegLng = 111_320 * Math.cos((LAT * Math.PI) / 180);
+  const ends = (stretch: number[][]) => {
+    const lngs = stretch.map(p => p[0]);
+    return [Math.min(...lngs), Math.max(...lngs)];
+  };
+
   it('covers about 30 m either way along the street', () => {
     const snap = snapToStreet(street, { lat: LAT + 0.0001, lng: -75.698 })!;
-    const stretch = signStretch(snap);
-    const lngs = stretch.map(p => p[0]);
-    const metresPerDegLng = 111_320 * Math.cos((LAT * Math.PI) / 180);
-    const length = (Math.max(...lngs) - Math.min(...lngs)) * metresPerDegLng;
-    expect(length).toBeGreaterThan(58);
-    expect(length).toBeLessThan(62);
+    const stretch = signStretch(snap, { side: 'left' });
+    const [west, east] = ends(stretch);
+    expect((east - west) * metresPerDegLng).toBeGreaterThan(58);
+    expect((east - west) * metresPerDegLng).toBeLessThan(62);
     stretch.forEach(([, lat]) => expect(lat).toBeCloseTo(LAT, 5));
+  });
+
+  it('follows the arrow, seen facing the sign', () => {
+    const snap = snapToStreet(street, south)!;
+    // Facing the south curb, east is on your left
+    const [west, east] = ends(signStretch(snap, { side: 'right', arrow: 'left' }));
+    expect(west).toBeCloseTo(-75.699, 5);
+    expect((east - west) * metresPerDegLng).toBeCloseTo(30, 0);
+    // Facing the north curb, east is on your right
+    expect(ends(signStretch(snap, { side: 'left', arrow: 'right' }))[0]).toBeCloseTo(-75.699, 5);
+    expect(ends(signStretch(snap, { side: 'left', arrow: 'left' }))[1]).toBeCloseTo(-75.699, 5);
   });
 
   it('stops at the end of the street', () => {
     const snap = snapToStreet(street, { lat: LAT, lng: -75.6961 })!;
-    const lngs = signStretch(snap).map(p => p[0]);
-    expect(Math.max(...lngs)).toBeLessThanOrEqual(-75.696);
+    expect(ends(signStretch(snap, { side: 'right' }))[1]).toBeLessThanOrEqual(-75.696);
   });
 });
 
 describe('signReportFeatures', () => {
+  const noParking = encodeSign([blankPlate('noParking')]);
+  const twoHours = encodeSign([{ ...blankPlate('parking'), limit: 120 }]);
   const base: SignReport = {
-    id: 'a', userId: 'u', lat: LAT, lng: -75.699, side: 'right', road: 'Bank St', city: 'Ottawa',
-    rule: 'noParking', hours: null, note: '', stretch: [[-75.6993, LAT], [-75.6987, LAT]],
+    id: 'a', by: 'one', lat: LAT, lng: -75.699, side: 'right', road: 'Bank St', city: 'Ottawa',
+    sign: noParking, stretch: [[-75.6993, LAT], [-75.6987, LAT]],
     createdAt: new Date('2026-11-01T10:00:00Z'),
   };
+  const later = new Date('2026-11-05T10:00:00Z');
 
-  it('colours the curb on the photographed side', () => {
+  it('draws the sign on its own curb', () => {
     const [f] = signReportFeatures([base]);
-    expect(f.properties).toMatchObject({ kind: 'noParking', basis: 'ambassador', curb: 1, road: 'Bank St' });
+    expect(f.properties).toMatchObject({ kind: 'sign', basis: 'ambassador', sign: noParking, curb: 1, road: 'Bank St', oneReport: 1 });
     expect(signReportFeatures([{ ...base, side: 'left' }])[0].properties?.curb).toBe(-1);
   });
 
-  it('keeps only the newest report for the same curb', () => {
-    const newer = { ...base, id: 'b', rule: 'timeLimit' as const, hours: 2, createdAt: new Date('2026-11-05T10:00:00Z') };
-    const features = signReportFeatures([base, newer]);
+  it('lets the newest photo of a sign win', () => {
+    const features = signReportFeatures([base, { ...base, id: 'b', by: 'two', sign: twoHours, createdAt: later }]);
     expect(features).toHaveLength(1);
-    expect(features[0].properties).toMatchObject({ kind: 'street', maxstay: '2 h', reportId: 'b' });
+    expect(features[0].properties).toMatchObject({ sign: twoHours, oneReport: 1 });
   });
 
-  it('keeps both sides of the street', () => {
+  it('counts a sign as confirmed only when somebody else read the same', () => {
+    const again = { ...base, id: 'b', lng: base.lng + 0.0001, createdAt: later };
+    expect(signReportFeatures([base, again])[0].properties?.oneReport).toBe(1);
+    expect(signReportFeatures([base, { ...again, by: 'two' }])[0].properties?.oneReport).toBeUndefined();
+  });
+
+  it('keeps both sides of the street and signs farther along', () => {
     expect(signReportFeatures([base, { ...base, id: 'c', side: 'left' }])).toHaveLength(2);
+    expect(signReportFeatures([base, { ...base, id: 'd', lng: base.lng + 0.0004 }])).toHaveLength(2);
+  });
+
+  it('drops reports it cannot read', () => {
+    const data = { ...base, stretch: [{ lng: -75.7, lat: LAT }, { lng: -75.69, lat: LAT }] };
+    expect(reportFromData('a', data)?.sign).toBe(noParking);
+    expect(reportFromData('a', { ...data, sign: 'Z|9' })).toBeNull();
+    expect(reportFromData('a', { ...data, stretch: [] })).toBeNull();
   });
 });
 
-describe('rules and levels', () => {
-  it('maps sign rules to map colours', () => {
-    expect(ruleToKind('free')).toBe('street');
-    expect(ruleToKind('timeLimit')).toBe('street');
-    expect(ruleToKind('paid')).toBe('paid');
-    expect(ruleToKind('permit')).toBe('permitOnly');
-    expect(ruleToKind('noStopping')).toBe('noParking');
-  });
-
-  it('levels up with more signs', () => {
+describe('ambassadorLevel', () => {
+  it('goes up with more signs', () => {
     expect(ambassadorLevel(0)).toEqual({ level: 0, next: 1 });
     expect(ambassadorLevel(3)).toEqual({ level: 1, next: 15 });
     expect(ambassadorLevel(20)).toEqual({ level: 2, next: 50 });

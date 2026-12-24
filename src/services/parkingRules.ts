@@ -18,6 +18,8 @@ import {
 import { haversineMeters } from './geo';
 import { ottawaHoliday } from './holidays';
 import { MeterStatus, meterStatus, parseMeterHours } from './meters';
+import { decodeSign } from './signs/plate';
+import { signVerdict } from './signs/rules';
 
 /** What a driver may do at a pin or on a street line, on top of the city-wide rules. */
 
@@ -189,6 +191,8 @@ export interface StreetProps {
   permit?: unknown;
   /** 1 on the commercial streets where parking stays allowed during a winter ban */
   banExempt?: unknown;
+  /** What a photographed sign says (see signs/plate.ts) */
+  sign?: unknown;
 }
 
 export interface StreetVerdict extends RuleVerdict {
@@ -257,7 +261,13 @@ export function streetVerdict(
   if (props.kind === 'permitOnly') {
     return { level: 'banned', leaveBy: null, allowedFrom: null, notes: [{ key: 'rules.permitOnly' }] };
   }
-  if (props.kind === 'unknown') return { level: 'unclear', leaveBy: null, allowedFrom: null, notes: [] };
+  if (props.kind === 'sign') {
+    const plates = decodeSign(props.sign);
+    if (plates) return signVerdict(plates, city, now, ctx);
+  }
+  if (props.kind === 'unknown' || props.kind === 'sign') {
+    return { level: 'unclear', leaveBy: null, allowedFrom: null, notes: [] };
+  }
   if (props.kind === 'paid' || props.kind === 'free15') {
     // City meters and 15-minute bays exist only in Ottawa
     const ban = ottawaBanEffect(now, ctx);
@@ -287,7 +297,7 @@ export function isFree(verdict: RuleVerdict): boolean {
   return verdict.level === 'ok' || verdict.level === 'limited';
 }
 
-const PARKING_KINDS = new Set<unknown>(['street', 'permit', 'free15', 'paid']);
+const PARKING_KINDS = new Set<unknown>(['street', 'permit', 'free15', 'paid', 'sign']);
 
 /** Can a car be left here for free right now (within the time limit)? */
 export function isFreeNow(props: StreetProps, now: Date, context: RuleContext = {}): boolean {
@@ -306,6 +316,6 @@ export function restsOnDefault(props: StreetProps): boolean {
 export function ruleKey(props: StreetProps): string {
   return [
     props.kind, props.city, props.basis, props.maxstay, props.maxStayHours, props.meter,
-    props.daysInEffect, props.permit ? 1 : 0, props.banExempt,
+    props.daysInEffect, props.permit ? 1 : 0, props.banExempt, props.sign,
   ].map(value => value ?? '').join('|');
 }

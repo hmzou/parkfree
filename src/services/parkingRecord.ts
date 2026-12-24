@@ -3,6 +3,8 @@ import { ParkingRecord, ParkingSession, ParkingSpot } from '../types';
 import { sessionTimes } from './localSession';
 import { prettyRoad } from './nearestStreet';
 import type { StreetVerdict } from './parkingRules';
+import { describePlate } from './signs/describe';
+import { decodeSign } from './signs/plate';
 import { verdictHeadline } from './verdictText';
 
 type PositionInfo = Pick<ParkingRecord, 'positionSource' | 'accuracyMeters' | 'dataAsOf'>;
@@ -25,6 +27,7 @@ export function buildStreetRecord(
     verdict: verdictHeadline(verdict, now),
     leaveBy: verdict.leaveBy?.toISOString() ?? null,
     maxstay: typeof info.maxstay === 'string' ? info.maxstay : null,
+    ...(typeof info.sign === 'string' ? { sign: info.sign } : {}),
     ...position,
     locale: getLocale(),
   };
@@ -107,6 +110,8 @@ export function recordLines(session: ParkingSession, phoneEnds?: Record<string, 
     lines.push({ label: t('record.ruleShown'), value: r.verdict });
     if (r.leaveBy) lines.push({ label: t('record.allowedUntil'), value: formatDateTime(new Date(r.leaveBy)) });
     if (r.maxstay) lines.push({ label: t('record.postedLimit'), value: r.maxstay });
+    const plates = decodeSign(r.sign);
+    if (plates) lines.push({ label: t('record.sign'), value: plates.map(describePlate).join('\n') });
     lines.push({ label: t('record.ruleSource'), value: basisText(r) });
     if (r.dataAsOf) lines.push({ label: t('record.dataAsOf'), value: formatDateTime(new Date(r.dataAsOf)) });
   }

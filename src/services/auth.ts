@@ -37,8 +37,10 @@ import {
   updateProfile,
   type AuthProvider,
 } from 'firebase/auth';
-import { collection, deleteDoc, getDocs, query, where } from 'firebase/firestore';
-import { auth, db } from './firebase';
+import { collection, deleteDoc, doc, getDocsFromServer, query, where } from 'firebase/firestore';
+import * as Crypto from 'expo-crypto';
+import { auth, db, firestoreSessions, withTimeout } from './firebase';
+import { clearPastSessions } from './localSession';
 import { getLocale } from '../i18n';
 
 export type ProviderId = 'google' | 'microsoft' | 'apple';
@@ -205,9 +207,8 @@ function webProvider(id: ProviderId): AuthProvider {
 
 function randomNonce(length = 32): string {
   const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._';
-  let out = '';
-  for (let i = 0; i < length; i++) out += chars[Math.floor(Math.random() * chars.length)];
-  return out;
+  // 64 characters, so every byte maps to one of them evenly
+  return Array.from(Crypto.getRandomValues(new Uint8Array(length)), byte => chars[byte % chars.length]).join('');
 }
 
 class AuthCancelled extends Error {
@@ -240,7 +241,6 @@ async function nativeGoogle(): Promise<NativeCredential> {
 
 async function nativeApple(): Promise<NativeCredential> {
   const AppleAuthentication = require('expo-apple-authentication');
-  const Crypto = require('expo-crypto');
   if (!(await AppleAuthentication.isAvailableAsync())) throw new NotConfigured();
   const rawNonce = randomNonce();
   const hashed = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
@@ -384,20 +384,26 @@ export async function reauthenticate(password?: string): Promise<void> {
 
 /**
  * Delete the account and everything tied to it: parking sessions and records,
- * sign photos and reports. Store rules require in-app account deletion.
+ * sign photos and reports. Store rules require in-app account deletion. Rejects
+ * when something couldn't be removed, with the account still there to try again.
  */
 export async function deleteAccount(): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
-  const uid = user.uid;
-  const owned: [string, string][] = [
-    ['sessions', 'userId'],
-    ['signReports', 'userId'],
-    ['signPhotos', 'userId'],
-  ];
-  for (const [name, field] of owned) {
-    const snap = await getDocs(query(collection(db, name), where(field, '==', uid)));
-    await Promise.all(snap.docs.map(d => deleteDoc(d.ref).catch(() => null)));
+  const mine = async (name: string) => (
+    await withTimeout(getDocsFromServer(query(collection(db, name), where('userId', '==', user.uid))), 'Your data')
+  ).docs;
+  const remove = (name: string, id: string) => withTimeout(deleteDoc(doc(db, name, id)), 'Deleting');
+
+  // Public documents name nobody. The rules find their owner through the private
+  // one that goes with them, so that one has to go last.
+  const parked = await firestoreSessions.fetchActive(user.uid);
+  if (parked) await firestoreSessions.release(parked).catch(err => console.warn('Spot not freed:', err));
+  for (const { id } of await mine('signPhotos')) {
+    await remove('signReports', id);
+    await remove('signPhotos', id);
   }
+  await Promise.all((await mine('sessions')).map(({ id }) => remove('sessions', id)));
+  await clearPastSessions();
   await deleteUser(user);
 }

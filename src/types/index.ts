@@ -73,6 +73,8 @@ export interface ParkingRecord {
   leaveBy: string | null;
   /** Posted limit, if mapped */
   maxstay: string | null;
+  /** What the sign says, when someone photographed it (see signs/plate.ts) */
+  sign?: string;
   /** Where the car's position came from */
   positionSource: 'gps' | 'map';
   /** GPS accuracy in metres when positionSource is gps */
@@ -85,7 +87,6 @@ export interface ParkingRecord {
 }
 
 export interface UserSpotSubmission {
-  submittedBy: string;
   lat: number;
   lng: number;
   type: SpotType;
@@ -105,11 +106,4 @@ export interface DirectionsTarget {
   lat: number;
   lng: number;
   label: string;
-}
-
-export interface OccupancyReport {
-  id: string;
-  spotId: string;
-  userId: string;
-  reportedAt: Date;
 }

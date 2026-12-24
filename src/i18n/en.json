@@ -284,7 +284,8 @@
     "integrityLate": "The phone had no connection at the time. Times marked “phone clock” come from the phone and the server received them later, as shown. The location and rule can't be edited after the record was created.",
     "integrityPhone": "This record exists only on this phone, and its times come from the phone's clock. ParkFree's server has no copy to confirm them.",
     "basisAmbassador": "Photo of the sign by a ParkFree ambassador",
-    "basisDriver": "The sign as the driver read it"
+    "basisDriver": "The sign as the driver read it",
+    "sign": "Sign"
   },
   "account": {
     "title": "Account",
@@ -411,13 +412,14 @@
       "noStopping": "No stopping"
     },
     "hours": "Limit",
-    "notePlaceholder": "Hours or days on the sign (optional), e.g. Mon–Fri 7–9 h",
+    "notePlaceholder": "Hours and days on the sign, e.g. 8 AM - 5 PM MON-FRI",
     "submit": "Colour this curb",
     "privacy": "The photo is stored with your account so the sign can be checked. Your name is never shown on the map.",
     "thanksTitle": "Thanks, ambassador!",
     "thanksBody": "That side of %{road} is now coloured for every ParkFree driver.",
     "another": "Photograph another sign",
-    "backToMap": "Back to the map"
+    "backToMap": "Back to the map",
+    "notUnderstood": "Type only the hours, days and dates on the sign, for example 8 AM - 5 PM MON-FRI. Leave it empty if there are none."
   },
   "verdict": {
     "freeUntil": "Free now · until %{time}",

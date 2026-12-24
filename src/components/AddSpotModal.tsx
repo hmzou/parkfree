@@ -14,7 +14,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useToast } from '../contexts/ToastContext';
 import { t } from '../i18n';
-import { ensureAnonymousAuth, submitUserSpot } from '../services/firebase';
+import { submitUserSpot } from '../services/firebase';
 import { detectCity } from '../services/geo';
 import { Coordinate, SpotType } from '../types';
 import { CloseButton, COLORS } from './ui';
@@ -45,9 +45,7 @@ export const AddSpotModal: React.FC<Props> = ({ coordinate, onClose }) => {
     setSubmitting(true);
     setFailed(false);
     try {
-      const user = await ensureAnonymousAuth();
       await submitUserSpot({
-        submittedBy: user.uid,
         lat: coordinate.latitude,
         lng: coordinate.longitude,
         type: selectedType,
