@@ -7,7 +7,7 @@ Everything the App Store and Google Play ask for, ready to paste.
 | Field | English | Français |
 |---|---|---|
 | App name (≤30) | ParkFree – Ottawa Parking | ParkFree: Stationnement Ottawa |
-| Apple subtitle (≤30) | Free street parking, at a glance | Stationnement gratuit, d'un coup d'œil |
+| Apple subtitle (≤30) | Free street parking near you | Stationnement de rue gratuit |
 | Play short description (≤80) | See where you can park for free in Ottawa — and until when. | Voyez où stationner gratuitement à Ottawa, et jusqu'à quand. |
 | Category | Navigation (Apple) / Maps & Navigation (Play) | |
 | Keywords, Apple (≤100) | parking,free parking,ottawa,gatineau,street parking,meter,park,car,winter ban,reminder | stationnement,gratuit,ottawa,gatineau,parcomètre,rue,voiture,hiver,rappel |
@@ -89,18 +89,32 @@ Content rating questionnaire: Utility/Navigation, no violence, no purchases. Use
 
 ## Apple — App Privacy ("nutrition label")
 
-- Precise Location: App Functionality. Linked to user: Yes if signed in. Tracking: No.
-- Contact Info (Name, Email): App Functionality. Linked to user. No tracking.
-- Photos: App Functionality (sign photos). Linked to user. No tracking.
-- User Content (other): App Functionality. Linked to user if signed in. No tracking.
-- Identifiers (User ID): App Functionality. Linked. No tracking.
-- Data used to track you: none.
-- Before an iPhone release, add what Mapbox's map software collects (location, usage, diagnostics, random identifier), from the same Mapbox FAQ.
-- Sign in with Apple is required by App Review if Google or Microsoft sign-in is offered on iOS.
+Data used to track you: none. Apple shows one list for the app and the software inside it, so tick everything below.
+
+| Data | Whose | Linked to the person | Purpose |
+|---|---|---|---|
+| Precise Location | ParkFree, Mapbox | Yes | App Functionality, Analytics |
+| Coarse Location | Mapbox, Google sign-in | Yes | App Functionality, Analytics |
+| Name, Email Address | ParkFree (accounts), Google sign-in | Yes | App Functionality |
+| Phone Number | Google sign-in | Yes | App Functionality |
+| User ID | ParkFree, Mapbox, Google sign-in | Yes | App Functionality, Analytics |
+| Device ID | Google sign-in | Yes | Analytics |
+| Photos or Videos | ParkFree (sign photos added to the map) | Yes | App Functionality |
+| Other User Content | ParkFree (reports, corrections, feedback) | Yes | App Functionality |
+| Search History | ParkFree (Mapbox finds the addresses people type) | No | App Functionality |
+| Other Usage Data | Mapbox, Google sign-in | Yes | App Functionality, Analytics |
+| Product Interaction | Mapbox | No | App Functionality, Analytics |
+| Performance Data, Other Diagnostic Data | Mapbox | No | App Functionality, Analytics |
+| Other Data Types | Google sign-in | Yes | App Functionality, Analytics |
+
+ParkFree's own part is also declared in the app (`IOS_COLLECTED` in `app.config.ts`). Mapbox and Google declare theirs in their own privacy files (`PrivacyInfo.xcprivacy`, checked in the compiled app on December 24, 2026): read those again when either library is updated.
 
 ## Screenshots needed
 
-- iPhone 6.9" (1320 × 2868) and 6.5" (1284 × 2778): at least 3 each.
+- iPhone with the Dynamic Island, medium size (1179 × 2556 or 1206 × 2622): required, 1 to 10 per language.
+- Large iPhone (1320 × 2868, 1290 × 2796 or 1260 × 2736): optional; Apple scales the medium ones otherwise.
+- iPad: none, the app is for iPhone.
+- iPhone Duo: required from April 2027, together with the iOS 27.1 SDK.
 - Android phone: 2–8 screenshots, 16:9 or 9:16, plus a 1024 × 500 feature graphic.
 
 Suggested shots: (1) the coloured street map, (2) a street card with "Free now · park until…", (3) the nearest-free-street card, (4) parked with the timer running, (5) the paid-parking card.
@@ -121,9 +135,24 @@ Use the app's own email address on both, never a personal one.
 ## Before release — things only the account owner can do
 
 1. **Google Play:** finish developer account setup (identity verification) in Play Console. New personal accounts must run a **closed test with at least 12 testers for 14 days** before they can publish to production.
-2. **Apple:** an active Apple Developer Program membership (US$99/year), then create the app in App Store Connect with bundle ID `com.parkfree.app`.
+2. **Apple:** see [App Store, step by step](#app-store-step-by-step). It starts with a membership (US$99/year).
 3. **Expo:** Done: logged in as `hamzatheapp`; project `@hamzatheapp/parkfree`. The `.env` values are already EAS environment variables.
 4. **Mapbox:** no secret token needed; the SDK downloads without one.
-5. **EAS environment:** done for the `.env` values except `GOOGLE_WEB_CLIENT_ID`, which Google sign-in needs. Update them with `eas env:create --force` if a key changes.
-6. **Sign-in methods:** follow `docs/ACCOUNTS.md` (turn on email/password and Google in Firebase; Microsoft needs an Azure app; Apple needs the Apple Developer membership).
-7. **Firestore rules:** deploy together with the release (`npx firebase-tools deploy --only firestore`). They make the parking record tamper-evident: the server sets the parked and left times, and the location and rule can't be edited afterwards. The record's wording promises this.
+5. **EAS environment:** done, with the Google and Apple sign-in settings. Update them with `eas env:create --force` if a key changes.
+6. **Sign-in methods:** email/password, Google and Apple are on in Firebase; `docs/ACCOUNTS.md` lists what each still needs. Microsoft needs an Azure app.
+7. **Firestore rules:** live since December 24, 2026. Deploy them again with any version that changes them (`npx firebase-tools deploy --only firestore`). They make the parking record tamper-evident: the server sets the parked and left times, and the location and rule can't be edited afterwards. The record's wording promises this.
+
+## App Store, step by step
+
+The app is ready for every iPhone on iOS 16.4 or later (iPhone 8 and newer): permission questions in English and French, privacy file, icon, Sign in with Apple, account deletion in the app, and a layout checked from 320 to 440 points wide. The store version compiles. What is left needs the membership.
+
+1. **Join the Apple Developer Program** (US$99/year) at https://developer.apple.com/programs/enroll or in the Apple Developer app. It needs an Apple Account with two-factor authentication. An individual's legal name is shown as the seller on the App Store.
+2. **App ID:** Certificates, IDs & Profiles → `com.parkfree.app` with **Push Notifications** and **Sign in with Apple**. The first EAS build can create it.
+3. **Apple's key in Firebase**, so that deleting an account also ends its link with Apple: `docs/ACCOUNTS.md`, step 4.
+4. **App Store Connect → New app:** iPhone, English (Canada) with French (Canada) added, bundle ID `com.parkfree.app`, category Navigation, free, Canada only.
+5. **Build and upload:** `npx eas-cli build -p ios --profile production`, then `npx eas-cli submit -p ios`. The free plan covers 15 iPhone builds a month.
+6. **TestFlight:** add an outside group with a public link. Apple reviews the first build; after that anyone with the link can install it (up to 10,000 people, 90 days per build).
+7. **Store page:** texts and App Privacy from this document, age rating, screenshots.
+8. **App Review information:** a test login (never a personal one) and these notes:
+
+   > ParkFree covers Ottawa and Gatineau, Canada. Outside that area the map opens on downtown Ottawa, so everything can be tried from anywhere: tap a coloured street, then "I parked here". No account is needed; signing in keeps the parking history when changing phones. Delete an account in Profile → Account → Delete account. "Scan a sign" reads parking signs on the phone; without a sign nearby, use "Describe the sign without a photo".

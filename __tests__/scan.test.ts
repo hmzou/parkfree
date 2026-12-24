@@ -85,9 +85,9 @@ describe("the City's record of the same block", () => {
   const meter = street({ kind: 'paid', road: 'BANK ST', maxStayHours: '2' });
 
   it('says when the meters agree with the sign', () => {
-    expect(notes('P120$||||', [meter])).toEqual([['same', 'scan.record.paidLimit', '2 h']]);
-    expect(notes('P$||||', [meter])).toEqual([['same', 'scan.record.paidLimit', '2 h']]);
-    expect(notes('P60$||||', [meter])).toEqual([['differs', 'scan.record.paidOther', '2 h']]);
+    expect(notes('P120$||||', [meter])).toEqual([['same', 'scan.record.paidLimit', '2\u00a0h']]);
+    expect(notes('P$||||', [meter])).toEqual([['same', 'scan.record.paidLimit', '2\u00a0h']]);
+    expect(notes('P60$||||', [meter])).toEqual([['differs', 'scan.record.paidOther', '2\u00a0h']]);
   });
 
   it('warns about a pay station the sign does not mention', () => {

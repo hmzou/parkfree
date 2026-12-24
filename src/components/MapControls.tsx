@@ -108,6 +108,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   buttons: {
+    marginLeft: 'auto',
+    maxWidth: '100%',
     alignItems: 'flex-end',
     gap: 10,
   },

@@ -306,7 +306,7 @@ describe('explaining a sign', () => {
 
   it('says it in both languages', () => {
     setLocale('en');
-    expect(describePlate(plate).replace(/\u202f/g, ' '))
+    expect(describePlate(plate).replace(/[\u202f\u00a0]/g, ' '))
       .toBe('No parking · Tue, 8:30 a.m. to 11:30 a.m. · Only from April 1 to December 1 · Except with the permit shown on the sign');
     setLocale('fr');
     expect(describePlate(plate).replace(/[\u202f\u00a0]/g, ' '))

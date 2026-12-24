@@ -40,7 +40,7 @@ export const GlanceCard: React.FC<GlanceProps> = ({ street, fromUser, now, conte
     <TouchableOpacity style={[cardStyles.card, styles.glance]} activeOpacity={0.85} onPress={onPress} accessibilityRole="button">
       <View style={styles.dot} />
       <View style={cardStyles.grow}>
-        <Text style={styles.title} numberOfLines={1}>{freeOn(street)}</Text>
+        <Text style={styles.title} numberOfLines={2}>{freeOn(street)}</Text>
         <Text style={cardStyles.subtitle} numberOfLines={2}>
           {t(fromUser ? 'map.fromYou' : 'map.fromCentre', { distance })} · {streetAnswer(street, now, context)}
         </Text>

@@ -240,8 +240,10 @@ export default function MapScreen() {
 
   // ─── The closest free street ────────────────────────────────────────────────
 
-  const aroundUser = !center || (coordinate !== null && metresApart(center, coordinate) < AT_USER_M);
-  const from = aroundUser ? coordinate : center;
+  const aroundUser = located && (!center || metresApart(center, coordinate) < AT_USER_M);
+  // Without a position the map opens downtown, so answer for there. Not while the phone
+  // is still looking: the downtown street would only flash by.
+  const from = aroundUser ? coordinate : center ?? (locating ? null : DEFAULT_CENTER);
   const fromKey = from && `${from.latitude.toFixed(4)},${from.longitude.toFixed(4)}`;
   const nearest = useMemo(
     () => (from ? nearestFreeStreet(overlays, from, now, rules, filters.confirmedOnly) : null),
@@ -435,7 +437,7 @@ export default function MapScreen() {
           {(!cardView || wide) && (
             <View style={styles.controls} pointerEvents="box-none">
               {/* A card pushes it up into the filters */}
-              {cardView ? <View /> : (
+              {!cardView && (
                 <MapLegend
                   open={legendOpen}
                   onOpenChange={setLegendOpen}
