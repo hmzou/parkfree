@@ -4,7 +4,7 @@
 
 Last updated: December 24, 2026
 
-ParkFree helps drivers find free street parking in Ottawa and Gatineau. This policy explains what the app collects and why. You can use ParkFree without an account. It has no ads and no tracking.
+ParkFree helps drivers find free street parking in Ottawa and Gatineau. This policy explains what the app collects and why. You can use ParkFree without an account. It has no ads, and nothing in it follows you for advertising.
 
 ## What we collect
 
@@ -24,7 +24,7 @@ Your saved car, your language, the map data and the photos you scan without addi
 
 - Google Firebase (database and authentication) stores accounts, sessions, reports and sign photos.
 - If you sign in with Google, Microsoft or Apple, that company confirms who you are.
-- Mapbox draws the map and finds the addresses you type. It receives the text of the search and the area shown on the map. Names of places are searched on your phone.
+- Mapbox draws the map and finds the addresses you type. It receives the text of the search and the area shown on the map. Names of places are searched on your phone. Mapbox's map software also sends Mapbox anonymous usage data while the map is open: your position (if you allow location), a random identifier, your phone's model and system, and how the map is used. Mapbox uses it to run and improve its maps. To stop it, tap the ⓘ button on the map, then **Mapbox Telemetry → Stop participating**.
 - Open-Meteo provides the snow forecast, and Bluesky the City of Ottawa's public notices about winter parking bans. Neither receives your location.
 - GitHub hosts the map data that the app downloads.
 
@@ -53,7 +53,7 @@ Use the contact email on ParkFree's Google Play page. Questions without personal
 
 Dernière mise à jour : 24 décembre 2026
 
-ParkFree aide les conducteurs à trouver du stationnement gratuit dans la rue à Ottawa et à Gatineau. Cette politique explique ce que l'application recueille et pourquoi. Le compte est facultatif. Pas de publicité, pas de pistage.
+ParkFree aide les conducteurs à trouver du stationnement gratuit dans la rue à Ottawa et à Gatineau. Cette politique explique ce que l'application recueille et pourquoi. Le compte est facultatif. Pas de publicité, et rien ne vous suit à des fins publicitaires.
 
 ## Ce que nous recueillons
 
@@ -73,7 +73,7 @@ L'emplacement enregistré de votre voiture, votre langue, les données de la car
 
 - Google Firebase (base de données et authentification) conserve les comptes, les sessions, les signalements et les photos de panneaux.
 - Si vous vous connectez avec Google, Microsoft ou Apple, cette entreprise confirme votre identité.
-- Mapbox dessine la carte et trouve les adresses que vous tapez. Elle reçoit le texte de la recherche et la zone affichée. Les noms de lieux sont cherchés sur votre téléphone.
+- Mapbox dessine la carte et trouve les adresses que vous tapez. Elle reçoit le texte de la recherche et la zone affichée. Les noms de lieux sont cherchés sur votre téléphone. Le logiciel de carte de Mapbox lui envoie aussi des données d'utilisation anonymes pendant que la carte est ouverte : votre position (si vous autorisez la localisation), un identifiant aléatoire, le modèle et le système de votre téléphone, et la façon dont la carte est utilisée. Mapbox s'en sert pour faire fonctionner et améliorer ses cartes. Pour l'arrêter, touchez le bouton ⓘ sur la carte, puis **Télémétrie Mapbox → Arrêter de participer**.
 - Open-Meteo fournit les prévisions de neige, et Bluesky les avis publics de la Ville d'Ottawa sur les interdictions hivernales. Ni l'un ni l'autre ne reçoit votre position.
 - GitHub héberge les données de carte que l'application télécharge.
 

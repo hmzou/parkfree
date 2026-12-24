@@ -72,12 +72,18 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 | Users can request deletion? | Yes, in the app (Profile → Account → Delete account) and at the page below |
 | Account creation | Optional. Email and password, Google; Microsoft and Apple once configured |
 | Delete account URL | `https://github.com/hmzou/parkfree/blob/master/docs/delete-account.md` |
-| Location → Precise location | Collected; app functionality; not shared |
+| Location → Approximate and precise location | Collected (the app, and Mapbox's map software); app functionality, analytics; optional; not shared |
 | Personal info → Name, Email address | Collected if you make an account; account management; optional |
 | Personal info → User IDs | Collected (Firebase user ID); app functionality |
 | Photos | Collected only when a driver adds a sign to the map; app functionality; optional |
 | App activity → Other user-generated content | Collected (reports, corrections, sign reports, feedback); app functionality; optional |
+| App activity → In-app search history | Collected (Mapbox finds the addresses people type); app functionality; optional |
+| App activity → App interactions | Collected by Mapbox's map software; app functionality, analytics; optional |
+| App info and performance → Diagnostics | Collected by Mapbox's map software; analytics; optional |
+| Device or other IDs | Collected by Mapbox's map software (random identifier); app functionality, analytics, security |
 | Used for ads or tracking? | No |
+
+The Mapbox lines follow its own guidance for this form (App Store Privacy FAQ, linked from https://www.mapbox.com/telemetry). People can turn it off with the ⓘ button on the map.
 
 Content rating questionnaire: Utility/Navigation, no violence, no purchases. User-generated content: sign photos are reviewed and are not shown to other users; the map only shows the rule. Target audience: 18+.
 
