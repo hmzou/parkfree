@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.parkfree'
+version = '1.0.0'
+
+android {
+  namespace "com.parkfree.nativecode"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // The bundled version: reads signs without a connection, from the first launch
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

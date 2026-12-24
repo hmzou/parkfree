@@ -1,15 +1,6 @@
-import {
-  detectCity,
-  fetchFreeParkingSpots,
-  nearestFreeSpots,
-  parseOverpassElements,
-  OverpassElement,
-} from '../app/_services/overpass';
-import { ParkingSpot } from '../app/_types';
+import { OverpassElement, parseOverpassElements, runOverpassQuery } from '../scripts/lib/overpass';
 
-// Downtown Ottawa and downtown Gatineau (Hull)
 const OTTAWA = { lat: 45.4215, lon: -75.6972 };
-const GATINEAU = { lat: 45.4765, lon: -75.7013 };
 
 function node(id: number, tags: Record<string, string>, at = OTTAWA): OverpassElement {
   return { type: 'node', id, lat: at.lat, lon: at.lon + id * 0.001, tags: { amenity: 'parking', ...tags } };
@@ -96,13 +87,13 @@ describe('parseOverpassElements', () => {
   });
 });
 
-describe('fetchFreeParkingSpots', () => {
+describe('runOverpassQuery', () => {
   const realFetch = global.fetch;
   // Fresh module per test: the service remembers which mirror answered last
-  let fetchSpots: typeof fetchFreeParkingSpots;
+  let runQuery: typeof runOverpassQuery;
   beforeEach(() => {
     jest.isolateModules(() => {
-      fetchSpots = require('../app/_services/overpass').fetchFreeParkingSpots;
+      runQuery = require('../scripts/lib/overpass').runOverpassQuery;
     });
   });
   afterEach(() => { global.fetch = realFetch; });
@@ -116,9 +107,9 @@ describe('fetchFreeParkingSpots', () => {
       .mockResolvedValueOnce(okResponse([node(1, { fee: 'no' })]));
     global.fetch = fetchMock;
 
-    const spots = await fetchSpots(OTTAWA.lat, OTTAWA.lon);
+    const elements = await runQuery('query');
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(spots.map(s => s.id)).toEqual(['osm_node_1']);
+    expect(elements.map(element => element.id)).toEqual([1]);
   });
 
   it('starts the next request at the mirror that answered', async () => {
@@ -127,8 +118,8 @@ describe('fetchFreeParkingSpots', () => {
       .mockResolvedValue(okResponse([]));
     global.fetch = fetchMock;
 
-    await fetchSpots(OTTAWA.lat, OTTAWA.lon);
-    await fetchSpots(OTTAWA.lat, OTTAWA.lon);
+    await runQuery('query');
+    await runQuery('query');
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(fetchMock.mock.calls[2][0]).toBe(fetchMock.mock.calls[1][0]);
   });
@@ -139,7 +130,7 @@ describe('fetchFreeParkingSpots', () => {
       .mockResolvedValueOnce(okResponse([]));
     global.fetch = fetchMock;
 
-    await expect(fetchSpots(OTTAWA.lat, OTTAWA.lon)).resolves.toEqual([]);
+    await expect(runQuery('query')).resolves.toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -149,51 +140,25 @@ describe('fetchFreeParkingSpots', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce({ ok: false, status: 504 } as Response);
 
-    await expect(fetchSpots(OTTAWA.lat, OTTAWA.lon)).rejects.toThrow('Overpass API error: 504');
-  });
-});
-
-describe('nearestFreeSpots', () => {
-  const origin = parseOverpassElements([node(1, { fee: 'no' })])[0];
-
-  function at(id: string, ruleLevel?: 'banned'): ParkingSpot {
-    return { ...origin, id, rule: ruleLevel
-      ? { level: ruleLevel, leaveBy: null, allowedFrom: null, notes: [] }
-      : undefined };
-  }
-
-  it('skips occupied and currently banned spots', () => {
-    const spots = [
-      { ...at('busy'), occupied: true },
-      at('banned', 'banned'),
-      at('open'),
-    ];
-    expect(nearestFreeSpots(spots, origin.lat, origin.lng, 3).map(s => s.id)).toEqual(['open']);
-  });
-});
-
-describe('detectCity', () => {
-  it('labels Ottawa and Gatineau', () => {
-    expect(detectCity(OTTAWA.lat, OTTAWA.lon)).toBe('Ottawa');
-    expect(detectCity(GATINEAU.lat, GATINEAU.lon)).toBe('Gatineau');
+    await expect(runQuery('query', { rounds: 1 })).rejects.toThrow("OpenStreetMap didn't answer: HTTP 504");
   });
 
-  // Downtown Ottawa sits inside a naive Gatineau bounding box, so these guard
-  // against labelling by box overlap instead of by river side.
-  it.each([
-    ['Parliament Hill', 45.4236, -75.7009, 'Ottawa'],
-    ['ByWard Market', 45.4289, -75.6920, 'Ottawa'],
-    ['Rockcliffe Park', 45.4520, -75.6800, 'Ottawa'],
-    ['Orléans', 45.4700, -75.5200, 'Ottawa'],
-    ['Kanata', 45.3100, -75.9100, 'Ottawa'],
-    ['Aylmer', 45.3960, -75.8450, 'Gatineau'],
-    ['Gatineau sector', 45.4900, -75.6500, 'Gatineau'],
-    ['Canadian Museum of History', 45.4300, -75.7090, 'Gatineau'],
-  ])('%s is in %s', (_name, lat, lng, city) => {
-    expect(detectCity(lat, lng)).toBe(city);
+  it('starts over after every mirror failed', async () => {
+    const fetchMock = jest.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    global.fetch = fetchMock;
+    await expect(runQuery('query', { rounds: 1 })).rejects.toThrow();
+    const mirrors = fetchMock.mock.calls.length;
+    fetchMock.mockResolvedValue(okResponse([node(7, {})])).mockClear();
+    for (let i = 0; i < mirrors; i++) fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(runQuery('query', { rounds: 2, pauseMs: 0 })).resolves.toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(mirrors + 1);
   });
 
-  it('returns Unknown elsewhere', () => {
-    expect(detectCity(43.6532, -79.3832)).toBe('Unknown');
+  it('does not take a cut-off answer for a complete one', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true, status: 200,
+      json: async () => ({ elements: [], remark: 'runtime error: Query timed out in "query" at line 3' }),
+    } as Response);
+    await expect(runQuery('query', { rounds: 1 })).rejects.toThrow('timed out');
   });
 });

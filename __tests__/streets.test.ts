@@ -1,0 +1,152 @@
+import { OTHER_SIDE } from '../scripts/curbs';
+import {
+  fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets,
+} from '../scripts/lib/streets';
+import { street } from './support/lines';
+
+const DEFAULT = { kind: 'street', basis: 'default', city: 'Ottawa' };
+const UNCHECKED = { kind: 'unknown', city: 'Ottawa' };
+const describeAll = (streets: GeoJSON.Feature[]) => streets.map(({ properties }) => properties);
+
+describe('road names', () => {
+  it('takes the official name of the road a line follows', () => {
+    const roads = [street({ road: 'av. Third Ave.' }, [0, 0], [200, 0]), street({ road: 'rue Bank St.' }, [100, -200], [100, 200])];
+    const [unnamed, longForm, other, meters] = describeAll(nameFromRoads([
+      street({ kind: 'street' }, [0, 4], [200, 4]),
+      street({ kind: 'street', road: 'Third Avenue' }, [0, 4], [200, 4]),
+      // A lane beside the road keeps its own name
+      street({ kind: 'street', road: 'Glebe Lane' }, [0, 6], [200, 6]),
+      street({ kind: 'paid', road: 'BANK' }, [115, -150], [115, 150]),
+    ], roads));
+    expect(unnamed?.road).toBe('av. Third Ave.');
+    expect(longForm?.road).toBe('av. Third Ave.');
+    expect(other?.road).toBe('Glebe Lane');
+    expect(meters?.road).toBe('rue Bank St.');
+  });
+
+  it('leaves a line that only crosses named roads without a name', () => {
+    const roads = [street({ road: 'BANK ST' }, [100, -200], [100, 200])];
+    expect(nameFromRoads([street({ kind: 'street' }, [0, 0], [200, 0])], roads)[0].properties?.road).toBeUndefined();
+  });
+});
+
+describe('permit areas', () => {
+  const area = [street({ area: 'Glebe', areaFr: 'Glebe' }, [0, 0], [200, 0]), street({ area: 'Hintonburg', areaFr: 'Hintonburg (fr)' }, [0, 500], [200, 500])];
+
+  it('names the area on the streets inside it', () => {
+    const [inside, french, outside] = describeAll(markPermitAreas([
+      street(DEFAULT, [0, 2], [200, 2]),
+      street({ ...DEFAULT, basis: 'osm', curb: 1 }, [0, 498], [200, 498]),
+      street(DEFAULT, [0, 100], [200, 100]),
+    ], area));
+    expect(inside).toEqual({ ...DEFAULT, permit: 'Glebe' });
+    expect(french).toMatchObject({ basis: 'osm', permit: 'Hintonburg', permitFr: 'Hintonburg (fr)' });
+    expect(outside).toEqual(DEFAULT);
+  });
+
+  it('answers a bigger road nobody checked, but not a sign that could not be read', () => {
+    const [road, sign, banned] = describeAll(markPermitAreas([
+      street(UNCHECKED, [0, 2], [200, 2]),
+      street({ ...UNCHECKED, basis: 'osm', curb: 1 }, [0, 2], [200, 2]),
+      street({ kind: 'noParking', basis: 'osm', curb: 1 }, [0, 2], [200, 2]),
+    ], area));
+    expect(road).toEqual({ kind: 'street', basis: 'permit', city: 'Ottawa', permit: 'Glebe' });
+    expect(sign).toEqual({ ...UNCHECKED, basis: 'osm', curb: 1 });
+    expect(banned?.permit).toBeUndefined();
+  });
+});
+
+describe('winter bans', () => {
+  it('marks the blocks where cars may stay', () => {
+    const exempt = [street({}, [0, 0], [200, 0])];
+    const [open, elsewhere, banned] = describeAll(markBanExempt([
+      street({ kind: 'paid' }, [0, 8], [200, 8]),
+      street({ kind: 'paid' }, [0, 100], [200, 100]),
+      street({ kind: 'noParking' }, [0, 0], [200, 0]),
+    ], exempt));
+    expect(open).toEqual({ kind: 'paid', banExempt: 1 });
+    expect(elsewhere).toEqual({ kind: 'paid' });
+    expect(banned).toEqual({ kind: 'noParking' });
+  });
+});
+
+describe('one answer per curb', () => {
+  it('replaces the default rule where somebody mapped the curbs', () => {
+    const curbs = [
+      street({ kind: 'noParking', basis: 'osm', curb: -1 }, [0, 3], [200, 3]),
+      street({ kind: 'street', basis: 'osm', curb: 1 }, [0, 3], [200, 3]),
+    ];
+    const roads = [street(DEFAULT, [0, 0], [200, 0]), street(DEFAULT, [200, 0], [500, 0])];
+    expect(describeAll(onePerCurb(curbs, roads, []))).toEqual([DEFAULT, curbs[0].properties, curbs[1].properties]);
+  });
+
+  it('never shows a block with meters as free too', () => {
+    const paid = street({ kind: 'paid', curb: 1 }, [0, 10], [200, 10]);
+    const kept = onePerCurb(
+      [street({ kind: 'street', basis: 'osm', curb: 1 }, [0, 0], [200, 0]), street({ kind: 'noParking', basis: 'osm', curb: -1 }, [0, 0], [200, 0])],
+      [street(DEFAULT, [0, 0], [200, 0]), street(UNCHECKED, [0, 0], [200, 0])],
+      [paid],
+    );
+    expect(describeAll(kept).map(own => own?.kind)).toEqual(['noParking', 'paid']);
+  });
+
+  it('keeps a road nobody checked out of the way of any answer, and shows it elsewhere', () => {
+    const roads = [street(UNCHECKED, [0, 0], [200, 0]), street(UNCHECKED, [200, 0], [400, 0])];
+    const curbs = [street({ kind: 'noParking', basis: 'osm', curb: 1 }, [0, 0], [200, 0])];
+    expect(describeAll(onePerCurb(curbs, roads, []))).toEqual([UNCHECKED, curbs[0].properties]);
+  });
+});
+
+describe('parking lanes that belong to somebody', () => {
+  it('only calls a mapped curb free on a public street', () => {
+    const roads = [street(DEFAULT, [0, 0], [200, 0]), street({ kind: 'noParking', city: 'Ottawa' }, [0, 300], [200, 300])];
+    const lane = { kind: 'street', basis: 'osm', curb: 1 };
+    const kept = onPublicStreets([
+      street({ ...lane, road: 'Third Avenue' }, [0, 3], [200, 3]),
+      street({ ...lane, road: 'University Drive' }, [0, 100], [200, 100]),
+      street({ ...lane, road: 'Parkway' }, [0, 300], [200, 300]),
+      street({ ...lane, kind: 'noParking', road: 'Private Lane' }, [0, 100], [200, 100]),
+    ], roads);
+    expect(describeAll(kept).map(own => own?.road)).toEqual(['Third Avenue', 'Private Lane']);
+  });
+});
+
+describe('streets mapped on one side only', () => {
+  const curb = (properties = {}) => street({ kind: OTHER_SIDE, basis: 'osm', curb: -1, road: 'Third Avenue', city: 'Ottawa', ...properties }, [0, 2], [200, 2]);
+
+  it('gives the other side what the city says about the road', () => {
+    const local = [street({ ...DEFAULT, road: 'THIRD AVE' }, [0, 0], [200, 0])];
+    expect(describeAll(fillOtherSides([curb()], local))).toEqual([{ ...DEFAULT, road: 'THIRD AVE', curb: -1 }]);
+    const bigger = [street({ ...UNCHECKED, road: 'BANK ST' }, [0, 0], [200, 0])];
+    expect(describeAll(fillOtherSides([curb()], bigger))).toEqual([{ ...UNCHECKED, road: 'BANK ST', curb: -1 }]);
+  });
+
+  it('says nothing where the city has no such road, or never allows parking', () => {
+    expect(fillOtherSides([curb()], [])).toEqual([]);
+    expect(fillOtherSides([curb()], [street({ kind: 'noParking' }, [0, 0], [200, 0])])).toEqual([]);
+  });
+
+  it('leaves mapped sides alone', () => {
+    const mapped = street({ kind: 'street', basis: 'osm', curb: 1 }, [0, 2], [200, 2]);
+    expect(fillOtherSides([mapped], [])).toEqual([mapped]);
+  });
+});
+
+describe('joinBlocks', () => {
+  it('joins blocks of a street that say the same', () => {
+    const blocks = joinBlocks([
+      street({ ...DEFAULT, road: 'THIRD AVE' }, [0, 0], [100, 0]),
+      street({ road: 'THIRD AVE', ...DEFAULT }, [100, 0], [200, 0]),
+      street({ ...DEFAULT, road: 'THIRD AVE', permit: 'Glebe' }, [200, 0], [300, 0]),
+    ]);
+    expect(blocks.map(({ geometry }) => geometry.type)).toEqual(['MultiLineString', 'LineString']);
+  });
+
+  it('keeps unnamed lines apart and drops lines without length', () => {
+    expect(joinBlocks([
+      street(DEFAULT, [0, 0], [100, 0]),
+      street(DEFAULT, [0, 500], [100, 500]),
+      street(DEFAULT, [0, 0], [0.1, 0]),
+    ])).toHaveLength(2);
+  });
+});

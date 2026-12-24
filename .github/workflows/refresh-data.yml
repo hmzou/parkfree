@@ -1,8 +1,9 @@
 name: Refresh parking data
 
-# Rebuilds assets/data/parkfree-data.json from OpenStreetMap and City of Ottawa
-# open data. Installed apps download the committed file from
-# raw.githubusercontent.com, so new spots reach users without a release.
+# Rebuilds assets/data/parkfree-data.json from OpenStreetMap and the open data
+# of both cities. Installed apps download the committed file from
+# raw.githubusercontent.com, so new data reaches drivers without a release.
+# Nothing is published when a source is down or the new file fails its test.
 on:
   schedule:
     - cron: '0 9 * * 1'
@@ -14,14 +15,16 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run build:data
+      - run: npx jest bundledData datasetCodec
       - name: Commit updated data
         run: |
           git config user.name "github-actions[bot]"

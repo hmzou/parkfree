@@ -1,90 +1,44 @@
-# ParkFree — Setup Guide
+# Setup
 
-## 1. Install dependencies
+## Keys
 
-```bash
-cd ParkFree
-npm install
-```
+Copy `.env.example` to `.env`.
 
-## 2. Fill in environment variables
+- **Mapbox:** a public token (`pk.…`) from https://account.mapbox.com in `MAPBOX_ACCESS_TOKEN`.
+- **Firebase:** a project with Firestore and anonymous sign-in, and its web app values in the `FIREBASE_…` lines. Email, Google, Microsoft and Apple sign-in: [docs/ACCOUNTS.md](docs/ACCOUNTS.md).
 
-Copy `.env.example` to `.env` and fill in your keys:
+Deploy the database rules and indexes together with the app version that needs them:
 
 ```bash
-cp .env.example .env
+npx firebase-tools deploy --only firestore
 ```
 
-### Mapbox
-1. Sign up at https://account.mapbox.com
-2. Create a **public token** (`pk.xxx`) — paste into `MAPBOX_ACCESS_TOKEN`
-3. Create a **secret token** (`sk.xxx`) with `Downloads:Read` scope for the native SDK download in `app.config.ts`
-
-### Firebase
-1. Go to https://console.firebase.google.com
-2. Create a project (free Spark plan)
-3. Enable **Authentication → Anonymous** sign-in
-4. Enable **Firestore Database** in production mode
-5. Copy Web App config values into your `.env`
-6. Deploy Firestore rules: `firebase deploy --only firestore:rules`
-7. Deploy Firestore indexes: `firebase deploy --only firestore:indexes`
-
-## 3. Run the app
+## Phones
 
 ```bash
-# iOS Simulator (requires macOS + Xcode)
-npx expo run:ios
-
-# Android Emulator
-npx expo run:android
-
-# Expo Go (limited — Mapbox won't work without a dev build)
-npx expo start
+npm run android
+npm run ios
 ```
 
-> **Note:** `@rnmapbox/maps` requires a **development build** (not Expo Go).
-> Use `npx expo run:ios` or `npx expo run:android` for the full experience.
-
-## 4. Create a dev build (recommended)
+Both make a development build with the native code, which needs Android Studio or Xcode. Without them, build in the cloud:
 
 ```bash
-npm install -g eas-cli
-eas login
-eas build --profile development --platform ios
+npx eas-cli build --profile development --platform android
 ```
 
-## 5. Admin — verifying user-submitted spots
+## A local database
 
-User-submitted spots have `verified: false` and won't appear on the map until approved.
-To verify a spot, go to your Firebase Console → Firestore → `user_spots` collection
-and set `verified: true` on the document.
+To try things without touching the real one, start the Firebase emulators and point the web app at them:
 
-## Project structure
-
+```bash
+npx firebase-tools emulators:start --project demo-parkfree --only auth,firestore
+FIREBASE_PROJECT_ID=demo-parkfree FIREBASE_API_KEY=demo-key EXPO_PUBLIC_FIREBASE_EMULATOR=127.0.0.1:8085 npm run web
 ```
-app/
-  (tabs)/
-    index.tsx       ← Map screen (main)
-    profile.tsx     ← Language toggle + session info
-  components/
-    ParkFreeMapView.tsx
-    SpotPin.tsx
-    BottomSheet.tsx
-    TimerBar.tsx
-    DirectionsModal.tsx
-    AddSpotModal.tsx
-  hooks/
-    useLocation.ts
-    useSpots.ts
-    useSession.ts
-    useTimer.ts
-  services/
-    firebase.ts
-    overpass.ts
-    notifications.ts
-  types/index.ts
-  i18n/
-    en.json
-    fr.json
-    index.ts
-```
+
+## Checking what drivers send
+
+In the Firebase console, under Firestore:
+
+- `user_spots`: a new spot appears on the map once `verified` is `true`.
+- `mapCorrections`: streets that drivers say have the wrong colour.
+- `signReports`: what scanned signs say; the photo is in `signPhotos` under the same id. Delete the report first, then the photo.
