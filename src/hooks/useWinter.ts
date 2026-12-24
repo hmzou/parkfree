@@ -6,6 +6,8 @@ import { fetchSnowForecast, SnowDay, winterRuleContext, winterStatus, WinterStat
 
 const NOTICES_EVERY_MS = 15 * 60_000;
 const FORECAST_EVERY_MS = 60 * 60_000;
+/** Without an answer, ask again soon: a phone often starts with no signal, and a ban means a tow. */
+const RETRY_MS = 60_000;
 /** After this long without an answer, an old "no ban" is no longer worth trusting. */
 const NOTICES_EXPIRE_MS = 2 * 60 * 60_000;
 
@@ -17,6 +19,7 @@ let forecast: Reading<SnowDay[]> | null = null;
 let updating: Promise<void> | null = null;
 
 const isStale = (reading: Reading<unknown> | null, ms: number) => !reading || Date.now() - reading.readAt > ms;
+const untilNextCheck = () => Math.max(RETRY_MS, notices ? notices.readAt + NOTICES_EVERY_MS - Date.now() : 0);
 
 function update(): Promise<void> {
   updating ??= Promise.all([
@@ -50,13 +53,20 @@ export function useWinter(now: Date): Winter {
   useEffect(() => {
     if (!inSeason) return;
     let cancelled = false;
-    const check = () => { void update().then(() => { if (!cancelled) setChecks(n => n + 1); }); };
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      void update().then(() => {
+        if (cancelled) return;
+        setChecks(n => n + 1);
+        clearTimeout(timer);
+        timer = setTimeout(check, untilNextCheck());
+      });
+    };
     check();
-    const timer = setInterval(check, NOTICES_EVERY_MS);
     const appState = AppState.addEventListener('change', state => { if (state === 'active') check(); });
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      clearTimeout(timer);
       appState.remove();
     };
   }, [inSeason]);

@@ -1,4 +1,4 @@
-import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
+import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import MapboxGL from '@rnmapbox/maps';
 import type { MapState, ShapeSource as ShapeSourceType } from '@rnmapbox/maps';
@@ -13,7 +13,7 @@ import {
   pointGeoJSON,
   STREET_MIN_ZOOM,
 } from './mapStyle';
-import { DEFAULT_CENTER, ParkFreeMapViewHandle, ParkFreeMapViewProps, StreetLayer } from './mapTypes';
+import { openingView, ParkFreeMapViewHandle, ParkFreeMapViewProps, StreetLayer } from './mapTypes';
 
 export type { ParkFreeMapViewHandle } from './mapTypes';
 
@@ -71,6 +71,7 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
   onOverlayPress,
   onMapMoved,
   onLongPress,
+  onFailedChange,
 }, ref) {
   const mapRef = useRef<MapboxGL.MapView>(null);
   const cameraRef = useRef<MapboxGL.Camera>(null);
@@ -78,6 +79,7 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
   const heightRef = useRef(0);
   const settleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openedRef = useRef(false);
+  const [attempt, setAttempt] = useState(0);
 
   useImperativeHandle(ref, () => ({
     flyTo: (latitude, longitude, zoomLevel = 15, covered = 0) => {
@@ -98,13 +100,17 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
         });
       });
     },
-  }), []);
+    reload: () => {
+      onFailedChange(false);
+      setAttempt(n => n + 1);
+    },
+  }), [onFailedChange]);
 
   const defaultCamera = useMemo(() => {
-    const { longitude, latitude } = userCoordinate ?? DEFAULT_CENTER;
-    return { centerCoordinate: [longitude, latitude] as [number, number], zoomLevel: 14 };
+    const { longitude, latitude, zoom } = openingView(userCoordinate);
+    return { centerCoordinate: [longitude, latitude] as [number, number], zoomLevel: zoom };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only where the map opens
-  }, []);
+  }, [attempt]);
 
   const taken = useMemo(() => buildTakenGeoJSON(takenSpots), [takenSpots]);
   const car = useMemo(() => pointGeoJSON(parkedCar), [parkedCar]);
@@ -166,10 +172,14 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
   return (
     <View style={styles.fill} onLayout={event => { heightRef.current = event.nativeEvent.layout.height; }}>
       <MapboxGL.MapView
+        key={attempt}
         ref={mapRef}
         style={styles.fill}
         styleURL={MapboxGL.StyleURL.Dark}
         onMapIdle={handleMapIdle}
+        // Without the style nothing is drawn. A missing tile only leaves a gap.
+        onMapLoadingError={error => { if (error?.type === 'style') onFailedChange(true); }}
+        onDidFinishLoadingStyle={() => onFailedChange(false)}
         onLongPress={handleLongPress}
         compassEnabled
         compassFadeWhenNorth

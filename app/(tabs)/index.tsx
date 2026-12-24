@@ -89,6 +89,7 @@ export default function MapScreen() {
   const cityLots = useCityLots();
 
   const mapRef = useRef<ParkFreeMapViewHandle>(null);
+  const [mapFailed, setMapFailed] = useState(false);
   const [center, setCenter] = useState<Coordinate | null>(null);
   const [filters, setFilters] = useState<MapFilters>({ freeNow: false, confirmedOnly: false, showTaken: true });
   const [showLayers, setShowLayers] = useState(true);
@@ -134,10 +135,12 @@ export default function MapScreen() {
   // Once, when the first position arrives. Someone who already opened something keeps their view.
   const centredRef = useRef(false);
   useEffect(() => {
-    if (!coordinate || centredRef.current) return;
+    // A map that couldn't load has forgotten where it was sent
+    if (mapFailed) centredRef.current = false;
+    if (!coordinate || mapFailed || centredRef.current) return;
     centredRef.current = true;
     if (located && !card) mapRef.current?.flyTo(coordinate.latitude, coordinate.longitude, 16);
-  }, [coordinate, located, card]);
+  }, [coordinate, located, card, mapFailed]);
 
   const turnOnLocation = useCallback(() => {
     // A phone asks once; after a "no" only its settings can change the answer
@@ -391,6 +394,7 @@ export default function MapScreen() {
           onOverlayPress={handleOverlayPress}
           onMapMoved={setCenter}
           onLongPress={setAddSpotAt}
+          onFailedChange={setMapFailed}
         />
 
         <View style={[styles.top, { top: insets.top + 8 }, wide && styles.topWide]} pointerEvents="box-none">
@@ -408,8 +412,17 @@ export default function MapScreen() {
             onStayFor={() => setFindingStay(true)}
             onFindCar={car && !session ? findCar : undefined}
           />
+          {mapFailed && (
+            <Banner
+              icon="map-outline"
+              tone="warn"
+              text={t('map.loadFailed')}
+              actionLabel={t('errors.retry')}
+              onPress={() => mapRef.current?.reload()}
+            />
+          )}
           {/* The timer needs the room more, and by then the map shows the car */}
-          {!coordinate && !locating && !session && (permissionStatus === 'granted' ? (
+          {!mapFailed && !coordinate && !locating && !session && (permissionStatus === 'granted' ? (
             // The browser or the phone still refuses: say so instead of pretending you're downtown
             <Banner
               icon="warning-outline"
@@ -426,7 +439,7 @@ export default function MapScreen() {
               onPress={turnOnLocation}
             />
           ))}
-          {coordinate && !located && <Banner icon="earth-outline" text={t('map.outsideArea')} />}
+          {!mapFailed && coordinate && !located && <Banner icon="earth-outline" text={t('map.outsideArea')} />}
           <WinterBanner
             status={winter}
             checked={winterChecked}
