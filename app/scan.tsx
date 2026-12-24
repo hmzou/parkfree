@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { RulePanel } from '../src/components/RulePanel';
 import { AddToMap } from '../src/components/scan/AddToMap';
 import { PlateCard } from '../src/components/scan/PlateCard';
 import { SignGuide } from '../src/components/scan/SignGuide';
-import { Button, cardStyles, CloseButton, COLORS, KeyboardSafe } from '../src/components/ui';
+import { Button, cardStyles, CloseButton, COLORS, ScrollScreen } from '../src/components/ui';
 import { useLocale } from '../src/contexts/LocaleContext';
 import { useSessionContext } from '../src/contexts/SessionContext';
 import { useDataset } from '../src/hooks/useDataset';
@@ -152,11 +152,8 @@ export default function ScanScreen() {
   // Another photo comes first: reading the sign is the app's job, not the driver's
   const question = unclear.some(isTooFar) ? 'closer' : unclear.some(plate => ruleOf(plate) === null) ? 'pick' : 'check';
   return (
-    <KeyboardSafe style={styles.root}>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 }]}
-        keyboardShouldPersistTaps="handled"
-      >
+    <>
+      <ScrollScreen contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
         <View style={styles.header}>
           <Text style={styles.title} accessibilityRole="header">{t('scan.title')}</Text>
           <CloseButton onPress={close} />
@@ -254,19 +251,16 @@ export default function ScanScreen() {
         )}
 
         <Button label={t('scan.guide.open')} icon="book-outline" onPress={() => setGuideOpen(true)} />
-      </ScrollView>
+      </ScrollScreen>
       <SignGuide visible={guideOpen} province={province} onClose={() => setGuideOpen(false)} />
-    </KeyboardSafe>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
   content: {
     paddingHorizontal: 16,
+    paddingTop: 12,
     gap: 12,
     width: '100%',
     maxWidth: 560,

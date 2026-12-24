@@ -4,17 +4,15 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FeedbackModal } from '../../src/components/FeedbackModal';
 import { LegendRow } from '../../src/components/MapLegend';
 import { legendItems } from '../../src/components/mapStyle';
-import { Button, COLORS } from '../../src/components/ui';
+import { Button, COLORS, ScrollScreen } from '../../src/components/ui';
 import { useAuth } from '../../src/contexts/AuthContext';
 import { useLocale } from '../../src/contexts/LocaleContext';
 import { useSessionContext } from '../../src/contexts/SessionContext';
@@ -58,7 +56,6 @@ function Choices<T extends string | number>({ options, value, onChange }: {
 }
 
 export default function ProfileScreen() {
-  const insets = useSafeAreaInsets();
   const { userId, session } = useSessionContext();
   const { locale, setLocale } = useLocale();
   const warnMinutes = useWarnMinutes();
@@ -92,14 +89,7 @@ export default function ProfileScreen() {
   }, [userId, session?.id]);
 
   return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={[
-        styles.content,
-        { paddingTop: insets.top + 16 },
-      ]}
-      showsVerticalScrollIndicator={false}
-    >
+    <ScrollScreen contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Text style={styles.screenTitle} accessibilityRole="header">{t('profile.title')}</Text>
 
       {/* Account card */}
@@ -234,17 +224,14 @@ export default function ProfileScreen() {
           onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_URL)}
         />
       </View>
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: '#0A0A0A',
-  },
   content: {
     paddingHorizontal: 20,
+    paddingTop: 16,
     paddingBottom: 32,
     gap: 16,
     width: '100%',

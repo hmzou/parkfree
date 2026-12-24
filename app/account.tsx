@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,7 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardSafe } from '../src/components/ui';
+import { ScrollScreen } from '../src/components/ui';
 import { t } from '../src/i18n';
 import { useLocale } from '../src/contexts/LocaleContext';
 import { useAuth } from '../src/contexts/AuthContext';
@@ -164,11 +163,7 @@ export default function AccountScreen() {
   if (account) {
     const usesPassword = account.providers.includes('password');
     return (
-      <ScrollView
-        style={styles.root}
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 }]}
-        keyboardShouldPersistTaps="handled"
-      >
+      <ScrollScreen contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
         {header}
         <View style={styles.card}>
           <View style={styles.avatar}>
@@ -292,7 +287,7 @@ export default function AccountScreen() {
             )}
           </TouchableOpacity>
         </View>
-      </ScrollView>
+      </ScrollScreen>
     );
   }
 
@@ -354,128 +349,122 @@ export default function AccountScreen() {
   const switchMode = (m: Mode) => { setMode(m); setError(null); setInfo(null); };
 
   return (
-    <KeyboardSafe style={styles.root}>
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 32 }]}
-        keyboardShouldPersistTaps="handled"
-      >
-        {header}
+    <ScrollScreen contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
+      {header}
 
-        {mode === 'start' && (
-          <>
-            <Ionicons name="person-circle-outline" size={64} color="#00E676" style={{ alignSelf: 'center' }} />
-            <Text style={styles.title}>{t('account.startTitle')}</Text>
-            <View style={styles.benefits}>
-              {(['benefitSync', 'benefitRecords', 'benefitAmbassador'] as const).map(k => (
-                <View key={k} style={styles.benefitRow}>
-                  <Ionicons name="checkmark-circle" size={18} color="#00E676" />
-                  <Text style={styles.benefitText}>{t(`account.${k}`)}</Text>
-                </View>
-              ))}
-            </View>
-            {providers.map(id => (
-              <TouchableOpacity
-                key={id}
-                style={[styles.providerBtn, { backgroundColor: PROVIDER_STYLE[id].bg }]}
-                onPress={() => onProvider(id)}
-                disabled={busy !== null}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-              >
-                {busy === id ? <ActivityIndicator color={PROVIDER_STYLE[id].fg} /> : (
-                  <>
-                    <Ionicons name={PROVIDER_STYLE[id].icon} size={20} color={PROVIDER_STYLE[id].fg} />
-                    <Text style={[styles.providerText, { color: PROVIDER_STYLE[id].fg }]}>
-                      {t('account.continueWith', { provider: t(`account.provider.${id}`) })}
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
+      {mode === 'start' && (
+        <>
+          <Ionicons name="person-circle-outline" size={64} color="#00E676" style={{ alignSelf: 'center' }} />
+          <Text style={styles.title}>{t('account.startTitle')}</Text>
+          <View style={styles.benefits}>
+            {(['benefitSync', 'benefitRecords', 'benefitAmbassador'] as const).map(k => (
+              <View key={k} style={styles.benefitRow}>
+                <Ionicons name="checkmark-circle" size={18} color="#00E676" />
+                <Text style={styles.benefitText}>{t(`account.${k}`)}</Text>
+              </View>
             ))}
+          </View>
+          {providers.map(id => (
             <TouchableOpacity
-              accessibilityRole="button"
-              style={[styles.providerBtn, { backgroundColor: '#1F1F1F', borderWidth: 1, borderColor: '#333' }]}
-              onPress={() => switchMode('signUp')}
+              key={id}
+              style={[styles.providerBtn, { backgroundColor: PROVIDER_STYLE[id].bg }]}
+              onPress={() => onProvider(id)}
+              disabled={busy !== null}
               activeOpacity={0.85}
+              accessibilityRole="button"
             >
-              <Ionicons name="mail-outline" size={20} color="#fff" />
-              <Text style={[styles.providerText, { color: '#fff' }]}>{t('account.signUpEmail')}</Text>
+              {busy === id ? <ActivityIndicator color={PROVIDER_STYLE[id].fg} /> : (
+                <>
+                  <Ionicons name={PROVIDER_STYLE[id].icon} size={20} color={PROVIDER_STYLE[id].fg} />
+                  <Text style={[styles.providerText, { color: PROVIDER_STYLE[id].fg }]}>
+                    {t('account.continueWith', { provider: t(`account.provider.${id}`) })}
+                  </Text>
+                </>
+              )}
             </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signIn')}>
-              <Text style={styles.linkCenter}>{t('account.haveAccount')}</Text>
-            </TouchableOpacity>
-            {messages}
-            <Text style={styles.legal}>{t('account.legal')}</Text>
-          </>
-        )}
+          ))}
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={[styles.providerBtn, { backgroundColor: '#1F1F1F', borderWidth: 1, borderColor: '#333' }]}
+            onPress={() => switchMode('signUp')}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="mail-outline" size={20} color="#fff" />
+            <Text style={[styles.providerText, { color: '#fff' }]}>{t('account.signUpEmail')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signIn')}>
+            <Text style={styles.linkCenter}>{t('account.haveAccount')}</Text>
+          </TouchableOpacity>
+          {messages}
+          <Text style={styles.legal}>{t('account.legal')}</Text>
+        </>
+      )}
 
-        {mode === 'signUp' && (
-          <>
-            <Text style={styles.title}>{t('account.createTitle')}</Text>
-            <TextInput
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-              placeholder={t('account.name')}
-              placeholderTextColor="#666"
-              autoComplete="name"
-              textContentType="name"
-            />
-            {emailField}
-            {passwordField(password, setPassword, t('account.password'), true)}
-            {passwordField(confirm, setConfirm, t('account.confirmPassword'), true)}
-            <Text style={styles.hint}>{t('account.passwordRules', { min: 8 })}</Text>
-            {messages}
-            {primary(t('account.createButton'), 'signUp', onSignUp)}
-            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signIn')}>
-              <Text style={styles.linkCenter}>{t('account.haveAccount')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('start')}>
-              <Text style={styles.linkCenter}>{t('account.otherWays')}</Text>
-            </TouchableOpacity>
-          </>
-        )}
+      {mode === 'signUp' && (
+        <>
+          <Text style={styles.title}>{t('account.createTitle')}</Text>
+          <TextInput
+            style={styles.input}
+            value={name}
+            onChangeText={setName}
+            placeholder={t('account.name')}
+            placeholderTextColor="#666"
+            autoComplete="name"
+            textContentType="name"
+          />
+          {emailField}
+          {passwordField(password, setPassword, t('account.password'), true)}
+          {passwordField(confirm, setConfirm, t('account.confirmPassword'), true)}
+          <Text style={styles.hint}>{t('account.passwordRules', { min: 8 })}</Text>
+          {messages}
+          {primary(t('account.createButton'), 'signUp', onSignUp)}
+          <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signIn')}>
+            <Text style={styles.linkCenter}>{t('account.haveAccount')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('start')}>
+            <Text style={styles.linkCenter}>{t('account.otherWays')}</Text>
+          </TouchableOpacity>
+        </>
+      )}
 
-        {mode === 'signIn' && (
-          <>
-            <Text style={styles.title}>{t('account.signInTitle')}</Text>
-            {emailField}
-            {passwordField(password, setPassword, t('account.password'), false)}
-            {messages}
-            {primary(t('account.signInButton'), 'signIn', onSignIn)}
-            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('reset')}>
-              <Text style={styles.linkCenter}>{t('account.forgot')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signUp')}>
-              <Text style={styles.linkCenter}>{t('account.noAccount')}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('start')}>
-              <Text style={styles.linkCenter}>{t('account.otherWays')}</Text>
-            </TouchableOpacity>
-            <Text style={styles.note}>{t('account.signInNote')}</Text>
-          </>
-        )}
+      {mode === 'signIn' && (
+        <>
+          <Text style={styles.title}>{t('account.signInTitle')}</Text>
+          {emailField}
+          {passwordField(password, setPassword, t('account.password'), false)}
+          {messages}
+          {primary(t('account.signInButton'), 'signIn', onSignIn)}
+          <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('reset')}>
+            <Text style={styles.linkCenter}>{t('account.forgot')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signUp')}>
+            <Text style={styles.linkCenter}>{t('account.noAccount')}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('start')}>
+            <Text style={styles.linkCenter}>{t('account.otherWays')}</Text>
+          </TouchableOpacity>
+          <Text style={styles.note}>{t('account.signInNote')}</Text>
+        </>
+      )}
 
-        {mode === 'reset' && (
-          <>
-            <Text style={styles.title}>{t('account.resetTitle')}</Text>
-            <Text style={styles.note}>{t('account.resetExplain')}</Text>
-            {emailField}
-            {messages}
-            {primary(t('account.resetButton'), 'reset', onReset)}
-            <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signIn')}>
-              <Text style={styles.linkCenter}>{t('account.backToSignIn')}</Text>
-            </TouchableOpacity>
-          </>
-        )}
-      </ScrollView>
-    </KeyboardSafe>
+      {mode === 'reset' && (
+        <>
+          <Text style={styles.title}>{t('account.resetTitle')}</Text>
+          <Text style={styles.note}>{t('account.resetExplain')}</Text>
+          {emailField}
+          {messages}
+          {primary(t('account.resetButton'), 'reset', onReset)}
+          <TouchableOpacity accessibilityRole="button" style={styles.linkBtn} onPress={() => switchMode('signIn')}>
+            <Text style={styles.linkCenter}>{t('account.backToSignIn')}</Text>
+          </TouchableOpacity>
+        </>
+      )}
+    </ScrollScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0A0A0A' },
-  content: { paddingHorizontal: 20, gap: 12, maxWidth: 480, width: '100%', alignSelf: 'center' },
+  content: { paddingHorizontal: 20, paddingTop: 12, gap: 12, maxWidth: 480, width: '100%', alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   headerTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
   title: { color: '#fff', fontSize: 24, fontWeight: '800', textAlign: 'center', marginBottom: 4 },

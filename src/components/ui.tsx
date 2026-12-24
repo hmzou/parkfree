@@ -1,9 +1,10 @@
 /** Buttons and cards shared by everything that opens over the map. */
 import React, { useRef } from 'react';
 import {
-  KeyboardAvoidingView, LayoutChangeEvent, ScrollView, StyleProp, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View,
-  ViewStyle,
+  KeyboardAvoidingView, LayoutChangeEvent, ScrollView, ScrollViewProps, StyleProp, StyleSheet, Text, TouchableOpacity,
+  useWindowDimensions, View, ViewStyle,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { t } from '../i18n';
 
@@ -101,6 +102,16 @@ export const KeyboardSafe: React.FC<{ style?: StyleProp<ViewStyle>; children: Re
   <KeyboardAvoidingView style={[styles.fill, style]} behavior="padding">{children}</KeyboardAvoidingView>
 );
 
+/** A whole screen that scrolls, without its text sliding under the clock. */
+export const ScrollScreen: React.FC<ScrollViewProps> = props => {
+  const { top } = useSafeAreaInsets();
+  return (
+    <KeyboardSafe style={[styles.screen, { paddingTop: top }]}>
+      <ScrollView keyboardShouldPersistTaps="handled" {...props} />
+    </KeyboardSafe>
+  );
+};
+
 /**
  * Holds an open card. One that is taller than the room it has (a small phone, large text)
  * scrolls instead of losing its title and close button. Give each card its own `key`.
@@ -180,6 +191,9 @@ export const cardStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  screen: {
+    backgroundColor: COLORS.background,
+  },
   button: {
     flexDirection: 'row',
     alignItems: 'center',
