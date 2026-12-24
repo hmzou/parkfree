@@ -23,6 +23,8 @@ MapboxGL?.setAccessToken?.(
   (Constants.expoConfig?.extra?.mapboxAccessToken as string) ?? '',
 );
 
+/** Below the search bar, filters and a banner */
+const COMPASS_POSITION = { top: 230, right: 14 };
 /** Mapbox's terms ask for its logo and credits; the app's cards stay above them. */
 const LOGO_POSITION = { bottom: 8, left: 8 };
 const ATTRIBUTION_POSITION = { bottom: 8, left: 96 };
@@ -170,6 +172,8 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
         onMapIdle={handleMapIdle}
         onLongPress={handleLongPress}
         compassEnabled
+        compassFadeWhenNorth
+        compassPosition={COMPASS_POSITION}
         scaleBarEnabled={false}
         logoEnabled
         logoPosition={LOGO_POSITION}

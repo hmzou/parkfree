@@ -50,6 +50,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // Reminders on the minute. Android leaves it off until the driver allows it, see src/services/native.ts
       'SCHEDULE_EXACT_ALARM',
     ],
+    // For React Native's developer menu only; debug builds add it themselves
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
   },
   web: {
     favicon: './assets/favicon.png',
@@ -92,12 +94,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...(googleIosUrlScheme()
       ? [['@react-native-google-signin/google-signin', { iosUrlScheme: googleIosUrlScheme() }] as [string, object]]
       : GOOGLE_WEB_CLIENT_ID ? ['@react-native-google-signin/google-signin'] : []),
-    [
-      '@rnmapbox/maps',
-      {
-        RNMapboxMapsDownloadToken: process.env.MAPBOX_SECRET_TOKEN ?? '',
-      },
-    ],
+    '@rnmapbox/maps',
   ],
   extra: {
     mapboxAccessToken: process.env.MAPBOX_ACCESS_TOKEN,

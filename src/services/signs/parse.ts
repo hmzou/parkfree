@@ -61,6 +61,8 @@ export function normaliseSign(text: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[\u0370-\u04ff]/g, letter => LOOK_ALIKES[letter] ?? letter)
+    // Android phones read "P$" as "Ps"
+    .replace(/^\s*P\s?[sS]\s*$/gm, 'P$')
     // A small l among capitals is an I
     .replace(/([A-Z])l(?![a-z])/g, '$1I')
     .replace(/(^|[^A-Za-z])l(?=[A-Z])/g, '$1I')
@@ -71,6 +73,12 @@ export function normaliseSign(text: string): string {
     .replace(/(\d)O(?=[\dH:\s-]|$)/g, '$10')
     .replace(/(^|[^A-Z])O(?=\d)/g, '$10')
     .replace(/(^|[^A-Z'])[IL|](?=\d?\s?(?:H\b|H\d|:\d|[AP]\.?M|MIN|-\s?\d))/g, '$11')
+    // "I AVRIL AU IDEC". MAR is left out: it can be a Tuesday
+    .replace(/(^|[^A-Z0-9'])[IL|]\s?(?=(?:JANV|FEV|MARS|AVR|MAI|JUIN|JUIL|AOUT|SEPT|OCT|NOV|DEC)[A-Z]*\b)/g, '$11 ')
+    // "6h7h" lost its dash
+    .replace(/(\dH)(?=\d{1,2}H)/g, '$1 ')
+    // The edge of the sign next to a word
+    .replace(/(^|[^A-Z'])[IL|](?=STATIONN)/g, '$1')
     .replace(/(\d)\s?N(?=[0-5]\d|\s?-)/g, '$1H')
     .replace(/(\d)B(?=H|:|\s?[AP]\.?M)/g, '$18')
     .replace(/(\d)S(?=\s?MIN)/g, '$15')
@@ -128,7 +136,7 @@ const ACTIONS: [pattern: RegExp, action: SignAction][] = [
   [/\\+ ?A(?![A-Z])|\bNO STOPPING\b|\bARRETS? (?:EST )?INTERDITS?\b|\b(?:DEFENSE|INTERDICTION|INTERDIT) D(?:E S)?'? ?ARRETER\b/g, 'noStopping'],
   [/\bNO STANDING\b|\bIMMOBILISATION INTERDITE\b/g, 'noStanding'],
   [/\\+ ?P(?![A-Z])|\bNO PARKING\b|\bPARKING (?:IS )?PROHIBITED\b|\bSTATIONNEMENT (?:EST )?(?:INTERDIT|PROHIBE)\b|\b(?:DEFENSE|INTERDICTION|INTERDIT) DE STATIONNER\b/g, 'noParking'],
-  [/\bNE (?:PAS )?STATIONNER(?: PAS)?\b|\bDO(?: NOT|N'?T) PARK\b/g, 'noParking'],
+  [/\bNE[ .]+(?:PAS )?STATIONNER(?: PAS)?\b|\bDO(?: NOT|N'?T) PARK\b/g, 'noParking'],
   // Kept clear for fire trucks, by by-law
   [/\bFIRE (?:ROUTE|LANE|ACCESS)\b|\b(?:VOIE|ROUTE|CHEMIN|PARCOURS|ACCES)(?: D'? ?ACCES)?(?: RESERVEE?)?(?: (?:POUR|AUX|DES|LES|D)\b)* ?'? ?(?:INCENDIES?|POMPIERS?)\b/g, 'noParking'],
   [/\bPARKING (?:IS )?(?:PERMITTED|ALLOWED)\b|\bSTATIONNEMENT (?:EST )?(?:PERMIS|AUTORISE)\b(?! AVEC)/g, 'parking'],

@@ -52,16 +52,20 @@ function stopWatcher(sub: Location.LocationSubscription | null): void {
   }
 }
 
-/** A quick coarse fix gets the map to the right place; the watcher refines it within seconds. */
-async function currentFix(): Promise<Fix | null> {
+/**
+ * A quick coarse fix gets the map to the right place; the watcher refines it
+ * within seconds. `mayAsk`: Android may offer to turn location on.
+ */
+async function currentFix(mayAsk: boolean): Promise<Fix | null> {
   const found = await within(
-    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: mayAsk }),
     CURRENT_POSITION_TIMEOUT_MS,
   ) ?? await within(Location.getLastKnownPositionAsync(), LAST_KNOWN_TIMEOUT_MS);
   return found && toFix(found);
 }
 
-export function useLocation(): UseLocationResult {
+/** Starts, with the system's permission question, once `ready`. */
+export function useLocation(ready: boolean): UseLocationResult {
   const [fix, setFix] = useState<Fix | null>(null);
   const [permissionStatus, setPermissionStatus] = useState<PermissionStatus>('undetermined');
   const [locating, setLocating] = useState(true);
@@ -73,7 +77,7 @@ export function useLocation(): UseLocationResult {
     // GPS-level accuracy: a Wi-Fi or cell fix can be a few blocks off, which
     // matters when the question is which side of the street you're on.
     const watcher = await Location.watchPositionAsync(
-      { accuracy: Location.Accuracy.High, distanceInterval: 10 },
+      { accuracy: Location.Accuracy.High, distanceInterval: 10, mayShowUserSettingsDialog: false },
       position => setFix(toFix(position)),
     ).catch(() => null);
     // A retry must not stack a second watcher on top of the first
@@ -82,7 +86,7 @@ export function useLocation(): UseLocationResult {
     if (goneRef.current) stopWatcher(watcher);
   }, []);
 
-  const start = useCallback(async (ask: boolean) => {
+  const start = useCallback(async (ask: boolean, pressed = false) => {
     busyRef.current = true;
     try {
       let permission = await within(Location.getForegroundPermissionsAsync(), PERMISSION_TIMEOUT_MS);
@@ -93,7 +97,7 @@ export function useLocation(): UseLocationResult {
       if (!permission) return;
       setPermissionStatus(permission.status === 'granted' ? 'granted' : permission.status === 'denied' ? 'denied' : 'undetermined');
       if (permission.status !== 'granted') return;
-      const found = await currentFix();
+      const found = await currentFix(pressed);
       if (found) setFix(found);
       await startWatching();
     } finally {
@@ -103,6 +107,7 @@ export function useLocation(): UseLocationResult {
   }, [startWatching]);
 
   useEffect(() => {
+    if (!ready) return undefined;
     goneRef.current = false;
     void start(true);
     // Back from Settings, where location may have just been turned on
@@ -117,11 +122,11 @@ export function useLocation(): UseLocationResult {
       stopWatcher(watcherRef.current);
       watcherRef.current = null;
     };
-  }, [start]);
+  }, [start, ready]);
 
   const locate = useCallback(() => {
     setLocating(true);
-    return start(true);
+    return start(true, true);
   }, [start]);
 
   return {

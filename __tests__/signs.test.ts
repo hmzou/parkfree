@@ -100,6 +100,32 @@ describe('the words on Quebec signs', () => {
   });
 });
 
+/** Word for word what Google's reader made of photos of real signs */
+describe('what Android phones read', () => {
+  it.each([
+    ['1Oh30 - 1lh30\nJEUDI\nI AVRIL AU 1DEC.', { times: [{ days: [4], hours: [[630, 690]] }], season: [401, 1201], doubts: [] }],
+    ['12h30-15h30\nJEUDI\nIAVRIL AU 1 DEC', { times: [{ days: [4], hours: [[750, 930]] }], season: [401, 1201], doubts: [] }],
+    ['DEFENSE DE\nISTATIONNE"', { action: 'noParking', doubts: [] }],
+    ['NE.STATIONNEZ PAS TE\nPAR ORDRE DU CHEF DE POLICES', { action: 'noParking', doubts: [] }],
+    ['Ps\n7h-22h', { action: 'parking', paid: true, times: [{ days: [0, 1, 2, 3, 4, 5, 6], hours: [[420, 1320]] }], doubts: [] }],
+  ])('reads %j', (text, expected) => expect(parsePlate(text)).toMatchObject(expected));
+
+  it('asks about hours that lost their dash', () => {
+    expect(parsePlate('6h7h\nLUN. VEN')).toMatchObject({ limit: null, times: [{ days: [1, 2, 3, 4, 5], hours: [[360, 420]] }] });
+    expect(parsePlate('6h7h').doubts).toContain('hours');
+  });
+
+  it('keeps paid parking apart from the sign above it', () => {
+    const symbol: SignSymbol = { x: 0.42, y: 0.03, width: 0.25, height: 0.17, color: 'red', action: 'noParking' };
+    const line = (text: string, y: number, height = 0.06) => ({ text, x: 0.4, y, width: 0.28, height });
+    const read = parsePost([line('23h - 7h', 0.25), line('SD-NE', 0.4, 0.01), line('Ps', 0.54, 0.17), line('7h-22h', 0.75), line('PP-AJ', 0.95, 0.01)], [symbol]);
+    const plates = completePlates(read);
+    expect(plates && encodeSign(plates)).toBe('N|0123456:1380-1860|||/P$|0123456:420-1320|||');
+    // The tiny codes are the sign maker's, not days
+    expect(read.flatMap(plate => plate.doubts)).toEqual([]);
+  });
+});
+
 describe('a post with several plates', () => {
   const line = (text: string, y: number, x = 0.3) => ({ text, x, y, width: 0.3, height: 0.04 });
   const ring = (color: 'red' | 'green', action: SignSymbol['action'], y: number, x = 0.35): SignSymbol => (
