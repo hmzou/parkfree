@@ -45,7 +45,7 @@ ParkFree is meant for drivers and is not directed at children under 13.
 
 ## Contact
 
-Use the contact email on ParkFree's Google Play page. Questions without personal details can also go in a [GitHub issue](https://github.com/hmzou/parkfree/issues), which everyone can read.
+Write to [parkfree.app@gmail.com](mailto:parkfree.app@gmail.com). Questions without personal details can also go in a [GitHub issue](https://github.com/hmzou/parkfree/issues), which everyone can read.
 
 ---
 
@@ -94,4 +94,4 @@ ParkFree s'adresse aux conducteurs et non aux enfants de moins de 13 ans.
 
 ## Contact
 
-Utilisez le courriel de contact indiqué sur la page Google Play de ParkFree. Les questions sans renseignements personnels peuvent aussi être posées dans un [ticket GitHub](https://github.com/hmzou/parkfree/issues), visible par tous.
+Écrivez à [parkfree.app@gmail.com](mailto:parkfree.app@gmail.com). Les questions sans renseignements personnels peuvent aussi être posées dans un [ticket GitHub](https://github.com/hmzou/parkfree/issues), visible par tous.
