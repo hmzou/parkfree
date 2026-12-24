@@ -77,6 +77,7 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 | Personal info → User IDs | Collected (Firebase user ID); app functionality |
 | Photos | Collected only when a driver adds a sign to the map; app functionality; optional |
 | App activity → Other user-generated content | Collected (reports, corrections, sign reports, feedback); app functionality; optional |
+| App activity → In-app search history | Collected (Mapbox finds the addresses people type); app functionality; optional |
 | App activity → App interactions | Collected by Mapbox's map software; app functionality, analytics; optional |
 | App info and performance → Diagnostics | Collected by Mapbox's map software; analytics; optional |
 | Device or other IDs | Collected by Mapbox's map software (random identifier); app functionality, analytics, security |
