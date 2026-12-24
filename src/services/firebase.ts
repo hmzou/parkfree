@@ -1,5 +1,6 @@
 import { initializeApp, getApps, FirebaseApp } from 'firebase/app';
 import {
+  connectAuthEmulator,
   initializeAuth,
   getAuth,
   signInAnonymously,
@@ -10,6 +11,7 @@ import {
 } from 'firebase/auth';
 import { Platform } from 'react-native';
 import {
+  connectFirestoreEmulator,
   getFirestore,
   Firestore,
   collection,
@@ -97,6 +99,14 @@ if (getApps().length === 0) {
 export { auth };
 export const db: Firestore = getFirestore(app);
 
+// Set this to `localhost` while the Firebase emulators run on this computer, so
+// trying things out never touches real drivers' data
+const emulatorHost = __DEV__ ? process.env.EXPO_PUBLIC_FIREBASE_EMULATOR : undefined;
+if (emulatorHost) {
+  connectAuthEmulator(auth, `http://${emulatorHost}:9099`, { disableWarnings: true });
+  connectFirestoreEmulator(db, emulatorHost, 8080);
+}
+
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
 export async function ensureAnonymousAuth(): Promise<User> {
@@ -109,6 +119,17 @@ export async function ensureAnonymousAuth(): Promise<User> {
 
 export function subscribeToAuthState(callback: (user: User | null) => void) {
   return onAuthStateChanged(auth, callback);
+}
+
+/**
+ * Stands in for a user in public documents and in reports meant for review. It
+ * differs in every square kilometre or so: enough to tell one eager reporter
+ * from two people who agree, but not to follow anyone across town.
+ * firestore.rules work out the same value.
+ */
+export function reporterNear(userId: string, lat: number, lng: number): Promise<string> {
+  const cell = `${Math.floor(lat * 100)}:${Math.floor(lng * 100)}`;
+  return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${userId}_${cell}`);
 }
 
 // ─── Spots helpers ────────────────────────────────────────────────────────────
@@ -476,15 +497,16 @@ export type StreetColor = 'free' | 'noParking' | 'paid';
  * "Suggest an edit". Stored for review; the bundled dataset is rebuilt from it.
  */
 export async function submitMapCorrection(correction: {
-  userId: string;
   kind: string;
   road: string | null;
   lat: number;
   lng: number;
   shouldBe: StreetColor;
 }): Promise<void> {
+  const { uid } = await ensureAnonymousAuth();
   await withTimeout(addDoc(collection(db, 'mapCorrections'), {
     ...correction,
+    by: await reporterNear(uid, correction.lat, correction.lng),
     createdAt: serverTimestamp(),
   }), 'Correction');
 }
@@ -492,8 +514,10 @@ export async function submitMapCorrection(correction: {
 export async function submitUserSpot(
   submission: Omit<UserSpotSubmission, 'createdAt' | 'verified'>,
 ): Promise<void> {
+  const { uid } = await ensureAnonymousAuth();
   await withTimeout(addDoc(collection(db, 'user_spots'), {
     ...submission,
+    by: await reporterNear(uid, submission.lat, submission.lng),
     createdAt: serverTimestamp(),
     verified: false,
   }), 'New spot');

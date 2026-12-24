@@ -284,7 +284,8 @@
     "integrityLate": "Le téléphone n’avait pas de connexion à ce moment. Les heures marquées « horloge du téléphone » viennent du téléphone et le serveur les a reçues plus tard, comme indiqué. L’emplacement et la règle ne peuvent plus être modifiés après la création de la preuve.",
     "integrityPhone": "Cette preuve existe seulement sur ce téléphone et ses heures viennent de l’horloge du téléphone. Le serveur de ParkFree n’a pas de copie pour les confirmer.",
     "basisAmbassador": "Photo du panneau par un ambassadeur ParkFree",
-    "basisDriver": "Le panneau tel que lu par le conducteur"
+    "basisDriver": "Le panneau tel que lu par le conducteur",
+    "sign": "Panneau"
   },
   "account": {
     "title": "Compte",
@@ -411,13 +412,14 @@
       "noStopping": "Arrêt interdit"
     },
     "hours": "Limite",
-    "notePlaceholder": "Heures ou jours sur le panneau (facultatif), ex. lun–ven 7–9 h",
+    "notePlaceholder": "Heures et jours du panneau, p. ex. 8h-17h LUN-VEN",
     "submit": "Colorer cette bordure",
     "privacy": "La photo est conservée avec votre compte pour vérifier le panneau. Votre nom n’apparaît jamais sur la carte.",
     "thanksTitle": "Merci, ambassadeur!",
     "thanksBody": "Ce côté de %{road} est maintenant coloré pour tous les conducteurs ParkFree.",
     "another": "Photographier un autre panneau",
-    "backToMap": "Retour à la carte"
+    "backToMap": "Retour à la carte",
+    "notUnderstood": "N’écrivez que les heures, les jours et les dates du panneau, par exemple 8h-17h LUN-VEN. Laissez vide s’il n’y en a pas."
   },
   "verdict": {
     "freeUntil": "Gratuit maintenant · jusqu’à %{time}",

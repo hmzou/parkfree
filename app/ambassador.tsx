@@ -22,19 +22,19 @@ import { useLocale } from '../src/contexts/LocaleContext';
 import { useAuth } from '../src/contexts/AuthContext';
 import { getBundledDataset } from '../src/services/dataset';
 import { detectCity } from '../src/services/geo';
+import { describePlate } from '../src/services/signs/describe';
+import { parsePlate } from '../src/services/signs/parse';
 import {
   CurbSide,
-  RULES_WITH_HOURS,
-  SIGN_RULES,
-  SignRule,
-  SnappedStreet,
   guessSignSide,
-  ruleToKind,
+  pointOnStreet,
   signStretch,
+  SnappedStreet,
   snapToStreet,
   streetBearing,
-  submitSignReport,
-} from '../src/services/ambassador';
+} from '../src/services/signs/placement';
+import { blankPlate, encodeSign, SignPlate } from '../src/services/signs/plate';
+import { submitSignReport } from '../src/services/signs/reports';
 import { MAP_COLORS } from '../src/components/mapStyle';
 
 const PHOTO_WIDTH = 960;
@@ -47,6 +47,11 @@ interface Fix {
   source: 'gps' | 'tap';
 }
 
+const SIGN_RULES = ['free', 'timeLimit', 'paid', 'permit', 'noParking', 'noStopping'] as const;
+type SignRule = (typeof SIGN_RULES)[number];
+/** Rules that need a number of hours */
+const RULES_WITH_HOURS: SignRule[] = ['timeLimit', 'paid'];
+
 const RULE_ICON: Record<SignRule, keyof typeof Ionicons.glyphMap> = {
   free: 'checkmark-circle',
   timeLimit: 'time',
@@ -56,12 +61,33 @@ const RULE_ICON: Record<SignRule, keyof typeof Ionicons.glyphMap> = {
   noStopping: 'close-circle',
 };
 
-const KIND_COLOR: Record<string, string> = {
-  street: MAP_COLORS.streetFree,
-  permit: MAP_COLORS.streetFree,
+const RULE_COLOR: Record<SignRule, string> = {
+  free: MAP_COLORS.streetFree,
+  timeLimit: MAP_COLORS.streetFree,
   paid: MAP_COLORS.streetPaid,
+  permit: '#fff',
   noParking: MAP_COLORS.streetNo,
+  noStopping: MAP_COLORS.streetNo,
 };
+
+/**
+ * The sign as the driver described it: the rule they picked, in force during the
+ * hours and days they typed. Null when those words can't be followed, because
+ * leaving them out could change the answer.
+ */
+function signFrom(rule: SignRule, hours: number, words: string): SignPlate | null {
+  const action = rule === 'noStopping' ? 'noStopping'
+    : rule === 'noParking' || rule === 'permit' ? 'noParking' : 'parking';
+  const typed = words.trim() ? parsePlate(words) : null;
+  if (typed && (typed.doubts.length > 0 || typed.unread.length > 0 || (typed.action && typed.action !== action))) return null;
+  const { times, season, except, schoolDays, tow } = typed ?? blankPlate(action);
+  return {
+    action, times, season, schoolDays, tow,
+    limit: typed?.limit ?? (RULES_WITH_HOURS.includes(rule) ? hours * 60 : null),
+    paid: rule === 'paid' || !!typed?.paid,
+    except: rule === 'permit' && !except.includes('permit') ? [...except, 'permit'] : except,
+  };
+}
 
 /** "north", "east"… for the side of the street the sign is on */
 function cardinal(bearing: number): string {
@@ -129,6 +155,7 @@ export default function AmbassadorScreen() {
   );
   const side = chosenSide ?? guess?.side ?? null;
   const sideMethod = chosenSide ? 'manual' : guess?.method ?? 'position';
+  const sign = rule && signFrom(rule, hours, note);
 
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -163,25 +190,27 @@ export default function AmbassadorScreen() {
   };
 
   const submit = async () => {
-    if (!photo || !fix || !snap || !side || !rule || !uid) return;
+    if (!photo || !fix || !snap || !side || !sign || !uid) return;
     setBusy(true);
     setError(null);
     try {
-      await submitSignReport({
-        userId: uid,
-        lat: fix.lat,
-        lng: fix.lng,
-        accuracyMeters: fix.accuracy,
-        headingDeg: fix.heading,
+      const [lng, lat] = pointOnStreet(snap);
+      await submitSignReport(uid, {
+        sign: encodeSign([sign]),
+        lat,
+        lng,
         side,
-        sideMethod: fix.source === 'tap' ? 'manual' : sideMethod,
         road: snap.road,
         city: detectCity(fix.lat, fix.lng) === 'Gatineau' ? 'Gatineau' : 'Ottawa',
-        rule,
-        hours: RULES_WITH_HOURS.includes(rule) ? hours : null,
-        note,
-        stretch: signStretch(snap),
-        photo: photo.base64,
+        stretch: signStretch(snap, { side }),
+        evidence: {
+          image: photo.base64,
+          lat: fix.lat,
+          lng: fix.lng,
+          accuracyMeters: fix.accuracy,
+          headingDeg: fix.heading,
+          sideMethod: fix.source === 'tap' ? 'manual' : sideMethod,
+        },
       });
       setDone(true);
     } catch (err) {
@@ -250,8 +279,8 @@ export default function AmbassadorScreen() {
 
   const bearing = snap ? streetBearing(snap) : 0;
   const sideBearing = side === 'right' ? bearing + 90 : bearing - 90;
-  const kindColor = rule ? KIND_COLOR[ruleToKind(rule)] ?? '#fff' : '#555';
-  const canSubmit = !!photo && !!fix && !!snap && !!side && !!rule && !busy;
+  const kindColor = rule ? RULE_COLOR[rule] : '#555';
+  const canSubmit = !!photo && !!fix && !!snap && !!side && !!sign && !busy;
 
   return shell(
     <>
@@ -321,7 +350,7 @@ export default function AmbassadorScreen() {
           <Text style={styles.sectionTitle}>{t('ambassador.whatSays')}</Text>
           <View style={styles.rules}>
             {SIGN_RULES.map(r => {
-              const color = KIND_COLOR[ruleToKind(r)] ?? '#fff';
+              const color = RULE_COLOR[r];
               const active = rule === r;
               return (
                 <TouchableOpacity
@@ -358,6 +387,8 @@ export default function AmbassadorScreen() {
             placeholderTextColor="#666"
             maxLength={120}
           />
+          {sign && <Text style={styles.hint}>{t('overlay.signSays', { note: describePlate(sign) })}</Text>}
+          {rule && !sign && <Text style={styles.error}>{t('ambassador.notUnderstood')}</Text>}
 
           {error && <Text style={styles.error}>{error}</Text>}
 

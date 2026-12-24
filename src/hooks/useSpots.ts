@@ -9,7 +9,7 @@ import {
   TakenReport,
 } from '../services/firebase';
 import { isOccupiedNow } from '../services/occupancy';
-import { SignReport, signReportFeatures, subscribeToSignReports } from '../services/ambassador';
+import { SignReport, signReportFeatures, subscribeToSignReports } from '../services/signs/reports';
 import { evaluateSpot, RuleContext, RuleVerdict } from '../services/parkingRules';
 import {
   datasetToSpots,

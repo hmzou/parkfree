@@ -6,11 +6,13 @@ import { formatDuration, formatWhen } from '../i18n/time';
 import { isFree, RuleContext, RuleLevel, streetVerdict, StreetVerdict } from '../services/parkingRules';
 import { verdictHeadline, verdictNotes } from '../services/verdictText';
 import { prettyRoad } from '../services/nearestStreet';
-import { ensureAnonymousAuth, StreetColor, submitMapCorrection } from '../services/firebase';
+import { StreetColor, submitMapCorrection } from '../services/firebase';
+import { describePlate } from '../services/signs/describe';
+import { decodeSign } from '../services/signs/plate';
 import { RULE_TONE } from './RulePanel';
 import { MAP_COLORS, OverlayInfo } from './mapStyle';
 
-const PARKING_KINDS = new Set(['street', 'paid', 'permit', 'free15']);
+const PARKING_KINDS = new Set(['street', 'paid', 'permit', 'free15', 'sign']);
 /** Lines that have a sign to scan and a colour to correct */
 const STREET_KINDS = new Set([...PARKING_KINDS, 'noParking', 'permitOnly', 'unknown']);
 const CORRECTIONS: { color: StreetColor; key: string; swatch: string }[] = [
@@ -32,7 +34,7 @@ const LEVEL_COLOR: Record<RuleLevel, string> = {
 /** Where the answer comes from: someone who read the signs, or the city's default rule. */
 function basisLines(info: OverlayInfo): string[] {
   if (info.basis === 'ambassador') {
-    const lines = info.signNote ? [t('overlay.signSays', { note: String(info.signNote) })] : [];
+    const lines = (decodeSign(info.sign) ?? []).map(plate => t('overlay.signSays', { note: describePlate(plate) }));
     lines.push(info.reportedAt
       ? t('overlay.ambassadorDetailWhen', {
         date: new Date(String(info.reportedAt)).toLocaleDateString(t('common.dateLocale'), { month: 'long', day: 'numeric', year: 'numeric' }),
@@ -181,15 +183,14 @@ export const OverlayInfoCard: React.FC<Props> = ({
     : describeOther(info, now);
   const canPark = !!onParkHere && verdict.level !== 'banned'
     && (PARKING_KINDS.has(info.kind) || (info.kind === 'unknown' && signLimit !== null));
-  const canPickLimit = !!onParkHere && verdict.level !== 'banned' && (PARKING_KINDS.has(info.kind) || info.kind === 'unknown');
+  const canPickLimit = !!onParkHere && verdict.level !== 'banned' && info.kind !== 'sign'
+    && (PARKING_KINDS.has(info.kind) || info.kind === 'unknown');
   const canCorrect = isStreet && typeof info.tapLat === 'number';
 
   const sendCorrection = async (shouldBe: StreetColor) => {
     setSent('sending');
     try {
-      const user = await ensureAnonymousAuth();
       await submitMapCorrection({
-        userId: user.uid,
         kind: info.kind,
         road: (info.road as string | undefined) ?? null,
         lat: info.tapLat as number,

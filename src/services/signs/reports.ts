@@ -1,0 +1,163 @@
+import {
+  collection,
+  doc,
+  getCountFromServer,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  Timestamp,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { db, reporterNear, withTimeout } from '../firebase';
+import { haversineMeters } from '../geo';
+import type { CurbSide, SideGuess } from './placement';
+import { decodeSign } from './plate';
+
+/**
+ * Signs drivers photographed for everyone's map. What the sign says and which
+ * curb it's on is public, without naming anyone. The photo, the exact position
+ * and the user id go into a private document of the same name.
+ */
+export interface SignReportInput {
+  /** What the sign says, see plate.ts */
+  sign: string;
+  /** Where the sign stands on the street line */
+  lat: number;
+  lng: number;
+  side: CurbSide;
+  road: string | null;
+  city: string;
+  /** The part of the street it covers, in [lng, lat] */
+  stretch: number[][];
+  /** Only for whoever checks the photo */
+  evidence: {
+    /** Base64 JPEG, already shrunk */
+    image: string;
+    lat: number;
+    lng: number;
+    accuracyMeters: number | null;
+    headingDeg: number | null;
+    sideMethod: SideGuess['method'] | 'manual';
+  };
+}
+
+export interface SignReport extends Omit<SignReportInput, 'evidence'> {
+  id: string;
+  /** Tells two reporters of the same curb apart without saying who they are */
+  by: string;
+  createdAt: Date | null;
+}
+
+/** A photo takes a while to upload on a phone connection. */
+const UPLOAD_TIMEOUT_MS = 30_000;
+
+export async function submitSignReport(userId: string, report: SignReportInput): Promise<void> {
+  const { evidence, stretch, ...rest } = report;
+  const { id } = doc(collection(db, 'signReports'));
+  const by = await reporterNear(userId, report.lat, report.lng);
+  // Both or neither: firestore.rules only accept a report with its photo
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'signPhotos', id), { userId, ...evidence, createdAt: serverTimestamp() });
+  batch.set(doc(db, 'signReports', id), {
+    ...rest,
+    // Firestore can't store a list of lists
+    stretch: stretch.map(([lng, lat]) => ({ lng, lat })),
+    by,
+    createdAt: serverTimestamp(),
+  });
+  await withTimeout(batch.commit(), 'Sign report', UPLOAD_TIMEOUT_MS);
+}
+
+export function reportFromData(id: string, data: Record<string, unknown>): SignReport | null {
+  const stretch = Array.isArray(data.stretch)
+    ? (data.stretch as { lng: number; lat: number }[])
+      .filter(p => typeof p?.lng === 'number' && typeof p?.lat === 'number')
+      .map(p => [p.lng, p.lat])
+    : [];
+  // A newer app may write signs this one can't read. Never guess what they allow.
+  if (stretch.length < 2 || !decodeSign(data.sign)) return null;
+  return {
+    id,
+    sign: String(data.sign),
+    lat: Number(data.lat),
+    lng: Number(data.lng),
+    side: data.side === 'left' ? 'left' : 'right',
+    road: typeof data.road === 'string' ? data.road : null,
+    city: data.city === 'Gatineau' ? 'Gatineau' : 'Ottawa',
+    stretch,
+    by: String(data.by ?? ''),
+    createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate() : null,
+  };
+}
+
+const REPORT_LIMIT = 1000;
+
+/** The most recent sign reports, newest first. */
+export function subscribeToSignReports(onUpdate: (reports: SignReport[]) => void): () => void {
+  return onSnapshot(
+    query(collection(db, 'signReports'), orderBy('createdAt', 'desc'), limit(REPORT_LIMIT)),
+    snap => onUpdate(snap.docs
+      .map(d => reportFromData(d.id, d.data({ serverTimestamps: 'estimate' })))
+      .filter((report): report is SignReport => report !== null)),
+    err => { console.warn('Sign reports unavailable:', err); onUpdate([]); },
+  );
+}
+
+/** Only the private half says whose report it is. */
+export async function countMySignReports(userId: string): Promise<number> {
+  const mine = query(collection(db, 'signPhotos'), where('userId', '==', userId));
+  return (await withTimeout(getCountFromServer(mine), 'Sign count')).data().count;
+}
+
+/** Ambassador level from the number of signs photographed. */
+export function ambassadorLevel(count: number): { level: 0 | 1 | 2 | 3; next: number | null } {
+  if (count >= 50) return { level: 3, next: null };
+  if (count >= 15) return { level: 2, next: 50 };
+  if (count >= 1) return { level: 1, next: 15 };
+  return { level: 0, next: 1 };
+}
+
+/** Photos of one sign from slightly different spots land this close together. */
+const SAME_SIGN_METRES = 15;
+
+const cellOf = ({ lat, lng }: SignReport) => `${Math.floor(lat * 100)}:${Math.floor(lng * 100)}`;
+
+/** Two people who read the same thing. Across a cell border the ids can't be compared, so that doesn't count. */
+function agrees(a: SignReport, b: SignReport): boolean {
+  return a.sign === b.sign && a.by !== b.by && cellOf(a) === cellOf(b);
+}
+
+/**
+ * Sign reports as map lines. For each curb the newest report counts, so a later
+ * photo of a changed sign replaces the old answer. One nobody has confirmed yet
+ * is marked `oneReport`.
+ */
+export function signReportFeatures(reports: SignReport[]): GeoJSON.Feature[] {
+  const newestFirst = [...reports].sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+  const curbs: { newest: SignReport; confirmed: boolean }[] = [];
+  for (const report of newestFirst) {
+    const curb = curbs.find(({ newest }) => (
+      newest.side === report.side && newest.road === report.road
+      && haversineMeters(newest.lat, newest.lng, report.lat, report.lng) < SAME_SIGN_METRES
+    ));
+    if (!curb) curbs.push({ newest: report, confirmed: false });
+    else curb.confirmed ||= agrees(curb.newest, report);
+  }
+  return curbs.map(({ newest, confirmed }) => ({
+    type: 'Feature',
+    geometry: { type: 'LineString', coordinates: newest.stretch },
+    properties: {
+      kind: 'sign',
+      basis: 'ambassador',
+      sign: newest.sign,
+      curb: newest.side === 'right' ? 1 : -1,
+      city: newest.city,
+      ...(newest.road ? { road: newest.road } : {}),
+      ...(newest.createdAt ? { reportedAt: newest.createdAt.toISOString() } : {}),
+      ...(confirmed ? {} : { oneReport: 1 }),
+    },
+  }));
+}

@@ -20,7 +20,7 @@ import { useSessionContext } from '../../src/contexts/SessionContext';
 import { t } from '../../src/i18n';
 import { formatDuration } from '../../src/i18n/time';
 import { PRIVACY_URL } from '../../src/links';
-import { ambassadorLevel, countMySignReports } from '../../src/services/ambassador';
+import { ambassadorLevel, countMySignReports } from '../../src/services/signs/reports';
 import { countUserSessions } from '../../src/services/firebase';
 import { setWarnMinutes, useWarnMinutes, WARN_CHOICES } from '../../src/services/preferences';
 
