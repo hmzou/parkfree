@@ -17,10 +17,10 @@ export const LanguagePicker: React.FC = () => {
         <Ionicons name="language-outline" size={36} color="#00E676" />
         <Text style={styles.title}>Choose your language</Text>
         <Text style={styles.title}>Choisissez votre langue</Text>
-        <TouchableOpacity style={styles.button} onPress={() => setLocale('fr')} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => setLocale('fr')} activeOpacity={0.85}>
           <Text style={styles.buttonText}>Français</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={styles.button} onPress={() => setLocale('en')} activeOpacity={0.85}>
+        <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => setLocale('en')} activeOpacity={0.85}>
           <Text style={styles.buttonText}>English</Text>
         </TouchableOpacity>
         <Text style={styles.hint}>

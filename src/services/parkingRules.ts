@@ -18,17 +18,20 @@ import {
 import { haversineMeters } from './geo';
 import { ottawaHoliday } from './holidays';
 import { MeterStatus, meterStatus, parseMeterHours } from './meters';
-import { decodeSign } from './signs/plate';
+import { parsePlate } from './signs/parse';
+import { decodeSign, SignPlate } from './signs/plate';
 import { signVerdict } from './signs/rules';
 
 /** What a driver may do at a pin or on a street line, on top of the city-wide rules. */
 
 export type { RuleContext, RuleLevel, RuleNote, RuleVerdict } from './cityRules';
 
-/** Parse limits like "Max 2 hours", "30 min", "0.5 h", "1 h 30" or "1.5 hours" into minutes. */
+/** Parse limits like "Max 2 hours", "30 min", "0.5 h", "1 h 30", "1.5 hours" or "1 day" into minutes. */
 export function parseMaxstayMinutes(restrictions: string | null | undefined): number | null {
   if (!restrictions) return null;
   const s = restrictions.toLowerCase().replace(',', '.');
+  const days = s.match(/(\d+)\s*(?:day|jour)/);
+  if (days) return parseInt(days[1], 10) * 24 * 60;
   const hours = s.match(/(\d+(?:\.\d+)?|\.\d+)\s*h/);
   if (hours) {
     const extra = s.slice(hours.index! + hours[0].length).match(/^[a-z.]*\s*(\d{1,2})(?:\s*m|\s*$)/);
@@ -38,14 +41,41 @@ export function parseMaxstayMinutes(restrictions: string | null | undefined): nu
   return minutes ? parseInt(minutes[1], 10) : null;
 }
 
-export function evaluateSpot(
-  spot: Pick<ParkingSpot, 'type' | 'city' | 'timeRestrictions' | 'feeUnknown' | 'seasonalBan'>,
-  now: Date = new Date(),
-  context: RuleContext = {},
-): RuleVerdict {
+/**
+ * A limit written with its days or hours, like "2h Mon-Fri 8am-6pm": it counts
+ * only then, just like the sign it was copied from.
+ */
+function timedLimit(restrictions: string | null): SignPlate | null {
+  if (!restrictions) return null;
+  const { action, actionFrom, doubts, unread, ...rest } = parsePlate(restrictions);
+  if (action === null || actionFrom === 'letter' || doubts.length > 0 || unread.length > 0) return null;
+  const timed = rest.times.length > 0 || rest.season !== null;
+  return timed || action !== 'parking' ? { action, ...rest } : null;
+}
+
+type SpotRules = Pick<ParkingSpot, 'type' | 'city' | 'timeRestrictions' | 'feeUnknown' | 'seasonalBan'>;
+
+export function evaluateSpot(spot: SpotRules, now: Date = new Date(), context: RuleContext = {}): RuleVerdict {
+  const verdict = limitsAt(spot, now, context);
+  if (verdict.level === 'banned') return verdict;
+  const doubts: RuleNote[] = [];
+  if (spot.seasonalBan && (isOttawaBanSeason(now) || isGatineauWinter(now))) doubts.push({ key: 'rules.seasonalBan' });
+  if (spot.feeUnknown) doubts.push({ key: 'rules.feeUnknown' });
+  return doubts.length === 0 ? verdict : { ...verdict, level: 'unclear', notes: [...verdict.notes, ...doubts] };
+}
+
+function limitsAt(spot: SpotRules, now: Date, context: RuleContext): RuleVerdict {
   const notes: RuleNote[] = [];
   const deadlines: Date[] = [];
   const isStreet = spot.type === 'street';
+
+  const sign = timedLimit(spot.timeRestrictions);
+  if (sign) {
+    // A lot has its own rules: the city's are for the street
+    const verdict = isStreet ? signVerdict([sign], spot.city, now, context) : signVerdict([sign], '', now);
+    const posted = { key: 'rules.posted', params: { limit: spot.timeRestrictions ?? '' } };
+    return { ...verdict, notes: [posted, ...verdict.notes] };
+  }
 
   if (isStreet && spot.city === 'Gatineau') {
     const ban = gatineauBanAt(now);
@@ -87,14 +117,6 @@ export function evaluateSpot(
     notes.push({ key: 'rules.ottawaSnowBan' });
     // Without the City's notices, a ban may already be running
     if (context.ottawaBan === undefined) unclear = true;
-  }
-  if (spot.seasonalBan && (isOttawaBanSeason(now) || isGatineauWinter(now))) {
-    notes.push({ key: 'rules.seasonalBan' });
-    unclear = true;
-  }
-  if (spot.feeUnknown) {
-    notes.push({ key: 'rules.feeUnknown' });
-    unclear = true;
   }
 
   const leaveBy = earliest(deadlines);

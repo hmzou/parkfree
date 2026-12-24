@@ -112,10 +112,38 @@ describe('parseMaxstayMinutes', () => {
     ['Max 2 hours', 120],
     ['Max 1h30m', 90],
     ['Max 30 min', 30],
+    ['Max 1 day', 1440],
     ['Mo-Fr', null],
     [null, null],
   ])('%s', (input, expected) => {
     expect(parseMaxstayMinutes(input)).toBe(expected);
+  });
+});
+
+describe('a limit written with its days and hours', () => {
+  // Monday to Friday by day, as people type it when they add a spot
+  it.each(['2h Mon–Fri 8am–6pm', '2h lun–ven 8h–18h', '2h lun-ven 8h-18h'])('%s', limit => {
+    const street = spot({ timeRestrictions: limit });
+    // Tuesday 4:00: Ottawa's own limit starts at 7:00, the sign's at 8:00
+    const night = evaluateSpot(street, at(11, 24, 4));
+    expect(night.leaveBy).toEqual(at(11, 24, 10));
+    expect(night.notes[0]).toEqual({ key: 'rules.posted', params: { limit } });
+    expect(evaluateSpot(street, at(11, 24, 9)).leaveBy).toEqual(at(11, 24, 11));
+  });
+
+  it('keeps the city out of a lot', () => {
+    const lot = spot({ type: 'lot', timeRestrictions: '2h Mon-Fri 8am-6pm' });
+    expect(evaluateSpot(lot, at(11, 24, 19)).leaveBy).toEqual(at(11, 25, 10));
+    expect(evaluateSpot(lot, at(11, 24, 9)).leaveBy).toEqual(at(11, 24, 11));
+  });
+
+  it('says when parking is not allowed at all', () => {
+    const street = spot({ timeRestrictions: 'No parking 7am-9am' });
+    expect(evaluateSpot(street, at(11, 24, 8))).toMatchObject({ level: 'banned', allowedFrom: at(11, 24, 9) });
+  });
+
+  it('counts from now when part of it makes no sense', () => {
+    expect(evaluateSpot(spot({ timeRestrictions: '2h near the blue door 8am' }), at(11, 24, 4)).leaveBy).toEqual(at(11, 24, 6));
   });
 });
 

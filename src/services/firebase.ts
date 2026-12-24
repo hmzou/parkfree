@@ -99,12 +99,13 @@ if (getApps().length === 0) {
 export { auth };
 export const db: Firestore = getFirestore(app);
 
-// Set this to `localhost` while the Firebase emulators run on this computer, so
-// trying things out never touches real drivers' data
-const emulatorHost = __DEV__ ? process.env.EXPO_PUBLIC_FIREBASE_EMULATOR : undefined;
-if (emulatorHost) {
-  connectAuthEmulator(auth, `http://${emulatorHost}:9099`, { disableWarnings: true });
-  connectFirestoreEmulator(db, emulatorHost, 8080);
+// Set this to `localhost` (or `localhost:8085` for another database port) while the
+// Firebase emulators run on this computer, so trying things out never touches real drivers' data
+const emulator = __DEV__ ? process.env.EXPO_PUBLIC_FIREBASE_EMULATOR : undefined;
+if (emulator) {
+  const [host, port = '8080'] = emulator.split(':');
+  connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
+  connectFirestoreEmulator(db, host, Number(port));
 }
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────

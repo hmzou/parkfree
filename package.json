@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "jest",
+    "check:rules": "npx --yes firebase-tools@15 emulators:exec --only firestore --project demo-parkfree \"node scripts/check-rules.mjs\"",
     "build:data": "tsx scripts/build-dataset.ts"
   },
   "jest": {

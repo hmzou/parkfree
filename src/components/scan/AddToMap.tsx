@@ -69,7 +69,7 @@ export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, 
     return (
       <View style={cardStyles.card}>
         <Text style={cardStyles.title}>{t('scan.map.thanks')}</Text>
-        <Text style={cardStyles.line}>{t('scan.map.thanksDetail', { road: street.road ?? t('spot.street') })}</Text>
+        <Text style={cardStyles.line}>{t('scan.map.thanksDetail', { road: street.road ?? t('spot.thisStreet') })}</Text>
       </View>
     );
   }

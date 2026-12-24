@@ -233,7 +233,6 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
       });
       // No zoom buttons: pinch and scroll zoom, and the app's own buttons own that corner
       map.addControl(new mapboxgl.AttributionControl({ compact: true }), 'bottom-left');
-      if (__DEV__) (window as any).__TEMP_MAP__ = map;
 
       map.on('load', () => {
         if (cancelled) return;
@@ -309,6 +308,8 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
       resizeObserver.disconnect();
       mapRef.current?.remove();
       mapRef.current = null;
+      // React may run this again without a fresh start: everything has to be drawn on the new map
+      setState('loading');
     };
   }, [attempt, latest, move]);
 
@@ -340,7 +341,7 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
   useEffect(() => {
     if (!ready) return;
     setData('selected', pointGeoJSON(selectedSpot && { latitude: selectedSpot.lat, longitude: selectedSpot.lng }));
-    if (selectedSpot) mapRef.current.setPaintProperty('selected-pin', 'circle-color', pinStyle(selectedSpot, 0).fill);
+    if (selectedSpot) mapRef.current?.setPaintProperty('selected-pin', 'circle-color', pinStyle(selectedSpot, 0).fill);
   }, [ready, selectedSpot]);
   /* eslint-enable react-hooks/exhaustive-deps */
 

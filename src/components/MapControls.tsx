@@ -10,20 +10,16 @@ interface ChipsProps {
   filters: MapFilters;
   onChange: (filters: MapFilters) => void;
   takenCount: number;
+  /** On a wide screen the chips fill several rows instead of scrolling sideways */
+  wide: boolean;
   onStayFor: () => void;
   onFindCar?: () => void;
 }
 
-export const FilterChips: React.FC<ChipsProps> = ({ filters, onChange, takenCount, onStayFor, onFindCar }) => {
+export const FilterChips: React.FC<ChipsProps> = ({ filters, onChange, takenCount, wide, onStayFor, onFindCar }) => {
   const toggle = (key: keyof MapFilters) => () => onChange({ ...filters, [key]: !filters[key] });
-  return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      style={styles.chips}
-      contentContainerStyle={styles.chipsContent}
-    >
+  const chips = (
+    <>
       {onFindCar && <Chip icon="car-sport" iconColor={MAP_COLORS.car} label={t('map.findCar')} onPress={onFindCar} />}
       <Chip icon="hourglass-outline" label={t('map.stayFor')} onPress={onStayFor} />
       <Chip icon="leaf-outline" label={t('map.freeNow')} selected={filters.freeNow} onPress={toggle('freeNow')} />
@@ -39,6 +35,18 @@ export const FilterChips: React.FC<ChipsProps> = ({ filters, onChange, takenCoun
         selected={filters.showTaken}
         onPress={toggle('showTaken')}
       />
+    </>
+  );
+  if (wide) return <View style={styles.chipRows}>{chips}</View>;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      style={styles.chips}
+      contentContainerStyle={styles.chipsContent}
+    >
+      {chips}
     </ScrollView>
   );
 };
@@ -92,6 +100,11 @@ const styles = StyleSheet.create({
   },
   chipsContent: {
     paddingHorizontal: 12,
+    gap: 8,
+  },
+  chipRows: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
   },
   buttons: {

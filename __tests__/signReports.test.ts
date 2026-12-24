@@ -41,6 +41,27 @@ describe('snapToStreet', () => {
   it('ignores streets farther than 35 m', () => {
     expect(snapToStreet(street, { lat: LAT + 0.001, lng: -75.699 })).toBeNull();
   });
+
+  const lines = (...features: [Record<string, unknown>, number[][]][]): GeoJSON.FeatureCollection => ({
+    type: 'FeatureCollection',
+    features: features.map(([properties, coordinates]) => ({
+      type: 'Feature', properties, geometry: { type: 'LineString', coordinates },
+    })),
+  });
+
+  it('finds a straight block whose ends are far away', () => {
+    const long = lines([{ kind: 'street', road: 'THIRD AVE' }, [[-75.704, LAT], [-75.696, LAT]]]);
+    expect(snapToStreet(long, { lat: LAT, lng: -75.7 })?.road).toBe('Third Ave');
+  });
+
+  it('takes the name of the line it runs along, never that of the cross street', () => {
+    const permit: [Record<string, unknown>, number[][]] = [{ kind: 'permit', area: 'Glebe' }, [[-75.7, LAT], [-75.698, LAT]]];
+    const alongside: [Record<string, unknown>, number[][]] = [{ kind: 'street', road: 'THIRD AVE' }, [[-75.7, LAT + 0.00003], [-75.698, LAT + 0.00003]]];
+    const across: [Record<string, unknown>, number[][]] = [{ kind: 'street', road: 'BANK ST' }, [[-75.699, LAT - 0.001], [-75.699, LAT + 0.001]]];
+    const at = { lat: LAT - 0.00002, lng: -75.69903 };
+    expect(snapToStreet(lines(permit, alongside), at)).toMatchObject({ road: 'Third Ave', feature: { properties: { kind: 'permit' } } });
+    expect(snapToStreet(lines(permit, across), at)?.road ?? null).toBeNull();
+  });
 });
 
 describe('guessSignSide', () => {

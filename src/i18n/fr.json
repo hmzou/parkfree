@@ -145,7 +145,8 @@
     "userSubmitted": "Place communautaire",
     "ottawa": "Ottawa",
     "gatineau": "Gatineau",
-    "takenUntil": "Quelqu’un est stationné ici jusqu’à environ %{time}"
+    "takenUntil": "Quelqu’un est stationné ici jusqu’à environ %{time}",
+    "thisStreet": "cette rue"
   },
   "actions": {
     "parkHere": "Ma voiture est ici",
@@ -372,7 +373,7 @@
     "level1": "Ambassadeur",
     "level2": "Capitaine de rue",
     "level3": "Expert du quartier",
-    "nextLevel": "Encore %{count} panneaux pour le prochain niveau"
+    "nextLevel": "Panneaux avant le prochain niveau : %{count}"
   },
   "verdict": {
     "freeUntil": "Gratuit maintenant · jusqu’à %{time}",
@@ -538,6 +539,7 @@
     },
     "pick": "Choisissez le symbole du panneau",
     "pickDetail": "Nous vous dirons ensuite si vous pouvez stationner. Écrivez aussi les mots du panneau : les heures et les jours comptent.",
-    "done": "Terminé"
+    "done": "Terminé",
+    "remove": "Retirer ce panneau"
   }
 }

@@ -71,7 +71,7 @@ export const StayFinder: React.FC<Props> = ({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
+      <Pressable accessibilityRole="button" style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
         <View style={cardStyles.header}>
           <Text style={[cardStyles.title, cardStyles.grow]} accessibilityRole="header">{t('stay.title')}</Text>

@@ -7,8 +7,9 @@ import { readJson, removeKeys, writeJson } from './storage';
 export interface ParkedCar {
   lat: number;
   lng: number;
-  label: string;
-  spotId?: string;
+  spotId: string;
+  spotType: string;
+  spotCity: string;
   savedAt: string;
 }
 
@@ -16,7 +17,7 @@ const STORAGE_KEY = 'parked_car_v1';
 
 function isCar(value: unknown): value is ParkedCar {
   const car = value as ParkedCar | null;
-  return !!car && Number.isFinite(car.lat) && Number.isFinite(car.lng) && typeof car.label === 'string';
+  return !!car && Number.isFinite(car.lat) && Number.isFinite(car.lng);
 }
 
 export async function loadParkedCar(): Promise<ParkedCar | null> {

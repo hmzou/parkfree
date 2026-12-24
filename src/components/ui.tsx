@@ -70,8 +70,8 @@ export const Chip: React.FC<{
   </TouchableOpacity>
 );
 
-export const CloseButton: React.FC<{ onPress: () => void }> = ({ onPress }) => (
-  <TouchableOpacity onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('common.close')}>
+export const CloseButton: React.FC<{ onPress: () => void; label?: string }> = ({ onPress, label = t('common.close') }) => (
+  <TouchableOpacity onPress={onPress} hitSlop={12} accessibilityRole="button" accessibilityLabel={label}>
     <Ionicons name="close" size={22} color="#AAA" />
   </TouchableOpacity>
 );

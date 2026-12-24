@@ -149,6 +149,7 @@ export const AddSpotModal: React.FC<Props> = ({ coordinate, onClose }) => {
 
             {failed && <Text style={styles.error}>{t('errors.submitFailed')} · {t('errors.tryAgain')}</Text>}
             <TouchableOpacity
+              accessibilityRole="button"
               style={[styles.submitBtn, submitting && styles.submitBtnDisabled]}
               onPress={() => void submit()}
               disabled={submitting || !coordinate}

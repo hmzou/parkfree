@@ -51,7 +51,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
           </Text>
           {known && plateDetails(known).map(line => <Text key={line} style={styles.detail}>{line}</Text>)}
         </View>
-        {several && <CloseButton onPress={onRemove} />}
+        {several && <CloseButton onPress={onRemove} label={t('scan.remove')} />}
       </View>
 
       {official && (

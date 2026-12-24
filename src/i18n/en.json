@@ -145,7 +145,8 @@
     "userSubmitted": "Community spot",
     "ottawa": "Ottawa",
     "gatineau": "Gatineau",
-    "takenUntil": "Someone is parked here until about %{time}"
+    "takenUntil": "Someone is parked here until about %{time}",
+    "thisStreet": "this street"
   },
   "actions": {
     "parkHere": "I parked here",
@@ -372,7 +373,7 @@
     "level1": "Ambassador",
     "level2": "Street captain",
     "level3": "Neighbourhood expert",
-    "nextLevel": "%{count} more signs to the next level"
+    "nextLevel": "Signs to the next level: %{count}"
   },
   "verdict": {
     "freeUntil": "Free now · until %{time}",
@@ -538,6 +539,7 @@
     },
     "pick": "Pick the symbol on the sign",
     "pickDetail": "Then we'll tell you if you can park. Add the words on the sign too: the hours and days matter.",
-    "done": "Done"
+    "done": "Done",
+    "remove": "Remove this sign"
   }
 }

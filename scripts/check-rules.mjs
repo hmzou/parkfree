@@ -1,7 +1,6 @@
 /**
  * Tries firestore.rules against the Firestore emulator, with the documents the
- * app writes and the ones it must never accept. Start the emulator on port 8080
- * with this repo's rules, then: node scripts/check-rules.mjs
+ * app writes and the ones it must never accept: npm run check:rules (needs Java 21)
  */
 import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase/app';
@@ -11,9 +10,11 @@ import {
 } from 'firebase/firestore';
 
 setLogLevel('silent');
+// Set by `firebase emulators:exec`
+const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8085').split(':');
 function connect(name, mockUserToken) {
   const db = getFirestore(initializeApp({ projectId: 'demo-parkfree', apiKey: 'demo' }, name));
-  connectFirestoreEmulator(db, '127.0.0.1', 8080, mockUserToken ? { mockUserToken } : {});
+  connectFirestoreEmulator(db, host, Number(port), mockUserToken ? { mockUserToken } : {});
   return db;
 }
 const user = (sub, provider) => connect(sub, { sub, firebase: { sign_in_provider: provider, identities: {} } });
