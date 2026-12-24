@@ -29,3 +29,38 @@ export function formatDuration(minutes: number): string {
   if (m === 0) return t('time.hours', { h });
   return t('time.hoursMinutes', { h, m });
 }
+
+/** "7:30 a.m." from minutes after midnight; an end past midnight belongs to the next day. */
+export function formatClock(minutes: number): string {
+  if (minutes % 1440 === 0) return t('time.midnight');
+  if (minutes === 720) return t('time.noon');
+  return new Date(2026, 0, 1, 0, minutes % 1440).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit' });
+}
+
+/** "April 1" from month × 100 + day */
+export function formatDate(monthDay: number): string {
+  // A leap year, so February 29 is a date
+  return new Date(2028, Math.floor(monthDay / 100) - 1, monthDay % 100)
+    .toLocaleDateString(intlLocale(), { month: 'long', day: 'numeric' });
+}
+
+export function joinList(items: string[]): string {
+  if (items.length < 2) return items[0] ?? '';
+  return t('time.and', { first: items.slice(0, -1).join(', '), last: items[items.length - 1] });
+}
+
+/** "Mon to Fri", "Sat and Sun" or "every day" (0 = Sunday) */
+export function formatDays(days: number[]): string {
+  if (days.length === 7) return t('time.everyDay');
+  // Monday first, so a weekend stays together. Jan 4, 2026 is a Sunday
+  const name = (day: number) => new Date(2026, 0, 4 + day).toLocaleDateString(intlLocale(), { weekday: 'short' });
+  const runs: number[][] = [];
+  for (const day of [1, 2, 3, 4, 5, 6, 0].filter(d => days.includes(d))) {
+    const last = runs[runs.length - 1];
+    if (last && (last[last.length - 1] + 1) % 7 === day) last.push(day);
+    else runs.push([day]);
+  }
+  return joinList(runs.flatMap(run => (
+    run.length > 2 ? [t('time.dayRange', { first: name(run[0]), last: name(run[run.length - 1]) })] : run.map(name)
+  )));
+}

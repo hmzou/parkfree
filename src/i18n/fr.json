@@ -64,7 +64,12 @@
     "tomorrowAt": "demain %{time}",
     "minutes": "%{m} min",
     "hours": "%{h} h",
-    "hoursMinutes": "%{h} h %{m} min"
+    "hoursMinutes": "%{h} h %{m} min",
+    "midnight": "minuit",
+    "noon": "midi",
+    "and": "%{first} et %{last}",
+    "everyDay": "Tous les jours",
+    "dayRange": "%{first} au %{last}"
   },
   "winter": {
     "snowWarning": "%{cm} cm de neige prévus %{day}. Ottawa pourrait décréter une interdiction de stationnement.",
@@ -447,5 +452,46 @@
     "denied": "Les notifications sont désactivées : il n’y aura pas de rappel.",
     "web": "Le compte à rebours se fait dans cette page. Les rappels demandent l’application mobile.",
     "failed": "Le rappel n’a pas pu être réglé. Surveillez le compte à rebours."
+  },
+  "sign": {
+    "fromTo": "de %{from} à %{to}",
+    "everyDayAt": "Tous les jours, %{hours}",
+    "season": "Seulement du %{from} au %{to}",
+    "schoolDays": "Seulement les jours d’école",
+    "always": "En tout temps",
+    "tow": "Zone de remorquage",
+    "action": {
+      "noStopping": "Arrêt interdit",
+      "noStanding": "Immobilisation interdite",
+      "noParking": "Stationnement interdit",
+      "parking": "Stationnement permis",
+      "limit": "Stationnement de %{limit} au plus",
+      "paid": "Stationnement payant",
+      "paidLimit": "Stationnement payant de %{limit} au plus"
+    },
+    "except": {
+      "permit": "Sauf avec un permis pour ce secteur",
+      "accessible": "Sauf avec une vignette pour personnes handicapées",
+      "electric": "Sauf véhicules électriques, souvent seulement pendant la recharge",
+      "delivery": "Sauf pour la livraison et le chargement",
+      "dropOff": "Sauf pour déposer ou prendre quelqu’un",
+      "bus": "Sauf autobus",
+      "taxi": "Sauf taxis",
+      "carShare": "Sauf véhicules d’autopartage",
+      "motorcycle": "Sauf motos",
+      "other": "Sauf ceux nommés sur le panneau"
+    },
+    "noLimitFor": {
+      "permit": "Sans limite avec un permis pour ce secteur",
+      "accessible": "Sans limite avec une vignette pour personnes handicapées",
+      "electric": "La limite ne vise pas les véhicules électriques",
+      "delivery": "La limite ne vise pas les livraisons",
+      "dropOff": "La limite ne vise pas ceux qui déposent ou prennent quelqu’un",
+      "bus": "La limite ne vise pas les autobus",
+      "taxi": "La limite ne vise pas les taxis",
+      "carShare": "La limite ne vise pas les véhicules d’autopartage",
+      "motorcycle": "La limite ne vise pas les motos",
+      "other": "La limite ne vise pas ceux nommés sur le panneau"
+    }
   }
 }
