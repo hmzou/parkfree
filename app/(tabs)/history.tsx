@@ -1,11 +1,10 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Banner } from '../../src/components/Banner';
 import { ParkingRecordModal } from '../../src/components/ParkingRecordModal';
-import { COLORS } from '../../src/components/ui';
+import { COLORS, ScrollScreen } from '../../src/components/ui';
 import { useLocale } from '../../src/contexts/LocaleContext';
 import { useSessionContext } from '../../src/contexts/SessionContext';
 import { t } from '../../src/i18n';
@@ -58,7 +57,6 @@ const SessionCard: React.FC<{
 };
 
 export default function HistoryScreen() {
-  const insets = useSafeAreaInsets();
   useLocale();
   const { userId, session: current } = useSessionContext();
   const currentId = current?.id;
@@ -87,9 +85,8 @@ export default function HistoryScreen() {
   const history = loaded?.userId === userId ? loaded.history : null;
 
   return (
-    <ScrollView
-      style={styles.root}
-      contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}
+    <ScrollScreen
+      contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={COLORS.accent} />}
     >
       <Text style={styles.title} accessibilityRole="header">{t('history.title')}</Text>
@@ -125,17 +122,14 @@ export default function HistoryScreen() {
         phoneEnds={history?.phoneEnds}
         onClose={() => setRecordFor(null)}
       />
-    </ScrollView>
+    </ScrollScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
   content: {
     paddingHorizontal: 20,
+    paddingTop: 16,
     paddingBottom: 32,
     gap: 12,
     width: '100%',
