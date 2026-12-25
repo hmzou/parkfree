@@ -1,0 +1,55 @@
+import type { SignPicture } from './symbol';
+
+/**
+ * The print on a sign, whatever the light: 255 is the plate's own colour right
+ * there, 0 the black of its letters.
+ */
+export interface GreyPicture { width: number; height: number; grey: Uint8Array }
+
+/** The brightest (or darkest) value within `reach` pixels to either side, along one line of a picture. */
+function extreme(from: Float32Array, to: Float32Array, start: number, step: number, length: number, reach: number, sign: 1 | -1) {
+  // The places that can still be the best one of a window, best first
+  const queue = new Int32Array(length);
+  let first = 0;
+  let last = 0;
+  for (let at = 0; at < length + reach; at++) {
+    if (at < length) {
+      const value = from[start + at * step] * sign;
+      while (last > first && from[start + queue[last - 1] * step] * sign <= value) last--;
+      queue[last++] = at;
+    }
+    const middle = at - reach;
+    if (middle < 0) continue;
+    while (queue[first] < middle - reach) first++;
+    to[start + middle * step] = from[start + queue[first] * step];
+  }
+}
+
+function spread(picture: Float32Array, width: number, height: number, reach: number, sign: 1 | -1): Float32Array {
+  const rows = new Float32Array(picture.length);
+  const out = new Float32Array(picture.length);
+  for (let y = 0; y < height; y++) extreme(picture, rows, y * width, 1, width, reach, sign);
+  for (let x = 0; x < width; x++) extreme(rows, out, x, width, height, reach, sign);
+  return out;
+}
+
+/** Evens out the light on a close-up. Dark shapes less than `stroke` pixels thick count as print. */
+export function flatten({ width, height, rgb }: SignPicture, stroke: number): GreyPicture {
+  const light = new Float32Array(width * height);
+  for (let i = 0; i < light.length; i++) light[i] = rgb[i * 3] * 0.3 + rgb[i * 3 + 1] * 0.59 + rgb[i * 3 + 2] * 0.11;
+  // Specks of a dark photo are no white
+  const calm = light.slice();
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = y * width + x;
+      calm[i] = (light[i - width - 1] + light[i - width] + light[i - width + 1] + light[i - 1] + light[i] + light[i + 1]
+        + light[i + width - 1] + light[i + width] + light[i + width + 1]) / 9;
+    }
+  }
+  // Growing the bright parts swallows the print; shrinking them again keeps a bright sky off the plate
+  const reach = Math.max(1, Math.round(stroke / 2));
+  const plate = spread(spread(calm, width, height, reach, 1), width, height, reach, -1);
+  const grey = new Uint8Array(light.length);
+  for (let i = 0; i < grey.length; i++) grey[i] = Math.max(0, Math.min(255, Math.round((light[i] / Math.max(1, plate[i])) * 268)));
+  return { width, height, grey };
+}

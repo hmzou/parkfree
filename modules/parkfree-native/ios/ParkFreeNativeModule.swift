@@ -5,14 +5,20 @@ public class ParkFreeNativeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ParkFreeNative")
 
-    AsyncFunction("readText") { (photo: URL, part: CGRect?) -> [[String: Any]] in
-      try SignReader.text(at: photo, part: part).map { line in
-        ["text": line.text, "x": line.box.minX, "y": line.box.minY, "width": line.box.width, "height": line.box.height]
-      }
+    AsyncFunction("readText") { (photo: URL, longSide: Int, part: [Double]?) -> [[String: Any]] in
+      try answer(SignReader.text(at: photo, longSide: longSide, part: part.map(SignReader.Part.init)))
     }
 
-    AsyncFunction("readPixels") { (photo: URL, longSide: Int, part: CGRect?) -> Data in
-      try SignReader.pixels(at: photo, longSide: longSide, part: part)
+    AsyncFunction("readPicture") { (grey: Data, width: Int) -> [[String: Any]] in
+      try answer(SignReader.text(on: grey, width: width))
+    }
+
+    AsyncFunction("readPixels") { (photo: URL, longSide: Int, part: [Double]?) -> Data in
+      try SignReader.pixels(at: photo, longSide: longSide, part: part.map(SignReader.Part.init))
     }
   }
+}
+
+private func answer(_ lines: [SignReader.Line]) -> [[String: Any]] {
+  lines.map { ["text": $0.text, "place": $0.place] }
 }
