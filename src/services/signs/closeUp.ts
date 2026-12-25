@@ -406,7 +406,8 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
     // Around words without a ring, only what hangs together with them is on the plate
     if (!symbol) words = attached(words, words.filter(line => line.unsure || isSignLine(line)), 1.2, 1.7);
     const down = [...words].sort((a, b) => middle(a).y - middle(b).y);
-    const next = down.findIndex((line, i) => (symbol || i > 0) && startsLoadingZone(down.slice(0, i).map(({ text }) => text), line.text, line.y - 1));
+    // Always further down, or the same plate would be read again and again
+    const next = down.findIndex((line, i) => (symbol || (i > 0 && line.y > area.top + 0.3)) && startsLoadingZone(down.slice(0, i).map(({ text }) => text), line.text, line.y - 1));
     if (next >= 0) words = down.slice(0, next);
     const end = next >= 0 ? down[next].y - 0.05 : Math.max(symbol ? 1 : area.top, ...words.map(({ y, height }) => y + height)) + 0.2;
     lines = lines!.filter(line => !onPlate.some(mine => mine.line === line && mine.on.y < end));
@@ -499,7 +500,7 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
           console.warn('Close-up of a sign failed:', err);
           done.push(...all.map((line): SignLine => ({ ...line, unsure: 'hours' })));
         }
-        left = left.filter(line => !all.includes(line));
+        left = left.filter(line => line !== first && !all.includes(line));
       }
     }
   }

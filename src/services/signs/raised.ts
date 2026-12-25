@@ -157,7 +157,7 @@ function smallPrint(picture: GreyPicture, digit: Piece): Pick<RaisedClock, 'minu
   if (rows.minutes.length === 0 || rows.half.length === 0) return null;
   const [minutes, half] = [around(rows.minutes), around(rows.half)];
   // A blurred dash runs into the AM before it, and starts higher
-  if (half.right > minutes.right + large * 0.35) half.right = Math.round(minutes.right + large * 0.2);
+  if (half.right > minutes.right + large * 0.35) half.right = Math.min(picture.width - 1, Math.round(minutes.right + large * 0.2));
   if (heightOf(half) > heightOf(minutes) * 1.2) half.top = half.bottom - heightOf(minutes) + 1;
   // Two characters each, even when a blurred photo makes one shape of them, and both about half as tall as the digit
   const isSmallPrint = (piece: Piece) => {

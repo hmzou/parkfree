@@ -107,6 +107,15 @@ describe('a post with more than one sign', () => {
     ]))).toEqual(['S|12345:960-1080|||', 'N|12345:420-540||delivery|']);
   });
 
+  it('gets past small print beside the first word of a loading zone', async () => {
+    const words = ['LOADING', 'ZONE', 'ZONE DE', 'CHARGEMENT', '7 AM - 9 AM', 'MON-FRI'].map((text, i) => ({ text, v: i * 0.5 - 0.9 }));
+    const signs = await read(phoneOn([
+      { plane: ahead(0.5, 0.25, 0.07), symbol: NO_STOPPING, rows: [{ text: '4 PM - 6 PM', v: 1.4 }, WEEKDAYS], end: 2.3 },
+      { plane: ahead(0.5, 0.44, 0.07), symbol: null, rows: [{ text: '2 AM - 3 AM', v: -1.02, u: 0.6, height: 0.15 }, ...words], end: 2.2 },
+    ]));
+    expect(signs.slice(1)).toEqual(['N|12345:420-540||delivery|']);
+  });
+
   it('asks about hours without the symbol they belong to', async () => {
     const plates = await read(phoneOn([
       { plane: upper, symbol: null, rows: [{ text: '9 AM TO 5 PM', v: 0.4 }, { text: 'FRIDAY', v: 0.9 }], end: 1.4 },
