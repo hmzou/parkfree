@@ -97,7 +97,9 @@ export default function ScanScreen() {
       }
       // The sign is where the photo is taken, so ask for the position while the camera is open
       const position = source === 'camera' ? readPosition() : null;
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9, exif: false };
+      // The photo as it is: a small red ring doesn't survive being compressed again. An iPhone's camera gives no file to keep
+      const quality = Platform.OS === 'ios' && source === 'camera' ? 0.9 : 1;
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality, exif: false };
       const { canceled, assets } = source === 'camera'
         ? await ImagePicker.launchCameraAsync(options)
         : await ImagePicker.launchImageLibraryAsync(options);

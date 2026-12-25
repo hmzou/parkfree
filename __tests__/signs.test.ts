@@ -1,9 +1,9 @@
 import { encodeSign, decodeSign, MAX_CODE_LENGTH, SignPlate } from '../src/services/signs/plate';
-import { parsePlate } from '../src/services/signs/parse';
+import { Doubt, parsePlate } from '../src/services/signs/parse';
 import { completePlates, correctPlate, emptyPlate, parsePost, parseTyped } from '../src/services/signs/post';
 import { signVerdict } from '../src/services/signs/rules';
 import { officialSign } from '../src/services/signs/catalogue';
-import { describePlate } from '../src/services/signs/describe';
+import { describePlate, readDetails } from '../src/services/signs/describe';
 import type { SignSymbol } from '../src/services/signs/symbol';
 import { setLocale } from '../src/i18n';
 
@@ -389,6 +389,16 @@ describe('explaining a sign', () => {
     setLocale('fr');
     expect(describePlate(plate).replace(/[\u202f\u00a0]/g, ' '))
       .toBe('Stationnement interdit · mar., de 8 h 30 à 11 h 30 · Seulement du 1er avril au 1er décembre · Sauf avec le permis indiqué sur le panneau');
+  });
+
+  it('never fills in hours or days that nobody could read', () => {
+    setLocale('en');
+    const read = (text: string, doubts: Doubt[]) => readDetails(completePlates(parseTyped(text))![0], doubts).join(' · ').replace(/[\u202f\u00a0]/g, ' ');
+    expect(read('NO STOPPING', [])).toBe('At all times');
+    expect(read('NO STOPPING', ['hours'])).toBe('');
+    expect(read('NO STOPPING\nMON-FRI\nTOW AWAY ZONE', ['hours'])).toBe('Mon to Fri · Tow-away zone');
+    expect(read('NO PARKING\n11 PM - 6:30 AM', ['days'])).toBe('11:00 p.m. to 6:30 a.m.');
+    expect(read('NO PARKING\n7 AM - 9 AM\nMON-FRI', ['hours'])).toBe('Mon to Fri, 7:00 a.m. to 9:00 a.m.');
   });
 
   it('finds the official sign', () => {

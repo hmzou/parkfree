@@ -1,7 +1,7 @@
 import type { Province } from './catalogue';
 import { normaliseSign } from './parse';
 import type { SignAction } from './plate';
-import { correctScan, needsCheck, ruleOf, ScannedPlate } from './scan';
+import { correctScan, isUnread, needsCheck, ruleOf, ScannedPlate } from './scan';
 
 /**
  * Whole signs that are common in each province, so a driver whose photo leaves
@@ -82,6 +82,9 @@ export function usualSigns(plate: ScannedPlate, province: Province): ScannedPlat
   const { action, reserved, doubts, text } = plate;
   if (action === null || ruleOf(plate) === null || !needsCheck(plate)) return [];
   const signs = reserved ? [''] : USUAL[province][action];
-  return (doubts.includes('words') ? signs.slice(0, MOST) : mostAlike(signs, text))
+  const alike = doubts.includes('words') ? signs.slice(0, MOST) : mostAlike(signs, text);
+  // It does have hours, but not one digit of them could be read
+  const all = alike.length === 0 && isUnread(plate) && !/\d/.test(text) ? signs.filter(words => /\d ?(?:[AP]M|h)/.test(words)).slice(0, MOST) : alike;
+  return all
     .map(words => ({ ...correctScan(plate, { text: words, seen: { action, reserved } }), confirmed: true }));
 }

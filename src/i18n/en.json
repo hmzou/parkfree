@@ -508,10 +508,18 @@
       "hours": "Are these the hours on the sign? We couldn't read them all clearly.",
       "days": "Are these the days on the sign? We couldn't read them all clearly.",
       "season": "Are these the dates on the sign? We couldn't read them all clearly.",
+      "unreadHours": "This sign has hours we couldn't read.",
       "words": "We couldn't read any words on this sign, such as hours or a time limit. Tap the right one."
+    },
+    "notClear": {
+      "hours": "Hours: not clear on this photo",
+      "days": "Days: not clear on this photo",
+      "season": "Dates: not clear on this photo",
+      "words": "Words: not clear on this photo"
     },
     "whatElse": "What else does the sign say?",
     "usual": "Or is it one of these?",
+    "oneOfThese": "Is it one of these?",
     "noneOfThese": "None of these",
     "right": "That's right",
     "correct": "Correct it",
