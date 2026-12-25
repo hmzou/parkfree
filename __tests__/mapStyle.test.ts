@@ -1,5 +1,6 @@
 import {
   buildPlacesGeoJSON,
+  closestLine,
   lineLook,
   lineStyle,
   OverlayInfo,
@@ -100,5 +101,52 @@ describe('buildPlacesGeoJSON', () => {
     };
     expect(buildPlacesGeoJSON(overlays, [], false).features).toHaveLength(0);
     expect(buildPlacesGeoJSON(overlays, [], true).features).toHaveLength(1);
+  });
+});
+
+describe('closestLine', () => {
+  // A street going east: the +1 side is drawn south of its middle, the -1 side north
+  const side = (curb: number, coordinates = [[-75.7, 45.4], [-75.69, 45.4]]): GeoJSON.Feature =>
+    ({ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: { kind: 'street', curb } });
+  const south = side(1);
+  const north = side(-1);
+  const tapAt = (metresNorth: number) => ({ latitude: 45.4 + metresNorth / 110_540, longitude: -75.695 });
+
+  it('answers for the side that was touched, whichever comes first', () => {
+    for (const lines of [[south, north], [north, south]]) {
+      expect(closestLine(lines, tapAt(6), 16)).toBe(north);
+      expect(closestLine(lines, tapAt(-6), 16)).toBe(south);
+      expect(closestLine(lines, tapAt(1), 18)).toBe(north);
+      expect(closestLine(lines, tapAt(-1), 18)).toBe(south);
+    }
+  });
+
+  it('follows the direction the street was drawn in', () => {
+    const west = [[-75.69, 45.4], [-75.7, 45.4]];
+    expect(closestLine([side(1, west), side(-1, west)], tapAt(6), 16)?.properties?.curb).toBe(1);
+    expect(closestLine([side(1, west), side(-1, west)], tapAt(-6), 16)?.properties?.curb).toBe(-1);
+  });
+
+  it('measures to the line itself, and copes with streets that have no side', () => {
+    const middle = side(0);
+    expect(closestLine([south, middle, north], tapAt(0), 16)).toBe(middle);
+    const crossing = side(0, [[-75.6951, 45.399], [-75.6951, 45.401]]);
+    expect(closestLine([south, crossing], tapAt(40), 16)).toBe(crossing);
+    expect(closestLine([], tapAt(0), 16)).toBeUndefined();
+  });
+
+  it('lets a driver\'s sign answer for the curb it lies on, and only for that one', () => {
+    // Its own copy of the curb, rounded a few centimetres away from the street's
+    const sign = side(-1, [[-75.698, 45.399998], [-75.692, 45.399998]]);
+    expect(closestLine([sign, south, north], tapAt(8), 16)).toBe(sign);
+    expect(closestLine([sign, south, north], tapAt(-6), 16)).toBe(south);
+  });
+
+  it('reads streets made of several parts', () => {
+    const parts: GeoJSON.Feature = {
+      type: 'Feature', properties: { kind: 'street', curb: -1 },
+      geometry: { type: 'MultiLineString', coordinates: [[[-75.71, 45.4], [-75.705, 45.4]], [[-75.7, 45.4], [-75.69, 45.4]]] },
+    };
+    expect(closestLine([south, parts], tapAt(6), 16)).toBe(parts);
   });
 });

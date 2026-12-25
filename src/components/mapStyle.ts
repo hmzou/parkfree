@@ -1,4 +1,4 @@
-import { ParkingSpot } from '../types';
+import { Coordinate, ParkingSpot } from '../types';
 import type { CityLot } from '../services/cityLots';
 import { getLocale } from '../i18n';
 import { isFree, restsOnDefault, RuleContext, ruleKey, StreetProps, streetVerdict } from '../services/parkingRules';
@@ -41,14 +41,71 @@ export const LINE_WIDTH = [
   18, 6,
 ] as const;
 
-/** Paid segments sit on their recorded curb (`curb` = ±1), beside the street centreline */
+/** How far each side of a street is drawn from its middle: [zoom, points] */
+const CURB_OFFSET = [[13, 1.5], [15, 4], [18, 10]] as const;
+/** Segments sit on their recorded curb (`curb` = ±1), beside the street centreline */
 const CURB = ['coalesce', ['get', 'curb'], 0];
 export const LINE_OFFSET = [
   'interpolate', ['linear'], ['zoom'],
-  13, ['*', CURB, 1.5],
-  15, ['*', CURB, 4],
-  18, ['*', CURB, 10],
-] as const;
+  ...CURB_OFFSET.flatMap(([zoom, points]) => [zoom, ['*', CURB, points]]),
+];
+
+function curbOffsetAt(zoom: number): number {
+  const after = CURB_OFFSET.findIndex(([z]) => zoom < z);
+  if (after === 0) return CURB_OFFSET[0][1];
+  if (after < 0) return CURB_OFFSET[CURB_OFFSET.length - 1][1];
+  const [[z0, p0], [z1, p1]] = [CURB_OFFSET[after - 1], CURB_OFFSET[after]];
+  return p0 + ((zoom - z0) / (z1 - z0)) * (p1 - p0);
+}
+
+/** Lines this close together are the same curb, and the one given first wins */
+const SAME_CURB_METRES = 0.5;
+
+/**
+ * The line drawn closest to a tap; list the ones drawn on top first. The two
+ * sides of a street share one middle line and are drawn a few points apart, so a
+ * finger touches both: without this, tapping the green side could answer for the
+ * red one across the street.
+ */
+export function closestLine<F extends GeoJSON.Feature>(lines: F[], tap: Coordinate, zoom: number): F | undefined {
+  const kx = 111_320 * Math.cos((tap.latitude * Math.PI) / 180);
+  const ky = 110_540;
+  // The map is 512 points wide at zoom 0
+  const metresPerPoint = (kx * 360) / (512 * 2 ** zoom);
+  const offset = curbOffsetAt(zoom) * metresPerPoint;
+
+  const metresTo = ({ geometry, properties }: F): number => {
+    const parts = geometry?.type === 'LineString' ? [geometry.coordinates]
+      : geometry?.type === 'MultiLineString' ? geometry.coordinates : [];
+    const shift = (Number(properties?.curb) || 0) * offset;
+    let nearest = Infinity;
+    for (const part of parts) {
+      for (let i = 1; i < part.length; i++) {
+        const dx = (part[i][0] - part[i - 1][0]) * kx;
+        const dy = (part[i][1] - part[i - 1][1]) * ky;
+        const length = Math.hypot(dx, dy);
+        if (length === 0) continue;
+        // A positive offset is to the right of the line's direction
+        const ax = (part[i - 1][0] - tap.longitude) * kx + (dy / length) * shift;
+        const ay = (part[i - 1][1] - tap.latitude) * ky - (dx / length) * shift;
+        const along = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (length * length)));
+        nearest = Math.min(nearest, Math.hypot(ax + along * dx, ay + along * dy));
+      }
+    }
+    return nearest;
+  };
+
+  let closest: F | undefined;
+  let reach = Infinity;
+  for (const line of lines) {
+    const metres = metresTo(line);
+    if (metres < reach - SAME_CURB_METRES) {
+      reach = metres;
+      closest = line;
+    }
+  }
+  return closest;
+}
 
 // ─── Street lines that follow the clock ───────────────────────────────────────
 

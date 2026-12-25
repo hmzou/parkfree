@@ -5,6 +5,7 @@ import type { MapState, ShapeSource as ShapeSourceType } from '@rnmapbox/maps';
 import Constants from 'expo-constants';
 import {
   buildTakenGeoJSON,
+  closestLine,
   LINE_OFFSET,
   LINE_WIDTH,
   MAP_COLORS,
@@ -139,15 +140,24 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
     onLongPress({ latitude, longitude });
   }, [onLongPress]);
 
-  const handleOverlayPress = useCallback((event: PressEvent) => {
-    const properties = event.features?.[0]?.properties;
-    if (!properties?.kind) return;
-    onOverlayPress({
-      ...(properties as OverlayInfo),
-      tapLat: event.coordinates?.latitude,
-      tapLng: event.coordinates?.longitude,
-    });
+  const openOverlay = useCallback((feature: GeoJSON.Feature | undefined, tap: PressEvent['coordinates']) => {
+    if (!feature?.properties?.kind) return;
+    onOverlayPress({ ...(feature.properties as OverlayInfo), tapLat: tap?.latitude, tapLng: tap?.longitude });
   }, [onOverlayPress]);
+
+  const handleOverlayPress = useCallback((event: PressEvent) => {
+    openOverlay(event.features?.[0], event.coordinates);
+  }, [openOverlay]);
+
+  const handleLinePress = useCallback(async ({ features, coordinates }: PressEvent, others: GeoJSON.Feature[] = []) => {
+    const zoom = coordinates && await mapRef.current?.getZoom().catch(() => undefined);
+    openOverlay(zoom ? closestLine([...features, ...others], coordinates, zoom) : features?.[0], coordinates);
+  }, [openOverlay]);
+  /** A driver's sign is drawn over the streets and takes the tap, even one meant for the other side */
+  const handleSignPress = useCallback(
+    (event: PressEvent) => handleLinePress(event, streets.geoJSON.features),
+    [handleLinePress, streets],
+  );
 
   const handleTakenPress = useCallback((event: PressEvent) => {
     const spot = takenSpots.find(item => item.id === event.features?.[0]?.properties?.id);
@@ -196,8 +206,8 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
 
         {showLayers && (
           <>
-            <StreetLines id="streets" layer={streets} onPress={handleOverlayPress} />
-            <StreetLines id="signs" layer={signs} onPress={handleOverlayPress} />
+            <StreetLines id="streets" layer={streets} onPress={handleLinePress} />
+            <StreetLines id="signs" layer={signs} onPress={handleSignPress} />
             <MapboxGL.ShapeSource id="places-source" shape={places} onPress={handleOverlayPress} hitbox={HITBOX}>
               <MapboxGL.FillLayer
                 id="place-area"
