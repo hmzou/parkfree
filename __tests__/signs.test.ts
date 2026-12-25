@@ -86,6 +86,11 @@ describe('the words on Quebec signs', () => {
     expect(parsePlate('\\P 9h-12h 1 AVRIL AU DEC').doubts).toEqual(['season']);
   });
 
+  it("leaves out the city's name in small print", () => {
+    for (const name of ['OTTAWA', 'OTTANA', 'OFTANA', 'Gatineau']) expect(parsePlate(`NO PARKING\n${name}`)).toMatchObject({ unread: [], doubts: [] });
+    expect(parsePlate('NO PARKING\nLOCAL TRAFFIC').unread).toEqual(['LOCAL', 'TRAFFIC']);
+  });
+
   it('asks when a camera cut something off the hours', () => {
     // "3:00 - 4 PM", "3 PM - 6 PM", "4 PM - 5:30 PM" and "3 PM - 5:30 PM", as phones have read them
     for (const hours of [', 00 - 4 PM', '3-6H', '3 PM - 6H', '4 PM - 5', '3 PM - 5 3M', '3 30', '0 - 6']) {

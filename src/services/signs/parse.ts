@@ -211,11 +211,14 @@ const NOISE = new Set((
   + 'LES DES DU DE LA LE AUX AU ET AVEC POUR SUR OU PAR EST SECTEUR SECTEURS SECTOR AREA STAND ARRET STOP SIGN VEHICULE VEHICULES VEHICLE VEHICLES '
   + 'SIDE SIDES THIS COTE COTES DEUX BOTH FINE AMENDE VOITURE VOITURES CARS CAR STREET RUE WINTER HIVER SNOW NEIGE ROUTE DISPLAY AFFICHEZ PHONE '
   + 'MARCHE PICTO PICTOGRAMME JOURS JOUR DAYS DAY SEMAINE WEEK WHILE EN TEMPORAIRE TEMPORARY PERSONNES PERSONS ENTRE BETWEEN FROM NON NOT '
-  + 'CONSTRUCTION TRAVAUX ROADWORK '
+  + 'CONSTRUCTION TRAVAUX ROADWORK OTTAWA GATINEAU '
   + 'BYLAW BYLAWS LAW LAWS REGLEMENT REGLEMENTS MUNICIPAL PRIVATE PRIVE PRIVEE PROPERTY PROPRIETE TERRAIN CITY TOWN VILLE '
   + 'MERCI THANK YOU PLEASE SVP '
   + 'HERE ICI VIOLATORS CONTREVENANTS WILL SERONT TICKETED TAGGED OWNER OWNERS EXPENSE FRAIS DEPENS PROPRIETAIRE PROPRIETAIRES'
 ).split(' '));
+
+/** In tiny letters at the bottom of their signs: "OTTANA", "OFTAWA" */
+const CITY_NAMES = ['OTTAWA', 'GATINEAU'];
 
 // ─── Reading ──────────────────────────────────────────────────────────────────
 
@@ -646,7 +649,7 @@ export function parsePlate(text: string): ParsedPlate {
     .replace(new RegExp(MARK, 'g'), ' ')
     // Letters of another alphabet are words too, just none this can read
     .split(/[^A-Z\u0370-\u1fff]+/)
-    .filter(word => word.length > 2 && !NOISE.has(word));
+    .filter(word => word.length > 2 && !NOISE.has(word) && !CITY_NAMES.some(name => almostSame(word, name, 2)));
   // "EXCEPT SUNDAY" is about the times. Anything else, or nothing it could read, is about someone
   const forTimes = reading.inverted || reading.items.some(item => item.type === 'days' && item.excluded);
   // "MONER" is what's left of "MON-FRI"
