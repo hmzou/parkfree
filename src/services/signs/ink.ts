@@ -33,10 +33,35 @@ function spread(picture: Float32Array, width: number, height: number, reach: num
   return out;
 }
 
-/** Evens out the light on a close-up. Dark shapes less than `stroke` pixels thick count as print. */
-export function flatten({ width, height, rgb }: SignPicture, stroke: number): GreyPicture {
-  const light = new Float32Array(width * height);
-  for (let i = 0; i < light.length; i++) light[i] = rgb[i * 3] * 0.3 + rgb[i * 3 + 1] * 0.59 + rgb[i * 3 + 2] * 0.11;
+/** How light each pixel is, on a picture made this wide */
+function lightness({ width, height, rgb }: SignPicture, wide: number): { light: Float32Array; tall: number } {
+  const tall = Math.max(1, Math.round((height * wide) / width));
+  const at = (x: number, y: number) => {
+    const i = (y * width + x) * 3;
+    return rgb[i] * 0.3 + rgb[i + 1] * 0.59 + rgb[i + 2] * 0.11;
+  };
+  const light = new Float32Array(wide * tall);
+  for (let y = 0; y < tall; y++) {
+    const py = Math.min(height - 1, Math.max(0, ((y + 0.5) * height) / tall - 0.5));
+    const [top, low] = [Math.floor(py), py - Math.floor(py)];
+    const under = Math.min(height - 1, top + 1);
+    for (let x = 0; x < wide; x++) {
+      const px = Math.min(width - 1, Math.max(0, ((x + 0.5) * width) / wide - 0.5));
+      const [left, right] = [Math.floor(px), px - Math.floor(px)];
+      const beside = Math.min(width - 1, left + 1);
+      light[y * wide + x] = (at(left, top) * (1 - right) + at(beside, top) * right) * (1 - low)
+        + (at(left, under) * (1 - right) + at(beside, under) * right) * low;
+    }
+  }
+  return { light, tall };
+}
+
+/**
+ * Evens out the light on a close-up, made this wide. Dark shapes less than
+ * `stroke` pixels thick count as print.
+ */
+export function flatten(picture: SignPicture, width: number, stroke: number): GreyPicture {
+  const { light, tall: height } = lightness(picture, width);
   // Specks of a dark photo are no white
   const calm = light.slice();
   for (let y = 1; y < height - 1; y++) {
@@ -52,4 +77,35 @@ export function flatten({ width, height, rgb }: SignPicture, stroke: number): Gr
   const grey = new Uint8Array(light.length);
   for (let i = 0; i < grey.length; i++) grey[i] = Math.max(0, Math.min(255, Math.round((light[i] / Math.max(1, plate[i])) * 268)));
   return { width, height, grey };
+}
+
+/**
+ * Where lines of print run between two columns, whatever they say. An arrow, a
+ * bolt or the edge of the sign has too few strokes side by side to be one.
+ */
+export function printRows({ width, height, grey }: GreyPicture, left: number, right: number, smallest: number): [top: number, bottom: number][] {
+  const rows: [number, number][] = [];
+  let from = -1;
+  let last = -1;
+  const close = () => {
+    if (from >= 0 && last - from + 1 >= smallest) rows.push([from, last]);
+    from = -1;
+  };
+  for (let y = 1; y < height - 1; y++) {
+    let strokes = 0;
+    let dark = false;
+    for (let x = Math.max(1, Math.round(left)); x < Math.min(width - 1, right); x++) {
+      const i = y * width + x;
+      const value = (grey[i - width] + grey[i - 1] + grey[i] * 2 + grey[i + 1] + grey[i + width]) / 6;
+      const now = value < (dark ? 200 : 165);
+      if (now && !dark) strokes++;
+      dark = now;
+    }
+    if (strokes >= 4) {
+      if (from < 0) from = y;
+      last = y;
+    } else if (y - last > smallest * 0.25) close();
+  }
+  close();
+  return rows;
 }

@@ -111,7 +111,7 @@ function smallPrint(picture: GreyPicture, digit: Piece): Pick<RaisedClock, 'minu
 }
 
 /** The clock times with small raised minutes. `ring` is the radius of the sign's ring, or what it would be, in pixels. */
-export function raisedClocks(picture: GreyPicture, ring: number): RaisedClock[] {
+function raisedClocks(picture: GreyPicture, ring: number): RaisedClock[] {
   const calm = calmed(picture);
   const large = shapes(calm, { left: 0, right: picture.width, top: 0, bottom: picture.height }, 140).filter(piece => (
     heightOf(piece) >= ring * 0.28 && heightOf(piece) <= ring * 0.8 && piece.right - piece.left < heightOf(piece) * 1.1
@@ -127,6 +127,17 @@ export function raisedClocks(picture: GreyPicture, ring: number): RaisedClock[] 
     ));
     return [{ hour: around([...before.slice(-1), digit]), ...small }];
   });
+}
+
+/** The same, row by row. "From" and "to" make two; with any other number, some weren't found. */
+export function raisedRows(picture: GreyPicture, ring: number): RaisedClock[][] {
+  const rows: RaisedClock[][] = [];
+  for (const clock of raisedClocks(picture, ring).sort((a, b) => a.hour.top - b.hour.top)) {
+    const row = rows.find(([first]) => Math.abs(first.hour.top - clock.hour.top) < heightOf(first.hour) * 0.4);
+    if (row) row.push(clock);
+    else rows.push([clock]);
+  }
+  return rows.map(row => row.sort((a, b) => a.hour.left - b.hour.left));
 }
 
 /** From the top of a line of text to the bottom, in pixels */

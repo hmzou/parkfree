@@ -1,19 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import type { GreyPicture } from './signs/ink';
-import type { Plane } from './signs/ring';
+import type { Part, PhotoLine } from './signs/sheet';
 import type { SignPicture } from './signs/symbol';
-
-/** A piece of a photo, possibly slanted: its top left corner, and the ways from there to its top right and bottom left ones */
-export interface Part extends Plane {
-  /** Its height for a width of 1, as seen from straight ahead */
-  ratio: number;
-}
-
-export interface PhotoLine {
-  text: string;
-  /** Its top left corner, and the ways from there to its top right and bottom left ones, as shares of what was read */
-  place: [x: number, y: number, acrossX: number, acrossY: number, downX: number, downY: number];
-}
 
 /**
  * The app's own native code (modules/parkfree-native). It is missing on the web,

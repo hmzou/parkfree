@@ -14,6 +14,8 @@ export interface ParsedPlate extends Omit<SignPlate, 'action'> {
   action: SignAction | null;
   /** 'letter' is a lone P, which is also what a camera reads on a crossed-out one. 'person' picked it by hand. */
   actionFrom: 'words' | 'symbol' | 'limit' | 'letter' | 'person' | null;
+  /** "Any time", in so many words */
+  always: boolean;
   doubts: Doubt[];
   /** Words that mean nothing to the parser */
   unread: string[];
@@ -405,7 +407,37 @@ function daysBetween(first: number, last: number): number[] {
   return days;
 }
 
+const SHORT_DAYS = [['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'], ['DIM', 'LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM']];
+
+/** "MON-FRT" or "CUN-VEN": one of the two is certain, and tells the language of the other */
+function readBlurredDays(reading: Reading): void {
+  const found: number[][] = [];
+  const range = (first: string, last: string): number[] | null => {
+    for (const names of SHORT_DAYS) {
+      const at = (word: string) => {
+        const close = names.filter(name => almostSame(word, name));
+        return names.includes(word) ? names.indexOf(word) : close.length === 1 ? names.indexOf(close[0]) : -1;
+      };
+      if ((names.includes(first) || names.includes(last)) && at(first) >= 0 && at(last) >= 0) return daysBetween(at(first), at(last));
+    }
+    return null;
+  };
+  reading.take(/\b([A-Z]{2,4})\.?(?:\s*-\s*|\s+)([A-Z]{2,4})\b\.?/g, ([, first, last]) => {
+    if (SHORT_DAYS.some(names => names.includes(first) && names.includes(last))) return null;
+    const days = range(first, last);
+    if (!days) return null;
+    found.push(days);
+    return reading.mark({ type: 'days', days });
+  });
+  if (found.length === 0) return;
+  // The other language says the same, so both were read right
+  const written = [...reading.text.matchAll(new RegExp(`\\b(${DAY})${TO}(${DAY})`, 'g'))].map(([, first, last]) => daysBetween(dayOf(first), dayOf(last)));
+  const all = [...found, ...written].map(String);
+  if (all.length < 2 || new Set(all).size > 1) reading.doubts.add('days');
+}
+
 function readDays(reading: Reading): void {
+  readBlurredDays(reading);
   for (const [pattern, days] of DAY_SETS) reading.take(pattern, () => reading.mark({ type: 'days', days }));
   reading.take(new RegExp(`\\b(${DAY})${TO}(${DAY})`, 'g'), ([, first, last]) => (
     reading.mark({ type: 'days', days: daysBetween(dayOf(first), dayOf(last)) })
@@ -534,7 +566,7 @@ export function parsePlate(text: string): ParsedPlate {
   }
   const tow = reading.has(TOW);
   const schoolDays = reading.has(SCHOOL);
-  reading.has(ALWAYS);
+  const always = reading.has(ALWAYS);
   readSeason(reading);
   readHours(reading);
   readLimit(reading);
@@ -590,6 +622,7 @@ export function parsePlate(text: string): ParsedPlate {
     except,
     schoolDays,
     tow,
+    always,
     doubts: [...reading.doubts],
     unread,
   };
