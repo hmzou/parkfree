@@ -71,6 +71,8 @@ describe('the words on Quebec signs', () => {
     expect(codeOf('NO STOPPING\n8AM-4PM\nSEPT1-JUNE30 Mon-Fri')).toBe('S|12345:480-960|901-630||');
     // Russian letters that look like ours, as iPhones sometimes answer
     expect(codeOf('NO PARKING\n\u0417AM-6\u0420M')).toBe('N|0123456:180-1080|||');
+    expect(codeOf('NO PARKING\n7\u0434\u043c - 6 \u0420\u043d')).toBe('N|0123456:420-1080|||');
+    expect(codeOf('P \u0437 \u041d.')).toBe('P180||||');
     expect(codeOf('NE STATIONNEZ PAS\nPAR ORDRE, DIRECTEUR DE POLICE')).toBe('N||||');
     // Not a sign for the police only
     expect(codeOf('NO PARKING\nSTATIONNEMENT INTERDIT\nPAR GRDRE DU CHEF DE POLICE')).toBe('N||||');
@@ -82,6 +84,16 @@ describe('the words on Quebec signs', () => {
     expect(parsePlate('P 15 MIN 7H-9H 15H 17H').doubts).toEqual(['hours']);
     expect(parsePlate('\\P 9h-12h 1 AVRIL').doubts).toEqual(['season']);
     expect(parsePlate('\\P 9h-12h 1 AVRIL AU DEC').doubts).toEqual(['season']);
+  });
+
+  it('asks when a camera cut something off the hours', () => {
+    // "3:00 - 4 PM", "3 PM - 6 PM", "4 PM - 5:30 PM" and "3 PM - 5:30 PM", as phones have read them
+    for (const hours of [', 00 - 4 PM', '3-6H', '3 PM - 6H', '4 PM - 5', '3 PM - 5 3M', '3 30', '0 - 6']) {
+      expect([hours, parsePlate(`NO PARKING\n${hours}\nMON-FRI`).doubts]).toEqual([hours, ['hours']]);
+    }
+    for (const hours of ['9 - 5 PM', '11 PM - 7 AM', '0h - 6h', '8-17h', '7 AM - NOON', '7 AM - 9 AM\n15 M']) {
+      expect([hours, parsePlate(`NO PARKING\n${hours}`).doubts]).toEqual([hours, []]);
+    }
   });
 
   it('never drops part of a sign without a word', () => {

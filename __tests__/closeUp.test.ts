@@ -62,6 +62,10 @@ describe('reading a sign from close up', () => {
     expect(await read(phoneOn([signWith([{ text: '7h - 9h', v: 1.5, read: [null] }])]))).toEqual([expect.stringContaining('words?')]);
   });
 
+  it('reads for whom a space is kept, below the wheelchair', async () => {
+    expect(await read(phoneOn([signWith([{ text: 'BY PERMIT', v: 3.6 }, { text: 'ONLY', v: 4.1 }])]))).toEqual(['N|||permit|']);
+  });
+
   it('turns hours back that were seen upside down', async () => {
     const hours = { text: '6h - 9h', v: 1.4, read: ['46 - 49', 'Ч6 - Ч9'], upsideDown: true };
     expect(await read(phoneOn([signWith([hours, { text: 'LUN À VEN', v: 1.9 }])]))).toEqual(['N|12345:360-540|||']);
@@ -114,6 +118,16 @@ describe('a post with more than one sign', () => {
       { plane: ahead(0.5, 0.44, 0.07), symbol: null, rows: [{ text: '2 AM - 3 AM', v: -1.02, u: 0.6, height: 0.15 }, ...words], end: 2.2 },
     ]));
     expect(signs.slice(1)).toEqual(['N|12345:420-540||delivery|']);
+  });
+
+  it('asks when only half of the small minutes on a loading zone can be seen', async () => {
+    const zone = (hours: StreetSign['rows']): StreetSign => ({
+      plane: ahead(0.5, 0.52, 0.12), symbol: null, end: 2.2,
+      rows: [...['LOADING', 'ZONE', 'CHARGEMENT'].map((text, i) => ({ text, v: i * 0.5 - 0.9 })), ...hours!, { text: 'MON-FRI', v: 1.4 }],
+    });
+    const stop: StreetSign = { plane: ahead(0.5, 0.18, 0.12), symbol: NO_STOPPING, rows: [], end: 1.3 };
+    expect((await read(phoneOn([stop, zone([{ text: '6 AM - 6 PM', v: 0.8 }])])))[1]).toBe('N|12345:360-1080||delivery|');
+    expect((await read(phoneOn([stop, zone([{ text: '', v: 0.8, raised: ['630AM', '6'], read: ['6 AM - 6 PM'] }])])))[1]).toMatch(/hours\?$/);
   });
 
   it('asks about hours without the symbol they belong to', async () => {

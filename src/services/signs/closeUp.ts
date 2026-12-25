@@ -219,20 +219,20 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
   const isAt = (row: Box, line: Box) => middle(line).y > row.y - row.height * 0.1 && middle(line).y < row.y + row.height * 1.1;
   const withRaised = (lines: SignLine[]) => [
     ...lines.filter(line => !raised.some(row => row.text !== null && isAt(row, line))),
-    ...raised.flatMap(({ text, ...box }) => (text === null ? [] : [{ ...box, text }])),
+    ...raised.flatMap(({ text, half: _, ...box }) => (text === null ? [] : [{ ...box, text }])),
   ];
   const looks = [first, near.lines].map(withRaised);
   if (!isSettled(looks, symbol)) looks.push(withRaised((await look(straight, LESS_CLOSE)).lines));
   const words = agreement(looks);
-  for (const { text, ...row } of raised) {
+  for (const { text, half, ...row } of raised) {
     if (text !== null) continue;
     const there = words.filter(line => isAt(row, line));
     // Hours it can see but not read are never left out
-    if (there.length === 0) words.push({ ...row, text: '?', unsure: 'hours' });
+    if (there.length === 0 && !half) words.push({ ...row, text: '?', unsure: 'hours' });
     for (const line of there) if (/\d/.test(line.text) && !isLimit(line.text)) line.unsure = 'hours';
   }
   if (!symbol) return words;
-  const own = attached(words, [RING], 2.2, 1.3);
+  const own = attached(words, [RING], 2.8, 1.3);
   // Print on the plate that no look could read
   for (const row of print.rows.map(box => moved(box, straight, sheet))) {
     const isNext = [RING, ...own].some(box => row.y - box.y - box.height < 0.9 && row.y > box.y + box.height * 0.5);
@@ -242,7 +242,11 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
 }
 
 /** Hours with small raised minutes. The text is null where they're too blurred to tell. */
-interface RaisedRow extends Box { text: string | null }
+interface RaisedRow extends Box {
+  text: string | null;
+  /** Only half of a range, where there may be no more than words */
+  half: boolean;
+}
 
 /** From the middle of the ring to its edge on the picture they're looked for on, in pixels */
 const RAISED = 130;
@@ -264,15 +268,13 @@ async function readPrint(eyes: Eyes, sheet: Plane, area: Area, hasRing: boolean)
   const radius = RAISED;
   const raised: RaisedRow[] = [];
   for (const clocks of raisedRows(print, radius)) {
-    // Half of a range, where only words would be
-    if (!hasRing && clocks.length < 2) continue;
     const pieces = clocks.flatMap(({ hour, minutes, half }) => [hour, minutes, half]);
     const [left, right] = [Math.min(...pieces.map(piece => piece.left)), Math.max(...pieces.map(piece => piece.right))];
     const [top, bottom] = [Math.min(...pieces.map(piece => piece.top)), Math.max(...pieces.map(piece => piece.bottom))];
     const read = clocks.length === 2 ? await eyes.drawn(onOneLine(print, clocks)) ?? [] : [];
     const words = read.sort((a, b) => a.place[0] - b.place[0]).map(line => line.text).join(' ');
     const text = hoursFrom(normaliseSign(words), print, clocks);
-    raised.push({ text, x: strip.left + left / radius, y: strip.top + top / radius, width: (right - left) / radius, height: (bottom - top) / radius });
+    raised.push({ text, half: !hasRing && clocks.length < 2, x: strip.left + left / radius, y: strip.top + top / radius, width: (right - left) / radius, height: (bottom - top) / radius });
   }
   const rows = printRows(print, -strip.left * radius, radius)
     .map(([top, bottom]) => ({ x: -1.1, y: strip.top + top / radius, width: 2.2, height: (bottom - top) / radius }));

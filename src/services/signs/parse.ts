@@ -57,7 +57,7 @@ function fixSpelling(word: string): string {
 const LOOK_ALIKES: Record<string, string> = {};
 [
   ['АВЕЗКМНОРСТУХІЈЅ', 'ABE3KMHOPCTYXIJS'],
-  ['авеокмнрстухіј', 'abeokmhpctyxij'],
+  ['авеокмнрстухіјздчЧ', 'abeokmhpctyxij3A44'],
   ['ΑΒΕΖΗΙΚΜΝΟΡΤΥΧ', 'ABEZHIKMNOPTYX'],
 ].forEach(([foreign, ours]) => [...foreign].forEach((letter, i) => { LOOK_ALIKES[letter] = ours[i]; }));
 
@@ -80,8 +80,10 @@ export function normaliseSign(text: string): string {
     .replace(/(^|[^A-Z\d])[27Z][O0]N[EF](?![A-Z\d])/g, '$1ZONE')
     .replace(/(^|[^A-Z\d])0(?=CT(?![A-Z\d])|CTOB)/g, '$1O')
     .replace(/(\d)O(?=[\dH:\s-]|$)/g, '$10')
-    // "9:30 ANM"
-    .replace(/(\d\s?[AP])(?:N|NM|MN|NN|MM)(?![A-Z])/g, '$1M')
+    // "9:30 ANM", and "6 Рн" in Russian letters
+    .replace(/(\d\s?[AP])(?:N|NM|MN|NN|MM|H|K|И|Л)(?![A-Z])/g, '$1M')
+    // "B AM - 9 AM"
+    .replace(/(^|[^A-Z\d])B(?=\s?[AP]\.?M\b)/g, '$18')
     // "9 AM - 12 P"
     .replace(/(\d\s?[AP])(?=\s?-\s?\d)/g, '$1M')
     .replace(/([AP]M?\s?-\s?\d{1,2}(?::\d\d)?\s?[AP])(?![A-Z])/g, '$1M')
@@ -337,6 +339,8 @@ function clockRange(from: Clock, to: Clock): { start: number; end: number; sure:
   const [half1, half2] = [halfOf(from), halfOf(to)];
   if (half1 || half2) {
     // "7-9 AM" and "11-1 PM": the unmarked end takes the half that keeps the range short
+    // "4 PM - 5" is rather what a camera left of "4 PM - 5:30 PM". No sign says "0 PM" or "3 PM - 6 H"
+    sure = (half2 !== null || to.unit === 'H') && [from, to].every(({ hour, unit }) => hour > 0 && (unit !== 'H' || hour === 12 || hour === 24));
     if (half1 && half2) [start, end] = [on(from, half1), on(to, half2)];
     else if (half2) {
       end = on(to, half2) || DAY_MINUTES;
@@ -349,6 +353,8 @@ function clockRange(from: Clock, to: Clock): { start: number; end: number; sure:
     }
   } else {
     [start, end] = [plain(from), plain(to)];
+    // "3-6 H" and "0 - 6": the first one lost something
+    if (!from.unit && from.hour <= 12 && (to.unit ? to.hour <= 12 : from.hour === 0)) sure = false;
     if (!from.unit && !to.unit && from.hour > 0 && from.hour <= 12 && to.hour <= 12) {
       // Nothing says which half of the day. Street rules run by day: 4-6 is the evening rush
       sure = false;
@@ -665,6 +671,8 @@ export function parsePlate(text: string): ParsedPlate {
   // "- 920" is the end of "8:00 - 9:00"
   if (times.length === 0 && /(?:^|[^\d\s])\s*-\s?\d{1,4}(?!\d)/.test(words)) reading.doubts.add('hours');
   if ((times.length > 0 || paid || letter ? /\d/ : /\d\s?-|-\s?\d/).test(extra)) reading.doubts.add('hours');
+  // "3 PM - 5 3M" was no distance, and "3 30" was a time
+  if (new RegExp(`${MARK}\\s*\\d\\s?M\\b`).test(reading.text) || (reading.limit === null && /(?:^|[^\d:.])\d{1,2}[ :.](?:00|15|30|45)(?!\d)/.test(extra))) reading.doubts.add('hours');
   // "7H" where nobody may park is no time limit, but what's left of "7H-9H"
   if (action && action !== 'parking' && reading.limit !== null && except.length === 0) reading.doubts.add('hours');
 
