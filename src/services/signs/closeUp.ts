@@ -227,24 +227,24 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
 interface RaisedRow extends Box { text: string | null }
 
 /** From the middle of the ring to its edge on the picture they're looked for on, in pixels */
-const RAISED = +(process.env.RAISED ?? 130);
+const RAISED = 130;
 const HOURS = /^\d{1,2}:(?:00|15|30|45) ?[AP]M ?- ?\d{1,2}:(?:00|15|30|45) ?[AP]M$/;
 
 /** What the evened-out print under the ring shows */
-interface Print {
+interface Below {
   raised: RaisedRow[];
   /** Every line of print, read or not */
   rows: Box[];
 }
 
-export async function readPrint(eyes: Eyes, sheet: Plane, area: Area): Promise<Print> {
-  const strip = { ...area, top: Math.max(area.top, 0.95), bottom: Math.min(area.bottom, 4.2) };
+export async function readPrint(eyes: Eyes, sheet: Plane, area: Area): Promise<Below> {
+  const strip = { ...area, top: Math.max(area.top, 0.95), bottom: Math.min(area.bottom - 0.2, 4.2) };
   if (strip.bottom - strip.top < 0.5) return { raised: [], rows: [] };
   const picture = await eyes.pixels(longSide(strip, RAISED), partOf(sheet, strip));
   if (!picture) return { raised: [], rows: [] };
   const wide = Math.round((strip.right - strip.left) * RAISED);
-  const print = flatten(picture, picture.width < wide * +(process.env.GROW ?? 0.7) ? wide : picture.width, RAISED * 0.3);
-  const radius = print.width / (strip.right - strip.left);
+  const print = flatten(picture, wide, RAISED * 0.3);
+  const radius = RAISED;
   const raised: RaisedRow[] = [];
   for (const clocks of raisedRows(print, radius)) {
     const pieces = clocks.flatMap(({ hour, minutes, half }) => [hour, minutes, half]);
@@ -257,7 +257,7 @@ export async function readPrint(eyes: Eyes, sheet: Plane, area: Area): Promise<P
     }
     raised.push({ text, x: strip.left + left / radius, y: strip.top + top / radius, width: (right - left) / radius, height: (bottom - top) / radius });
   }
-  const rows = printRows(print, (-1.1 - strip.left) * radius, (1.1 - strip.left) * radius, radius * 0.18)
+  const rows = printRows(print, -strip.left * radius, radius)
     .map(([top, bottom]) => ({ x: -1.1, y: strip.top + top / radius, width: 2.2, height: (bottom - top) / radius }));
   return { raised, rows };
 }
@@ -328,7 +328,9 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
     // What sticks out isn't on the plate
     const first = onPlate.map(({ on }) => on).filter(({ x, width }) => x > area.left - 0.2 && x + width < area.right + 0.2);
     const words = await readSign(eyes, plane, area, symbol ? withoutLetter(first) : first, symbol);
-    lines = lines!.filter(line => !onPlate.some(mine => mine.line === line));
+    // What stands further down belongs to a sign whose symbol wasn't seen
+    const end = Math.max(1, ...words.map(({ y, height }) => y + height)) + 0.2;
+    lines = lines!.filter(line => !onPlate.some(mine => mine.line === line && mine.on.y < end));
     done.push(...words.map(line => moved(line, plane, sheet)));
   };
 
@@ -350,22 +352,24 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
   }
 
   if (lines) {
-    // Words above the first ring
-    const left = lines.map(line => lineOn(sheet, line));
     const seen = symbols.filter(isRing).map(({ plane }) => moved(RING, plane, sheet));
-    const above = attached(withoutLetter(left), seen, 1.2, 1.3);
-    // A sign in words only, on its own or next to the others
-    const words = left.filter(line => !above.some(({ x, y }) => x === line.x && y === line.y));
-    const said = words.filter(isSignLine);
-    const isSign = seen.length === 0 || parsePost(said).some(({ actionFrom }) => actionFrom === 'words');
-    done.push(...above);
+    const unused = lines.map(line => lineOn(sheet, line));
+    const left = seen.length > 0 ? withoutLetter(unused) : unused;
+    const above = attached(left, seen, 1.2, 1.3);
+    // A street name or a zone above the first ring is part of its plate
+    if (!above.some(isSignLine)) done.push(...above.splice(0));
+    // Any other rule is a sign in words only, or one whose symbol is cut off or can't be made out
+    const rest = left.filter(line => !done.includes(line));
+    const said = rest.filter(isSignLine);
+    const isSign = seen.length === 0 || parsePost(said).some(({ actionFrom }) => actionFrom === 'words')
+      || attached(rest, [...seen, ...done], 3, 1.3).some(isSignLine);
     if (said.length > 0 && isSign) {
-      const all = attached(words, said, 1.2, 1.5);
+      const all = attached(rest, said, 1.2, 1.5);
       const area: Area = {
         left: Math.min(...all.map(({ x }) => x)) - 0.4,
         right: Math.max(...all.map(({ x, width }) => x + width)) + 0.4,
-        top: Math.min(...all.map(({ y }) => y)) - 1,
-        bottom: Math.max(...all.map(({ y, height }) => y + height)) + 1,
+        top: Math.min(...all.map(({ y }) => y)) - (seen.length > 0 ? 0.2 : 1),
+        bottom: Math.max(...all.map(({ y, height }) => y + height)) + (seen.length > 0 ? 0.2 : 1),
       };
       try {
         await use(sheet, area, null);

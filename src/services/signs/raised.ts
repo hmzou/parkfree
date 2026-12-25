@@ -106,8 +106,14 @@ function smallPrint(picture: GreyPicture, digit: Piece): Pick<RaisedClock, 'minu
   }
   if (rows.minutes.length === 0 || rows.half.length === 0) return null;
   const [minutes, half] = [around(rows.minutes), around(rows.half)];
-  // Two characters each, even when a blurred photo makes one shape of them
-  return [minutes, half].some(piece => piece.right - piece.left < heightOf(piece) * 0.75) ? null : { minutes, half };
+  // A blurred dash runs into the AM before it
+  if (half.right > minutes.right + large * 0.35) half.right = Math.round(minutes.right + large * 0.2);
+  // Two characters each, even when a blurred photo makes one shape of them, and both about half as tall as the digit
+  const isSmallPrint = (piece: Piece) => {
+    const [wide, tall] = [piece.right - piece.left + 1, heightOf(piece)];
+    return wide > tall * 0.75 && wide < large * 1.1 && tall > large * 0.25 && tall < large * 0.68;
+  };
+  return isSmallPrint(minutes) && isSmallPrint(half) && minutes.left < half.right && half.left < minutes.right ? { minutes, half } : null;
 }
 
 /** The clock times with small raised minutes. `ring` is the radius of the sign's ring, or what it would be, in pixels. */

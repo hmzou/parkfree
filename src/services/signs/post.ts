@@ -87,7 +87,7 @@ function joined(pieces: Piece[]): Piece[] {
   return all;
 }
 
-interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[]; unsure?: Doubt[] }
+interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[]; unsure?: Doubt[]; bottom?: number }
 
 /** The words under a ring this wide, in pixels, came out right on photos of real signs, made smaller step by step. */
 const READABLE = 60;
@@ -122,6 +122,12 @@ function startsPlate(draft: Draft, text: string): boolean {
     case 'letter': return !isEmpty(before);
     default: return false;
   }
+}
+
+/** Words above the first symbol, such as a street name or a zone. Hours above it are those of another sign, unless they're beside it. */
+function isPartOf(words: Draft, symbol: Box): boolean {
+  const plate = parsePlate(words.lines.join('\n'));
+  return plate.action === null && (isEmpty(plate) || (words.bottom ?? 0) > symbol.y + symbol.height * 0.15);
 }
 
 /** What symbol and words say together. Null when it takes a person to tell. */
@@ -223,17 +229,18 @@ export function parsePost(read: SignLine[], found: SignSymbol[] = []): ReadPlate
       if ('symbol' in piece) {
         if (draft && piece.symbol.shows) {
           draft.reserved = piece.symbol.shows === 'car' ? 'electric' : 'accessible';
-        } else if (draft && !draft.symbol && drafts.length === 1 && parsePlate(draft.lines.join('\n')).action === null) {
-          // Words above the first symbol, such as a street name or a zone
+        } else if (draft && !draft.symbol && drafts.length === 1 && isPartOf(draft, piece)) {
           draft.symbol = piece.symbol;
         } else {
           drafts.push({ symbol: piece.symbol, reserved: null, lines: [] });
         }
       } else {
         const unsure = piece.unsure ? [piece.unsure] : [];
+        const bottom = piece.y + piece.height;
         if (!draft || startsPlate(draft, piece.text)) {
-          drafts.push({ symbol: null, reserved: null, lines: [piece.text], unsure });
+          drafts.push({ symbol: null, reserved: null, lines: [piece.text], unsure, bottom });
         } else {
+          draft.bottom = bottom;
           draft.lines.push(piece.text);
           draft.unsure = [...draft.unsure ?? [], ...unsure];
         }

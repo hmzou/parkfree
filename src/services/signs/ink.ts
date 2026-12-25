@@ -6,6 +6,11 @@ import type { SignPicture } from './symbol';
  */
 export interface GreyPicture { width: number; height: number; grey: Uint8Array }
 
+export interface Print extends GreyPicture {
+  /** How light the plate itself is behind each pixel */
+  plate: Float32Array;
+}
+
 /** The brightest (or darkest) value within `reach` pixels to either side, along one line of a picture. */
 function extreme(from: Float32Array, to: Float32Array, start: number, step: number, length: number, reach: number, sign: 1 | -1) {
   // The places that can still be the best one of a window, best first
@@ -60,7 +65,7 @@ function lightness({ width, height, rgb }: SignPicture, wide: number): { light: 
  * Evens out the light on a close-up, made this wide. Dark shapes less than
  * `stroke` pixels thick count as print.
  */
-export function flatten(picture: SignPicture, width: number, stroke: number): GreyPicture {
+export function flatten(picture: SignPicture, width: number, stroke: number): Print {
   const { light, tall: height } = lightness(picture, width);
   // Specks of a dark photo are no white
   const calm = light.slice();
@@ -76,36 +81,59 @@ export function flatten(picture: SignPicture, width: number, stroke: number): Gr
   const plate = spread(spread(calm, width, height, reach, 1), width, height, reach, -1);
   const grey = new Uint8Array(light.length);
   for (let i = 0; i < grey.length; i++) grey[i] = Math.max(0, Math.min(255, Math.round((light[i] / Math.max(1, plate[i])) * 268)));
-  return { width, height, grey };
+  return { width, height, grey, plate };
 }
 
 /**
- * Where lines of print run between two columns, whatever they say. An arrow, a
- * bolt or the edge of the sign has too few strokes side by side to be one.
+ * Where lines of print run below the ring, however blurred, on a picture with the
+ * ring's middle at `center` and its radius `unit`. It stops where the plate ends:
+ * what's behind the sign isn't as light.
  */
-export function printRows({ width, height, grey }: GreyPicture, left: number, right: number, smallest: number): [top: number, bottom: number][] {
+export function printRows({ width, height, grey, plate }: Print, center: number, unit: number): [top: number, bottom: number][] {
+  const [left, right] = [Math.max(1, Math.round(center - unit * 0.9)), Math.min(width - 2, Math.round(center + unit * 0.9))];
+  const PARTS = 6;
+  const lightOf = (y: number) => {
+    const values = Array.from({ length: 12 }, (_, i) => plate[y * width + left + Math.floor(((i + 0.5) * (right - left)) / 12)]);
+    return values.sort((a, b) => a - b)[4];
+  };
+  const reference = lightOf(Math.min(height - 1, Math.round(unit * 0.12)));
+  const inkAt = (x: number, y: number) => {
+    const i = y * width + x;
+    return Math.max(0, 225 - (grey[i - width - 1] + grey[i - width] + grey[i - width + 1] + grey[i - 1] + grey[i] + grey[i + 1]
+      + grey[i + width - 1] + grey[i + width] + grey[i + width + 1]) / 9);
+  };
+  /** Letters have strokes from top to bottom and gaps in between, unlike the edge of a sign, a bolt or a shadow. */
+  const isPrint = (top: number, bottom: number): boolean => {
+    const columns = new Float32Array(right - left + 1);
+    let darkest = 0;
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
+        const ink = inkAt(x, y);
+        columns[x - left] += ink;
+        if (ink > darkest) darkest = ink;
+      }
+    }
+    const full = columns.map(ink => ink / (darkest * (bottom - top + 1)));
+    const inked = full.filter(share => share > 0.12);
+    const parts = new Set(Array.from(full.keys()).filter(x => full[x] > 0.12).map(x => Math.floor((x * PARTS) / full.length)));
+    const thick = inked.reduce((sum, share) => sum + share, 0) / inked.length;
+    return parts.size >= 2 && thick > 0.28 && inked.filter(share => share > thick * 0.75 && share < thick * 1.25).length < full.length * 0.8;
+  };
   const rows: [number, number][] = [];
   let from = -1;
-  let last = -1;
-  const close = () => {
-    if (from >= 0 && last - from + 1 >= smallest) rows.push([from, last]);
+  const close = (y: number) => {
+    const tall = y - from;
+    if (from >= 0 && tall >= unit * 0.15 && tall <= unit * 0.62 && isPrint(from, y - 1)) rows.push([from, y - 1]);
     from = -1;
   };
   for (let y = 1; y < height - 1; y++) {
-    let strokes = 0;
-    let dark = false;
-    for (let x = Math.max(1, Math.round(left)); x < Math.min(width - 1, right); x++) {
-      const i = y * width + x;
-      const value = (grey[i - width] + grey[i - 1] + grey[i] * 2 + grey[i + 1] + grey[i + width]) / 6;
-      const now = value < (dark ? 200 : 165);
-      if (now && !dark) strokes++;
-      dark = now;
-    }
-    if (strokes >= 4) {
+    const light = lightOf(y);
+    if (light < reference * 0.66 || light > reference * 1.5) break;
+    let total = 0;
+    for (let x = left; x <= right; x++) total += inkAt(x, y);
+    if (total / (right - left + 1) > 7) {
       if (from < 0) from = y;
-      last = y;
-    } else if (y - last > smallest * 0.25) close();
+    } else close(y);
   }
-  close();
   return rows;
 }
