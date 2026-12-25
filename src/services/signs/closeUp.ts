@@ -362,7 +362,7 @@ const ROOM_ABOVE = 8.5;
 
 /** Plates without a ring are easy to miss on the whole photo. Looks for one in the free room above a ring, from `free` down. */
 async function withPlateAbove(eyes: Eyes, ring: Plane, free: number, lines: PhotoLine[]): Promise<PhotoLine[]> {
-  const area: Area = { left: -1.8, right: 1.8, top: Math.max(-ROOM_ABOVE, free), bottom: -1.2 };
+  const area: Area = { left: -1.9, right: 1.9, top: Math.max(-ROOM_ABOVE, free), bottom: -1.2 };
   const isOnPhoto = (v: number) => pointOn(ring, 0, v).every(at => at > 0 && at < 1);
   while (area.top < area.bottom && !isOnPhoto(area.top + 0.4)) area.top += 0.4;
   const isThere = (line: PhotoLine) => isIn(area, lineOn(ring, line));
@@ -443,11 +443,15 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
   }
 
   if (lines) {
-    for (const { plane } of symbols.filter(isRing).slice(0, MOST_SIGNS)) {
+    for (const { plane } of rings.slice(0, MOST_SIGNS)) {
       const top = moved(RING, plane, sheet).y;
       const next = taken.map(({ bottom }) => bottom).filter(bottom => bottom < top + 0.5);
       const free = next.length > 0 ? placeOn(plane, ...pointOn(sheet, 0, Math.max(...next)))[1] : -Infinity;
-      lines = await withPlateAbove(eyes, plane, free, lines);
+      try {
+        lines = await withPlateAbove(eyes, plane, free, lines);
+      } catch (err) {
+        console.warn('Look above a sign failed:', err);
+      }
     }
     const seen = symbols.filter(isRing).map(({ plane }) => moved(RING, plane, sheet));
     const unused = lines.map(line => lineOn(sheet, line));

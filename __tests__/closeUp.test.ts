@@ -37,7 +37,8 @@ describe('reading a sign from close up', () => {
     const hours = (...looks: string[]) => phoneOn([signWith([{ text: '', v: 1.4, read: looks }, WEEKDAYS])]);
     const agreeing = hours('7 AM - 9 AM', '7 AM - 9 AM');
     expect(await read(agreeing)).toEqual(['N|12345:420-540|||']);
-    expect(agreeing.looks).toHaveLength(2);
+    // The whole photo, the sign, and the room for another plate above it
+    expect(agreeing.looks).toHaveLength(3);
     expect(await read(hours('1 AM - 9 AM', '7 AM - 9 AM', '7 AM - 9 AM'))).toEqual(['N|12345:420-540|||']);
     expect(await read(hours('1 AM - 9 AM', '7 AM - 9 AM', '4 AM - 9 AM'))).toEqual([expect.stringContaining('hours?')]);
   });
@@ -105,10 +106,11 @@ describe('a post with more than one sign', () => {
   });
 
   it('looks closely at no more than four', async () => {
-    const street = [0.1, 0.26, 0.42, 0.58, 0.74, 0.9].map((x): StreetSign => ({ plane: ahead(x, 0.4, 0.05), symbol: NO_PARKING }));
-    const phone = phoneOn(street);
+    const places = [0.1, 0.26, 0.42, 0.58, 0.74, 0.9];
+    const phone = phoneOn(places.map((x): StreetSign => ({ plane: ahead(x, 0.4, 0.05), symbol: NO_PARKING })));
     await readSigns(phone);
-    expect(new Set(phone.looks.map(part => part && Math.round(part.x * 20))).size).toBeLessThanOrEqual(5);
+    const seen = phone.looks.flatMap(part => (part ? [places.findIndex(x => Math.abs(x - part.x - part.across[0] / 2) < 0.05)] : []));
+    expect(new Set(seen).size).toBe(4);
   });
 });
 

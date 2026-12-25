@@ -316,13 +316,13 @@ function minutesFrom(read: string, picture: GreyPicture, piece: Piece): string |
   return MINUTES.includes(read) ? read : null;
 }
 
-/** An A has a leg at the lower right, where a P has nothing. */
-function shapeOfHalf(picture: GreyPicture, piece: Piece): 'A' | 'P' | null {
+/** AM or PM, from the letter the reader made of it and from its shape. Null when the two disagree or neither can tell. */
+function halfFrom(read: string | undefined, picture: GreyPicture, piece: Piece): 'A' | 'P' | null {
   const letter = character(picture, piece, 0, 0.44);
-  const leg = inkIn(letter, 5, 10, 8, 14);
-  const [lowerLeft, upperLeft] = [inkIn(letter, 0, 5, 8, 14), inkIn(letter, 0, 5, 0, 7)];
-  if (leg > lowerLeft * 0.86 && leg > upperLeft) return 'A';
-  return leg < lowerLeft * 0.6 && leg < upperLeft * 0.55 ? 'P' : null;
+  // An A has a leg at the lower right, where a P has nothing. Measured on blurred signs: always over 0.9 for an A, never over 0.75 for a P
+  const leg = inkIn(letter, 5, 10, 8, 14) / (inkIn(letter, 0, 5, 0, 7) + 1);
+  if (leg > 0.9) return read === 'P' ? null : 'A';
+  return read !== 'A' && leg < (read === 'P' ? 0.8 : 0.55) ? 'P' : null;
 }
 
 /**
@@ -335,9 +335,8 @@ export function hoursFrom(read: string, picture: GreyPicture, clocks: RaisedCloc
   if (times.length !== 2 || clocks.length !== 2) return null;
   const said = clocks.map((clock, i) => {
     const [, hour, digits, letter] = times[i];
-    const [minutes, half] = [minutesFrom(digits, picture, clock.minutes), shapeOfHalf(picture, clock.half)];
-    if (!minutes || +hour < 1 || +hour > 12 || !(letter ?? half) || (letter && half && letter !== half)) return null;
-    return `${hour}:${minutes} ${letter ?? half}M`;
+    const [minutes, half] = [minutesFrom(digits, picture, clock.minutes), halfFrom(letter, picture, clock.half)];
+    return minutes && half && +hour >= 1 && +hour <= 12 ? `${hour}:${minutes} ${half}M` : null;
   });
   return said.includes(null) ? null : said.join(' - ');
 }
