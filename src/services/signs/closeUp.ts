@@ -196,7 +196,7 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
   };
   const near = await look(sheet, CLOSE);
   const straight = turnedBy(sheet, near.slope);
-  const print = await readPrint(eyes, straight, area);
+  const print = await readPrint(eyes, straight, area, symbol !== null);
   const raised = print.raised.map(row => moved(row, straight, sheet));
   const isAt = (row: Box, line: Box) => middle(line).y > row.y - row.height * 0.1 && middle(line).y < row.y + row.height * 1.1;
   const withRaised = (lines: SignLine[]) => [
@@ -217,7 +217,7 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
   const own = attached(words, [RING], 2.2, 1.3);
   // Print on the plate that no look could read
   for (const row of print.rows.map(box => moved(box, straight, sheet))) {
-    const isNext = [RING, ...own].some(box => row.y - box.y - box.height < 0.6 && row.y > box.y + box.height * 0.5);
+    const isNext = [RING, ...own].some(box => row.y - box.y - box.height < 0.9 && row.y > box.y + box.height * 0.5);
     if (isNext && !own.some(line => middle(row).y > line.y - 0.1 && middle(row).y < line.y + line.height + 0.1)) own.push({ ...row, text: '?', unsure: 'words' });
   }
   return own;
@@ -237,7 +237,7 @@ interface Below {
   rows: Box[];
 }
 
-export async function readPrint(eyes: Eyes, sheet: Plane, area: Area): Promise<Below> {
+async function readPrint(eyes: Eyes, sheet: Plane, area: Area, hasRing: boolean): Promise<Below> {
   const strip = { ...area, top: Math.max(area.top, 0.95), bottom: Math.min(area.bottom - 0.2, 4.2) };
   if (strip.bottom - strip.top < 0.5) return { raised: [], rows: [] };
   const picture = await eyes.pixels(longSide(strip, RAISED), partOf(sheet, strip));
@@ -247,6 +247,8 @@ export async function readPrint(eyes: Eyes, sheet: Plane, area: Area): Promise<B
   const radius = RAISED;
   const raised: RaisedRow[] = [];
   for (const clocks of raisedRows(print, radius)) {
+    // Half of a range, where only words would be
+    if (!hasRing && clocks.length < 2) continue;
     const pieces = clocks.flatMap(({ hour, minutes, half }) => [hour, minutes, half]);
     const [left, right] = [Math.min(...pieces.map(piece => piece.left)), Math.max(...pieces.map(piece => piece.right))];
     const [top, bottom] = [Math.min(...pieces.map(piece => piece.top)), Math.max(...pieces.map(piece => piece.bottom))];
@@ -328,9 +330,19 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
     // What sticks out isn't on the plate
     const first = onPlate.map(({ on }) => on).filter(({ x, width }) => x > area.left - 0.2 && x + width < area.right + 0.2);
     const words = await readSign(eyes, plane, area, symbol ? withoutLetter(first) : first, symbol);
-    // What stands further down belongs to a sign whose symbol wasn't seen
     const end = Math.max(1, ...words.map(({ y, height }) => y + height)) + 0.2;
     lines = lines!.filter(line => !onPlate.some(mine => mine.line === line && mine.on.y < end));
+    if (symbol) {
+      // The tow truck's words can be far below the ring. Any hours down there belong to a sign whose symbol wasn't seen
+      const under = lines.map(line => ({ line, on: lineOn(plane, line) })).filter(({ on }) => on.y > end - 0.3 && on.y < 11);
+      const tab = attached(under.map(({ on }) => on), [RING, ...words], 3.2, 1.3);
+      const next = tab.find(isSignLine)?.y ?? Infinity;
+      if (tab.some(line => line.y < next && parsePlate(line.text).tow)) {
+        const own = under.filter(({ on }) => tab.includes(on) && on.y < next);
+        words.push(...own.map(({ on }) => on));
+        lines = lines.filter(line => !own.some(mine => mine.line === line));
+      }
+    }
     done.push(...words.map(line => moved(line, plane, sheet)));
   };
 
@@ -360,9 +372,11 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
     if (!above.some(isSignLine)) done.push(...above.splice(0));
     // Any other rule is a sign in words only, or one whose symbol is cut off or can't be made out
     const rest = left.filter(line => !done.includes(line));
-    const said = rest.filter(isSignLine);
+    // Shops have hours too, but not in letters like the sign's, close to it
+    const isNear = ({ x, y, width, height }: Box) => seen.length === 0 || (Math.hypot(x + width / 2, y + height / 2) < 8 && height > 0.2 && height < 1.3);
+    const said = rest.filter(line => isSignLine(line) && (isNear(line) || parsePlate(line.text).actionFrom === 'words'));
     const isSign = seen.length === 0 || parsePost(said).some(({ actionFrom }) => actionFrom === 'words')
-      || attached(rest, [...seen, ...done], 3, 1.3).some(isSignLine);
+      || said.some(line => said.some(other => other !== line && Math.abs(middle(other).x - middle(line).x) < 1.5) || Math.abs(middle(line).x) < 1.3);
     if (said.length > 0 && isSign) {
       const all = attached(rest, said, 1.2, 1.5);
       const area: Area = {

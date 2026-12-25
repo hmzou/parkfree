@@ -45,9 +45,16 @@ export function placeOn(sheet: Plane, x: number, y: number): Vector {
 /** Upright around its middle, whatever is left of the slant */
 const upright = ([x, y]: Vector, width: number, height: number): Box => ({ x: x - width / 2, y: y - height / 2, width, height });
 
+/** "6h - 9h" is text upside down too: readers make "Ч6 - Ч9" of it, or "46 - 49", and say it runs from right to left. */
+const UPSIDE_DOWN: Record<string, string> = { 0: '0', 1: '1', 6: '9', 8: '8', 9: '6', 4: 'h', Ч: 'h', ' ': ' ', '-': '-', '–': '-', '—': '-' };
+const turnedBack = (text: string) => {
+  const letters = [...text].reverse().map(letter => UPSIDE_DOWN[letter]);
+  return letters.every(Boolean) ? letters.join('') : '?';
+};
+
 export function lineOn(sheet: Plane, { text, place: [x, y, ax, ay, dx, dy] }: PhotoLine): SignLine {
   return {
-    text,
+    text: stepOn(sheet, [ax, ay])[0] < 0 ? turnedBack(text) : text,
     ...upright(placeOn(sheet, x + (ax + dx) / 2, y + (ay + dy) / 2), Math.hypot(...stepOn(sheet, [ax, ay])), Math.hypot(...stepOn(sheet, [dx, dy]))),
   };
 }
@@ -55,7 +62,7 @@ export function lineOn(sheet: Plane, { text, place: [x, y, ax, ay, dx, dy] }: Ph
 /** How far a line still runs downhill on the sheet, in radians */
 export function slopeOn(sheet: Plane, { place: [, , ax, ay] }: PhotoLine): number {
   const [x, y] = stepOn(sheet, [ax, ay]);
-  return Math.atan2(y, x);
+  return Math.atan(y / x);
 }
 
 /** What was found on a piece of a photo, where it stands on the photo itself */
@@ -96,7 +103,7 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floo
 /** The sheet of a sign without a ring, from the way its words run. `shape` is the photo's height for a width of 1. */
 export function sheetOfWords(lines: PhotoLine[], shape: number): Plane | null {
   if (lines.length === 0) return null;
-  const angle = median(lines.map(({ place: [, , ax, ay] }) => Math.atan2(ay * shape, ax)));
+  const angle = median(lines.map(({ place: [, , ax, ay] }) => Math.atan((ay * shape) / ax)));
   // On official signs, the ring's edge is about this many letters from its middle
   const size = 2.6 * median(lines.map(({ place: [, , , , dx, dy] }) => Math.hypot(dx, dy * shape)));
   const middle = (at: 0 | 1) => lines.reduce((sum, { place }) => sum + place[at] + (place[at === 0 ? 2 : 3] + place[at === 0 ? 4 : 5]) / 2, 0) / lines.length;

@@ -91,7 +91,6 @@ export function flatten(picture: SignPicture, width: number, stroke: number): Pr
  */
 export function printRows({ width, height, grey, plate }: Print, center: number, unit: number): [top: number, bottom: number][] {
   const [left, right] = [Math.max(1, Math.round(center - unit * 0.9)), Math.min(width - 2, Math.round(center + unit * 0.9))];
-  const PARTS = 6;
   const lightOf = (y: number) => {
     const values = Array.from({ length: 12 }, (_, i) => plate[y * width + left + Math.floor(((i + 0.5) * (right - left)) / 12)]);
     return values.sort((a, b) => a - b)[4];
@@ -102,7 +101,7 @@ export function printRows({ width, height, grey, plate }: Print, center: number,
     return Math.max(0, 225 - (grey[i - width - 1] + grey[i - width] + grey[i - width + 1] + grey[i - 1] + grey[i] + grey[i + 1]
       + grey[i + width - 1] + grey[i + width] + grey[i + width + 1]) / 9);
   };
-  /** Letters have strokes from top to bottom and gaps in between, unlike the edge of a sign, a bolt or a shadow. */
+  /** Words fill the middle and have gaps in between. Arrows stand at the sides, a bolt is a dot, and the edge of the sign is thin. */
   const isPrint = (top: number, bottom: number): boolean => {
     const columns = new Float32Array(right - left + 1);
     let darkest = 0;
@@ -115,9 +114,17 @@ export function printRows({ width, height, grey, plate }: Print, center: number,
     }
     const full = columns.map(ink => ink / (darkest * (bottom - top + 1)));
     const inked = full.filter(share => share > 0.12);
-    const parts = new Set(Array.from(full.keys()).filter(x => full[x] > 0.12).map(x => Math.floor((x * PARTS) / full.length)));
     const thick = inked.reduce((sum, share) => sum + share, 0) / inked.length;
-    return parts.size >= 2 && thick > 0.28 && inked.filter(share => share > thick * 0.75 && share < thick * 1.25).length < full.length * 0.8;
+    const inMiddle = full.subarray(Math.floor(full.length * 0.25), Math.ceil(full.length * 0.75));
+    if (thick < 0.28 || inMiddle.filter(share => share > 0.12).length < inMiddle.length * 0.5) return false;
+    const fullest = Math.max(...full);
+    let strokes = 0;
+    let isStroke = false;
+    for (const share of full) {
+      if (!isStroke && share > fullest * 0.6) strokes++;
+      isStroke = share > fullest * (isStroke ? 0.4 : 0.6);
+    }
+    return strokes >= 2;
   };
   const rows: [number, number][] = [];
   let from = -1;
