@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { useLatest } from '../hooks/useLatest';
 import {
   buildTakenGeoJSON,
+  closestLine,
   LINE_OFFSET,
   LINE_WIDTH,
   MAP_COLORS,
@@ -252,10 +253,14 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
       map.on('click', (event: any) => {
         const { x, y } = event.point;
         const layers = [...PIN_LAYERS, ...OVERLAY_LAYERS].filter(id => map.getLayer(id));
-        const [hit] = map.queryRenderedFeatures(
+        const hits: any[] = map.queryRenderedFeatures(
           [[x - TAP_TOLERANCE_PX, y - TAP_TOLERANCE_PX], [x + TAP_TOLERANCE_PX, y + TAP_TOLERANCE_PX]],
           { layers },
         );
+        const tap = { latitude: event.lngLat.lat, longitude: event.lngLat.lng };
+        const hit = STREET_LAYERS.includes(hits[0]?.layer.id)
+          ? closestLine(hits.filter(({ layer }) => STREET_LAYERS.includes(layer.id)), tap, map.getZoom())
+          : hits[0];
         if (!hit) return;
         const { onSpotPress, onOverlayPress, takenSpots: taken } = latest.current;
         switch (hit.layer.id) {
@@ -274,7 +279,7 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
           }
           default:
             if (hit.properties?.kind) {
-              onOverlayPress({ ...hit.properties, tapLat: event.lngLat.lat, tapLng: event.lngLat.lng } as OverlayInfo);
+              onOverlayPress({ ...hit.properties, tapLat: tap.latitude, tapLng: tap.longitude } as OverlayInfo);
             }
         }
       });
