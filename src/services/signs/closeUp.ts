@@ -127,10 +127,15 @@ interface Row extends Box { texts: (string | null)[] }
 function rowsOf(looks: SignLine[][]): Row[] {
   const rows: { y: number; height: number; found: { line: SignLine; look: number }[] }[] = [];
   const all = looks.flatMap((lines, look) => lines.map(line => ({ line, look }))).sort((a, b) => middle(a.line).y - middle(b.line).y);
+  /** The share of the shorter one that's right above or below the other */
+  const shared = (a: Box, b: Box) => (Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) / Math.min(a.width, b.width);
   for (const next of all) {
-    const row = rows[rows.length - 1];
     const { y } = middle(next.line);
-    if (row && y - row.y < Math.min(row.height, next.line.height) * 0.55) {
+    // What one look saw above each other are two rows, even when a street sign beside them hangs in between
+    const row = rows.filter(({ y: at, height, found }) => (
+      y - at < Math.min(height, next.line.height) * 0.55 && !found.some(({ line, look }) => look === next.look && shared(line, next.line) > 0.4)
+    )).sort((a, b) => Math.max(...b.found.map(({ line }) => shared(line, next.line))) - Math.max(...a.found.map(({ line }) => shared(line, next.line))) || b.y - a.y)[0];
+    if (row) {
       row.found.push(next);
       row.y += (y - row.y) / row.found.length;
       row.height += (next.line.height - row.height) / row.found.length;
@@ -307,6 +312,11 @@ const SIGN_WORDS = /\b(?:PARKING|STOPPING|STANDING|STATIONNEMENT|STATIONNER|ARRE
 /** On a plate that may have no ring. Shops say so too, but not right above or below one. */
 const isZoneLine = ({ text }: { text: string }) => /\b(?:LOADING|CHARGEMENT|LIVRAISON)\b/.test(normaliseSign(text));
 const isSignLine = ({ text }: { text: string }) => isRule(parsePlate(text)) || SIGN_WORDS.test(normaliseSign(text));
+/** "LOADING / ZONE DE CHARGEMENT", or one of them with hours. A shop's door says only one. */
+function isZone(lines: { text: string }[]): boolean {
+  const zones = lines.filter(isZoneLine);
+  return zones.length > 1 || (zones.length === 1 && lines.some(({ text }) => /\d\S?\s?[-–]\s?\d/.test(text)));
+}
 
 const pieceAt = (x: number, y: number, size: number, shape: number): Part => ({ x, y, across: [size, 0], down: [0, size], ratio: shape });
 
@@ -379,9 +389,10 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
   const rings = symbols.filter(isRing).sort((a, b) => b.width * b.height - a.width * a.height);
   const shape = picture ? picture.height / picture.width : 4 / 3;
   let lines = read;
-  if (lines && rings.length === 0 && !lines.some(isSignLine)) lines = await inPieces(eyes, shape);
+  if (lines && rings.length === 0 && !lines.some(isSignLine) && !isZone(lines)) lines = await inPieces(eyes, shape);
+  const isSaid = (line: { text: string }) => isSignLine(line) || (isZoneLine(line) && isZone(lines ?? []));
   const sheet = (rings.find(ring => ring.action !== null) ?? rings[0])?.plane
-    ?? sheetOfWords(lines?.some(isSignLine) ? lines.filter(isSignLine) : lines ?? [], shape);
+    ?? sheetOfWords(lines?.some(isSaid) ? lines.filter(isSaid) : lines ?? [], shape);
   if (!sheet) return { lines: lines && [], symbols, view: null };
 
   const done: SignLine[] = [];
@@ -463,7 +474,7 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
     const rest = left.filter(line => !done.includes(line));
     // Shops have hours too, but not in letters like the sign's, close to it
     const isNear = ({ x, y, width, height }: Box) => seen.length === 0 || (Math.hypot(x + width / 2, y + height / 2) < 8 && height > 0.2 && height < 1.3);
-    const said = rest.filter(line => (isSignLine(line) && (isNear(line) || parsePlate(line.text).actionFrom === 'words')) || (seen.length > 0 && isZoneLine(line) && isNear(line)));
+    const said = rest.filter(line => (isSignLine(line) && (isNear(line) || parsePlate(line.text).actionFrom === 'words')) || (isZoneLine(line) && (seen.length > 0 ? isNear(line) : isZone(rest))));
     const isSign = seen.length === 0 || parsePost(said).some(({ actionFrom }) => actionFrom === 'words')
       || said.some(line => said.some(other => other !== line && Math.abs(middle(other).x - middle(line).x) < 1.5) || Math.abs(middle(line).x) < 1.3);
     if (said.length > 0 && isSign) {
