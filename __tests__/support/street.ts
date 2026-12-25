@@ -29,6 +29,8 @@ export interface Row {
   upsideDown?: boolean;
   /** Two hours with a dash between them, such as ['600AM', '630PM']: a large 6 with a small 00 above AM beside it */
   raised?: [string, string];
+  /** A thin line between the small minutes and the AM or PM */
+  underlined?: boolean;
 }
 
 export interface StreetSign {
@@ -66,12 +68,13 @@ const isIn = (character: string, across: number, down: number) => SHAPES[charact
 const LETTER = 0.18;
 const isInk = (s: number, t: number) => s > 0 && s < 0.8 && t > 0 && t < 1 && (s < 0.3 || t < 0.18 || t > 0.82 || Math.abs(t - 0.5) < 0.09);
 
-function isPrinted({ text, v: middle, u: center = 0, height = 0.36, raised }: Row, u: number, v: number): boolean {
+function isPrinted({ text, v: middle, u: center = 0, height = 0.36, raised, underlined }: Row, u: number, v: number): boolean {
   if (raised) {
     const top = middle - 0.25;
     if (Math.abs(u) < 0.09 && Math.abs(v - middle) < 0.035) return true;
     return raised.some(([hour, ...small], i) => {
       const left = [-1.02, 0.24][i];
+      if (underlined && Math.abs(v - middle) < 0.015 && u > left + 0.36 && u < left + 0.72) return true;
       return isIn(hour, (u - left) / 0.32, (v - top) / 0.5)
         || small.some((character, k) => isIn(character, (u - left - [0.38, 0.55][k % 2]) / 0.14, (v - top - (k < 2 ? 0 : 0.3)) / 0.2));
     });

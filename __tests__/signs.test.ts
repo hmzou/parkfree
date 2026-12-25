@@ -236,6 +236,27 @@ describe('a post with several plates', () => {
     expect(read([line('7h', 0.3, 0.1), line('-9h30', 0.3, 0.6)], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:420-570|||');
   });
 
+  it('takes a loading zone below a sign for a plate of its own', () => {
+    const zone = (y: number) => [line('LOADING', y), line('ZONE', y + 0.05), line('ZONE DE', y + 0.1), line('CHARGEMENT', y + 0.15), line('9 AM - 5:30 PM', y + 0.2), line('MON-FRI', y + 0.25)];
+    expect(read([line('7 AM - 9 AM', 0.27), line('MON-FRI', 0.32), ...zone(0.4)], [ring('red', 'noStopping', 0.1)])).toBe('S|12345:420-540|||/N|12345:540-1050||delivery|');
+    // Below a sign without words
+    expect(read(zone(0.4), [ring('red', 'noStopping', 0.1)])).toBe('S||||/N|12345:540-1050||delivery|');
+    // These say whom the sign itself is for
+    expect(read([line('LOADING ZONE', 0.27), line('9 AM - 5:30 PM', 0.32)], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:540-1050||delivery|');
+    expect(read([line('9h-17h', 0.27), line('EXCEPTÉ', 0.32), line('LIVRAISON', 0.37)], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:540-1020||delivery|');
+  });
+
+  it('drops what no sign for drivers says', () => {
+    const poster = [line('Report a crime to the city', 0.8, 1.2), line('and your local police', 0.85, 1.2)];
+    expect(read([line('7h - 9h', 0.27), ...poster], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:420-540|||');
+    // A lane kept for buses, not a parking spot
+    expect(read([line('BUS', 0.2), line('TAXI', 0.25), line('6h30-9h30', 0.3)], [])).toBeNull();
+    expect(codeOf('RESERVED PARKING\nPOLICE')).toBe('N|||other|');
+    expect(codeOf('PRIVATE PARKING')).toBe('N|||other|');
+    // The police put it up, it isn't kept for them
+    expect(codeOf('NO PARKING\nPAR GRDRE DU CHEF DE POLICE')).toBe('N||||');
+  });
+
   it('knows whom a space under a crossed-out P is kept for', () => {
     const crossedP = ring('red', 'noParking', 0.1);
     const below = (color: SignSymbol['color'], shows: SignSymbol['shows'], y: number): SignSymbol => ({ ...ring('green', null, y), color, shows });

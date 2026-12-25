@@ -52,6 +52,11 @@ describe('reading a sign from close up', () => {
     }
   });
 
+  it('is not confused by the line under the small minutes', async () => {
+    const hours: StreetSign['rows'] = [{ text: '', v: 1.5, raised: ['600AM', '630PM'], underlined: true, read: ['6%-6%', '68-6B'] }, { ...WEEKDAYS, v: 2.05 }];
+    expect(await read(phoneOn([signWith(hours)], { clock: '6:00 AM - 6:30 PM' }))).toEqual(['N|12345:360-1110|||']);
+  });
+
   it('asks about print it can see but not read', async () => {
     expect(await read(phoneOn([signWith([])]))).toEqual(['N||||']);
     expect(await read(phoneOn([signWith([{ text: '7h - 9h', v: 1.5, read: [null] }])]))).toEqual([expect.stringContaining('words?')]);
@@ -86,6 +91,20 @@ describe('a post with more than one sign', () => {
       { plane: upper, symbol: PARKING, rows: [{ text: '2 H', v: 1.4 }, { text: '9 AM - 4 PM', v: 1.9 }], end: 2.6 },
       { plane: lower, symbol: NO_STOPPING, rows: [{ text: '4 PM - 6 PM', v: 1.4 }, WEEKDAYS] },
     ]))).toEqual(['P120|0123456:540-960|||', 'S|12345:960-1080|||']);
+  });
+
+  it('reads a loading zone above or below a sign, even when it was too small on the whole photo', async () => {
+    const zone = (rows: string[]): StreetSign['rows'] => ['LOADING', 'ZONE', 'ZONE DE', 'CHARGEMENT', ...rows].map((text, i) => ({ text, v: i * 0.5 - 0.9 }));
+    const [high, low] = [ahead(0.5, 0.25, 0.07), ahead(0.5, 0.52, 0.07)];
+    const morning: StreetSign = { plane: high, symbol: null, rows: zone(['7 AM - 9 AM', 'MON-FRI']), end: 2.2 };
+    const stop: StreetSign = { plane: low, symbol: NO_STOPPING, rows: [{ text: '4 PM - 6 PM', v: 1.4 }, WEEKDAYS] };
+    const above = phoneOn([morning, stop]);
+    expect(await above.text(2400, null)).toEqual([]);
+    expect(await read(above)).toEqual(['N|12345:420-540||delivery|', 'S|12345:960-1080|||']);
+    expect(await read(phoneOn([
+      { plane: high, symbol: NO_STOPPING, rows: [{ text: '4 PM - 6 PM', v: 1.4 }, WEEKDAYS], end: 2.3 },
+      { ...morning, plane: ahead(0.5, 0.44, 0.07) },
+    ]))).toEqual(['S|12345:960-1080|||', 'N|12345:420-540||delivery|']);
   });
 
   it('asks about hours without the symbol they belong to', async () => {
@@ -124,6 +143,12 @@ describe('a sign without a symbol', () => {
     const phone = phoneOn([{ plane: ahead(0.75, 0.75, 0.05), symbol: null, rows: [{ text: 'NO STOPPING', v: 0 }] }]);
     expect(await phone.text(2400, null)).toEqual([]);
     expect(await read(phone)).toEqual(['S||||']);
+  });
+
+  it('can be a loading zone, but not a door that says so', async () => {
+    const rows = ['LOADING', 'ZONE', 'ZONE DE', 'CHARGEMENT', '7 AM - 9 AM', 'MON-FRI'].map((text, i) => ({ text, v: i * 0.5 }));
+    expect(await read(phoneOn([{ plane: near, symbol: null, rows, end: 3 }]))).toEqual(['N|12345:420-540||delivery|']);
+    expect(await read(phoneOn([{ plane: near, symbol: null, rows: [{ text: 'LOADING', v: 0 }, { text: 'KNOCK TWICE', v: 0.5 }] }]))).toEqual([]);
   });
 
   it('is not every text on the street', async () => {
