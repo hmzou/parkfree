@@ -130,7 +130,7 @@ export function printRows({ width, height, grey, plate }: Print, center: number,
   let from = -1;
   const close = (y: number) => {
     const tall = y - from;
-    if (from >= 0 && tall >= unit * 0.15 && tall <= unit * 0.62 && isPrint(from, y - 1)) rows.push([from, y - 1]);
+    if (from >= 0 && tall >= unit * 0.18 && tall <= unit * 0.62 && isPrint(from, y - 1)) rows.push([from, y - 1]);
     from = -1;
   };
   for (let y = 1; y < height - 1; y++) {

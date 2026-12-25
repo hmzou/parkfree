@@ -87,7 +87,7 @@ function joined(pieces: Piece[]): Piece[] {
   return all;
 }
 
-interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[]; unsure?: Doubt[]; bottom?: number }
+interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[]; unsure?: Doubt[]; bottom?: number; ring?: Box }
 
 /** The words under a ring this wide, in pixels, came out right on photos of real signs, made smaller step by step. */
 const READABLE = 60;
@@ -104,13 +104,25 @@ function isSaidAgain(before: string[], text: string): boolean {
   return PHRASES.some(phrase => phrase.test(earlier) && phrase.test(now));
 }
 
+/** Words this many ring radiuses below a ring, with nothing in between, are on the next plate */
+const NEXT_PLATE = 0.65;
+
+/** A loading zone's plate has no ring. Under the hours of another one, or well below its ring, it's the next plate. */
+export function startsLoadingZone(before: string[], text: string, belowRing: number): boolean {
+  if (!/^(?:LOADING(?: ZONE)?|ZONE DE (?:CHARGEMENT|LIVRAISON)|CHARGEMENT)$/.test(normaliseSign(text).trim())) return false;
+  if (before.length === 0) return belowRing > NEXT_PLATE;
+  return !/\b(?:EXCEPT|EXCEPTE|SAUF)$/.test(normaliseSign(before.join(' ')).trim()) && parsePlate(before.join('\n')).times.length > 0;
+}
+
 /** True if these words start a plate of their own under what's been read so far. */
-function startsPlate(draft: Draft, text: string): boolean {
+function startsPlate(draft: Draft, { text, y }: SignLine, after: string): boolean {
   const next = parsePlate(text);
   const before = parsePlate(draft.lines.join('\n'));
   const action = draft.symbol ? draft.symbol.action ?? 'noParking' : before.action;
   switch (next.actionFrom) {
     case 'words':
+      if (startsLoadingZone(draft.lines, text, draft.ring ? (y - draft.ring.y - draft.ring.height) / (draft.ring.height / 2) : 0)
+        && (draft.lines.length > 0 || parsePlate(after).times.length > 0)) return true;
       // Whom the plate lets off, or "NO PARKING" under its own symbol or once more in French
       if (next.except.length > 0) return false;
       if (before.actionFrom === 'words' && next.action !== before.action) return true;
@@ -119,7 +131,7 @@ function startsPlate(draft: Draft, text: string): boolean {
     // "2 H" can't belong to a plate that forbids, unless it's for those it lets off
     case 'limit': return action !== null && action !== 'parking' && before.except.length === 0 && next.doubts.length === 0;
     // Right under a symbol, a lone P is that symbol's own letter
-    case 'letter': return !isEmpty(before);
+    case 'letter': return !isEmpty(before) && next.times.length === 0;
     default: return false;
   }
 }
@@ -224,7 +236,8 @@ export function parsePost(read: SignLine[], found: SignSymbol[] = []): ReadPlate
   ];
   const perPost = posts(pieces).map(post => columns(post).flatMap(column => {
     const drafts: Draft[] = [];
-    for (const piece of inReadingOrder(column)) {
+    const ordered = inReadingOrder(column);
+    for (const [i, piece] of ordered.entries()) {
       const draft = drafts[drafts.length - 1];
       if ('symbol' in piece) {
         if (draft && piece.symbol.shows) {
@@ -232,12 +245,14 @@ export function parsePost(read: SignLine[], found: SignSymbol[] = []): ReadPlate
         } else if (draft && !draft.symbol && drafts.length === 1 && isPartOf(draft, piece)) {
           draft.symbol = piece.symbol;
         } else {
-          drafts.push({ symbol: piece.symbol, reserved: null, lines: [] });
+          drafts.push({ symbol: piece.symbol, reserved: null, lines: [], ring: piece });
         }
       } else {
         const unsure = piece.unsure ? [piece.unsure] : [];
         const bottom = piece.y + piece.height;
-        if (!draft || startsPlate(draft, piece.text)) {
+        const next = ordered.slice(i).findIndex(other => 'symbol' in other);
+        const after = ordered.slice(i, next < 0 ? undefined : i + next).flatMap(other => ('text' in other ? [other.text] : [])).join('\n');
+        if (!draft || startsPlate(draft, piece, after)) {
           drafts.push({ symbol: null, reserved: null, lines: [piece.text], unsure, bottom });
         } else {
           draft.bottom = bottom;
@@ -250,7 +265,13 @@ export function parsePost(read: SignLine[], found: SignSymbol[] = []): ReadPlate
   }));
   // A shop front or a street name next to the post says nothing about parking
   const speaks = perPost.filter(post => post.some(({ plate, silent }) => plate.action !== null || !silent || !isEmpty(plate)));
-  return (speaks.length > 0 ? speaks : perPost).flat().map(({ plate }) => plate);
+  const all = (speaks.length > 0 ? speaks : perPost).flat();
+  // Nor does a poster above the sign that mentions the police
+  const isPoster = ({ plate, silent }: typeof all[number]) => (
+    silent && plate.action === null && plate.times.length === 0 && plate.limit === null && !plate.season && plate.doubts.length === 0
+  );
+  const signs = all.filter(entry => !isPoster(entry));
+  return (signs.length > 0 ? signs : all).map(({ plate }) => plate);
 }
 
 /** The same for words typed by hand, one line of the sign per line. */

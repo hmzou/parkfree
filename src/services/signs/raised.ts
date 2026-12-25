@@ -70,6 +70,53 @@ function shapes({ width, height, grey }: GreyPicture, within: Piece, cut: number
   return found.sort((a, b) => a.left - b.left);
 }
 
+/** Without the thin line between the minutes and the AM or PM, which a blurred photo joins to either. */
+function withoutLine(picture: GreyPicture, within: Piece, cut: number, large: number): GreyPicture {
+  const { width, height, grey } = picture;
+  const middle = (within.top + within.bottom) / 2;
+  const [left, right] = [Math.max(0, Math.round(within.left)), Math.min(width - 1, Math.round(within.right))];
+  /** The longest stretch of ink that starts close to the digit */
+  const runAt = (y: number): Piece => {
+    const best: Piece = { left: 0, right: -1, top: y, bottom: y };
+    let from = -1;
+    for (let x = left; x <= right + 1; x++) {
+      if (x <= right && grey[y * width + x] < cut) {
+        if (from < 0) from = x;
+      } else if (from >= 0) {
+        if (from - left < large * 0.45 && x - from > best.right - best.left + 1) Object.assign(best, { left: from, right: x - 1 });
+        from = -1;
+      }
+    }
+    return best;
+  };
+  const runs: Piece[] = [];
+  for (let y = Math.max(0, Math.round(middle - large * 0.16)); y <= Math.min(height - 1, middle + large * 0.16); y++) runs.push(runAt(y));
+  const long = (run: Piece | undefined) => run !== undefined && run.right - run.left + 1 > large * 0.5;
+  const longest = runs.reduce((a, b, i) => (runs[i].right - runs[i].left > runs[a].right - runs[a].left ? i : a), 0);
+  if (!long(runs[longest])) return picture;
+  let [first, last] = [longest, longest];
+  while (long(runs[first - 1]) || long(runs[last + 1])) {
+    // Thicker than that, it's the letters themselves
+    if (last - first + 1 > large * 0.14) return picture;
+    if (long(runs[first - 1])) first--;
+    else last++;
+  }
+  // The bar of an h or an H goes on up or down at its ends
+  const { left: from, right: to } = runs[longest];
+  const end = Math.max(2, Math.round((to - from + 1) * 0.15));
+  const goesOn = (x: number, y: number) => {
+    let ink = 0;
+    for (let i = 0; i < end; i++) if (grey[Math.min(height - 1, Math.max(0, y)) * width + x + i] < cut) ink++;
+    return ink > end / 2;
+  };
+  const off = Math.max(2, Math.round(large * 0.05));
+  const ends = [from, to - end + 1].flatMap(x => [runs[first].top - off, runs[last].top + off].map(y => goesOn(x, y)));
+  if (ends.filter(Boolean).length > 1) return picture;
+  const without = grey.slice();
+  for (const run of runs.slice(first, last + 1)) without.fill(255, run.top * width + run.left, run.top * width + run.right + 1);
+  return { width, height, grey: without };
+}
+
 /** The minutes and the AM or PM right beside a large digit. Null if there's anything else. */
 function smallPrint(picture: GreyPicture, digit: Piece): Pick<RaisedClock, 'minutes' | 'half'> | null {
   const large = heightOf(digit);
@@ -93,15 +140,18 @@ function smallPrint(picture: GreyPicture, digit: Piece): Pick<RaisedClock, 'minu
   const beside: Piece = { left: edgeOfDigit + 1, right: digit.right + large * 1.6, top: digit.top - large * 0.2, bottom: digit.bottom + large * 0.2 };
 
   const rows: Record<'minutes' | 'half', Piece[]> = { minutes: [], half: [] };
-  for (const piece of shapes(picture, beside, cut)) {
+  for (const piece of shapes(withoutLine(picture, beside, cut, large), beside, cut)) {
     const tall = heightOf(piece);
     if (tall < large * 0.06 || (tall < large * 0.2 && piece.right - piece.left < large * 0.2)) continue;
     const center = (piece.top + piece.bottom) / 2;
     const row = center < middle && piece.bottom < middle + large * 0.16 ? 'minutes' : center > middle && piece.top > middle - large * 0.16 ? 'half' : null;
     const edge = row && rows[row].length > 0 ? Math.max(...rows[row].map(({ right }) => right)) : digit.right;
     const isNext = piece.left - edge < large * (row && rows[row].length > 0 ? 0.3 : 0.5);
+    const isThin = tall < large * 0.2 && Math.abs(center - middle) < large * 0.15;
+    // What's left of the line between them
+    if (isThin && piece.left - digit.right < large * 0.75) continue;
     // The dash, the next hour, an arrow or the edge of the sign ends it
-    if (!row || (tall < large * 0.2 && Math.abs(center - middle) < large * 0.15) || tall > large * 0.62) break;
+    if (!row || isThin || tall > large * 0.62) break;
     if (isNext && tall >= large * 0.2) rows[row].push(piece);
   }
   if (rows.minutes.length === 0 || rows.half.length === 0) return null;
@@ -131,6 +181,8 @@ function raisedClocks(picture: GreyPicture, ring: number): RaisedClock[] {
     const before = large.filter(piece => (
       piece !== digit && Math.abs(piece.top - digit.top) < tall * 0.2 && Math.abs(piece.bottom - digit.bottom) < tall * 0.2
       && piece.right < digit.left + tall * 0.1 && piece.right > digit.left - tall * 0.4
+      // Not the edge of the sign
+      && piece.right - piece.left > tall * 0.1
     ));
     return [{ hour: around([...before.slice(-1), digit]), ...small }];
   });

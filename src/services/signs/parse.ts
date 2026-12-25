@@ -82,6 +82,9 @@ export function normaliseSign(text: string): string {
     .replace(/(\d)O(?=[\dH:\s-]|$)/g, '$10')
     // "9:30 ANM"
     .replace(/(\d\s?[AP])(?:N|NM|MN|NN|MM)(?![A-Z])/g, '$1M')
+    // "9 AM - 12 P"
+    .replace(/(\d\s?[AP])(?=\s?-\s?\d)/g, '$1M')
+    .replace(/([AP]M?\s?-\s?\d{1,2}(?::\d\d)?\s?[AP])(?![A-Z])/g, '$1M')
     .replace(/(^|[^A-Z])O(?=\d)/g, '$10')
     // "1lIh30" and "IIh30" are both 11h30
     .replace(/(^|[^A-Z\d'])[1IL|]{2,3}(?=\s?(?:H\b|H\d|:\d\d|[AP]\.?M\b))/g, (_, before) => `${before}11`)
@@ -157,7 +160,7 @@ const PAID = /\bP ?\$|\$ ?\/ ?H\b|\bPAY(?: (?:AND|&) DISPLAY| BY (?:PHONE|PLATE|
 
 const GROUP_WORDS: [pattern: RegExp, group: Group][] = [
   [/\b(?:ELECTRI(?:C|QUES?)|EVS?|CHARGING|RECHARGE|BORNES?)\b/g, 'electric'],
-  [/\b(?:HANDICAPE?E?S?|DISABLED|ACCESSIBLES?|WHEELCHAIRS?|MOBILITE REDUITE|FAUTEUILS? ROULANTS?)\b/g, 'accessible'],
+  [/\b(?:HANDICAP(?:PED|E?E?S?)|DISABLED|ACCESSIBLES?|WHEELCHAIRS?|MOBILITE REDUITE|FAUTEUILS? ROULANTS?)\b(?: (?:UN)?LOADING\b| AND\b)*/g, 'accessible'],
   [/\b(?:LIVRAISONS?|DELIVER(?:Y|IES)|(?:UN)?LOADING|(?:DE)?CHARGEMENT|COMMERCIA(?:L|UX)|CAMIONS?|TRUCKS?)\b/g, 'delivery'],
   [/\b(?:DEBARCADERES?|DROP[ -]?OFFS?|PICK[ -]?UPS?|PASSENGERS?|PASSAGERS?)\b/g, 'dropOff'],
   [/\b(?:AUTO)?BUS(?:ES)?\b|\b(?:AUTOCARS?|OC TRANSPO|STO|COACH(?:ES)?)\b/g, 'bus'],
@@ -165,6 +168,7 @@ const GROUP_WORDS: [pattern: RegExp, group: Group][] = [
   [/\b(?:COMMUNAUTO|AUTO-?PARTAGE|CAR[ -]?SHAR(?:E|ING)|LIBRE-?SERVICE)\b/g, 'carShare'],
   [/\b(?:MOTOS?|MOTOCYCLETTES?|MOTORCYCLES?)\b/g, 'motorcycle'],
   [/\b(?:PERMITS?|PERMIS|VIGNETTES?|S3R|SRRR|RESIDENTS?|RESIDENTIAL|DETENTEURS?|TITULAIRES?|HOLDERS?)\b/g, 'permit'],
+  [/\bPRIVATE (?:PROPERTY )?PARKING\b|\bSTATIONNEMENT PRIVE\b/g, 'other'],
   [/\b(?:POLICE|DIPLOMAT(?:S|IC|IQUES?|ES?)?|CD|EMBASSY|AMBASSADES?|CONSUL(?:AR|ATE|AT|AIRES?)|HOTELS?|GARDERIES?|DAY ?CARE|AMBULANCES?|CLERGY|CLERGE|MEDIAS?|CLIENTS?|CUSTOMERS?|VISITORS?|VISITEURS?|EMPLOYEE?S?|EMPLOYES?|FUNERA(?:L|IRES?)|AUTORISES?|AUTHORIZED)\b/g, 'other'],
 ];
 
@@ -175,6 +179,10 @@ const ASIDES = new RegExp([
   "\\b(?:(?:BACK|HEAD|FACE|NOSE)[ -]?IN )?(?:ANGLED?|PARALLEL|DIAGONAL) PARKING\\b(?: ONLY\\b)?",
   "\\bSTATIONNEMENT (?:EN |A )?(?:ANGLE|OBLIQUE|PARALLELE|EPI|BIAIS|MARCHE ARRIERE|45)\\b(?: SEULEMENT\\b)?",
 ].join('|'), 'g');
+
+/** On a bus lane's sign or a poster, these are named without a word about parking */
+const PASSING: Group[] = ['bus', 'taxi', 'other'];
+const SPACE = /\b(?:PARKING|STATIONNEMENT|ZONES?|STANDS?|STOPS?|ARRETS?|SPACES?|PLACES?|POSTES?|STATION|S?TERMINUS)\b/;
 
 const EXCEPT = /\b(?:EXCEPT(?:E|ED|ES|ING|IONS?)?|EXC|EXEMPT(?:E|ED|ES|S)?|SAUF|UNLESS)\b/;
 const RESERVED = /\b(?:RESERVE(?:D|E?S?)|ONLY|SEULEMENT|EXCLUSI(?:F|VE|VEMENT|VELY)|UNIQUEMENT)\b/;
@@ -192,7 +200,7 @@ const OTHER_NUMBERS = new RegExp([
 ].join('|'), 'g');
 const HOLIDAYS = /\b(?:(?:PUBLIC |STATUTORY )?HOLIDAYS?|(?:JOURS? )?FERIES?)\b/g;
 const SCHOOL = /\bSCHOOL (?:DAYS?|YEAR|HOURS)\b|\bJOURS? (?:D'? ?ECOLES?|DE CLASSE|SCOLAIRES?)\b|\b(?:PERIODE|ANNEE|CALENDRIER) SCOLAIRE\b/g;
-const TOW = /\bTOW(?:ED|ING)?(?:[ -]?AWAY)?\b(?: ZONE)?|\b(?:ZONE DE )?(?:REMORQUAGE|TOUAGE|REMORQUES?)\b/g;
+const TOW = /\bTOW(?:ED|ING)?(?:[ -]?AWAY)?\b(?: ZONE)?|\b(?:ZONE DE )?(?:REMORQUAGE|TOUAGE|REMORQUES?)\b|\bIMPOUNDED\b(?: BY\b)?|\b(?:MISE? EN )?FOURRIERE\b/g;
 const ALWAYS = /\b(?:(?:AT )?ANY ?TIMES?|AT ALL TIMES|EN TOU[ST] TEMPS|24 ?H(?:OU)?(?:RS?|EURES)? ?(?:\/|SUR|X) ?(?:24|7)(?: ?H)?)\b/g;
 
 /** Words that carry no rule of their own */
@@ -622,7 +630,7 @@ export function parsePlate(text: string): ParsedPlate {
   const reservedAt = words.search(RESERVED);
   const groups: Group[] = [];
   for (const [pattern, group] of GROUP_WORDS) {
-    if (reading.has(pattern)) groups.push(group);
+    if (reading.has(pattern) && !groups.includes(group)) groups.push(group);
   }
   // "Permis de livraison", "accessible parking permit": the permit is only the paperwork
   const except = groups.length > 1 ? groups.filter(group => group !== 'permit' || groups.every(g => g === 'permit' || g === 'other')) : groups;
@@ -649,10 +657,13 @@ export function parsePlate(text: string): ParsedPlate {
   if (!action && letter) [action, actionFrom] = ['parking', 'letter'];
   // Parking for some people only is no parking for everyone else. "DAYCARE ONLY, EXCEPT SUNDAYS" is still for daycares only
   const forSome = except.length > 0 && (exceptAt < 0 || (reservedAt >= 0 && reservedAt < exceptAt));
-  if (forSome && (action === 'parking' || action === null)) [action, actionFrom] = ['noParking', 'words'];
+  const inPassing = reservedAt < 0 && except.every(group => PASSING.includes(group)) && !SPACE.test(words);
+  if (forSome && (action === 'parking' || (action === null && !inPassing))) [action, actionFrom] = ['noParking', 'words'];
 
   // Digits left over next to the times were part of them: "9H-16F30", "P 02R 10H-20H"
   const extra = words.replace(OTHER_NUMBERS, ' ');
+  // "- 920" is the end of "8:00 - 9:00"
+  if (times.length === 0 && /(?:^|[^\d\s])\s*-\s?\d{1,4}(?!\d)/.test(words)) reading.doubts.add('hours');
   if ((times.length > 0 || paid || letter ? /\d/ : /\d\s?-|-\s?\d/).test(extra)) reading.doubts.add('hours');
   // "7H" where nobody may park is no time limit, but what's left of "7H-9H"
   if (action && action !== 'parking' && reading.limit !== null && except.length === 0) reading.doubts.add('hours');
