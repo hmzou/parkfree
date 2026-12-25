@@ -98,7 +98,10 @@ export function isOttawaBanSeason(t: Date): boolean {
   return (m === 10 && d >= 15) || m === 11 || m <= 2 || (m === 3 && d === 1);
 }
 
-/** Dec 1 00:00 until Apr 1 00:00. */
+/**
+ * Dec 1 00:00 until Apr 1 00:00: the usual season. The City can start it later or end it
+ * earlier (in December 2026 it postponed the start). We keep the usual dates: the careful side.
+ */
 export function isGatineauWinter(t: Date): boolean {
   const m = t.getMonth();
   return m === 11 || m <= 2;
