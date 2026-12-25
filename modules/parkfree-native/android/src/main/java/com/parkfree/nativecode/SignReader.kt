@@ -4,58 +4,72 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.RectF
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Base64
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
 import java.io.InputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-/** Enough detail for a sign's small print from a few metres away, without filling the phone's memory */
-private const val READING_SIZE = 2400
-/** Small print is easier to read enlarged */
-private const val CLOSE_UP_SIZE = 1200
+/** A piece of a photo, possibly slanted, to be drawn as if it were seen from straight ahead */
+class Part(numbers: List<Float>) {
+  /** x and y of its top left, top right and bottom left corners, as shares of the photo's sides */
+  val corners: FloatArray
+  /** Its height for a width of 1 */
+  val ratio: Float
 
-/**
- * Reads a photographed sign on the phone itself. Nothing is sent anywhere.
- * A `part` of a photo is given as shares of its width and height, from its top left corner.
- */
+  init {
+    require(numbers.size == 7 && numbers[6] > 0) { "Not a part of a photo: $numbers" }
+    val (x, y) = numbers
+    corners = floatArrayOf(x, y, x + numbers[2], y + numbers[3], x + numbers[4], y + numbers[5])
+    ratio = numbers[6]
+  }
+}
+
+/** Reads a photographed sign on the phone itself. Nothing is sent anywhere. */
 class SignReader(private val context: Context) {
 
-  /** Lines of text, with their places as shares of the width and height of what was read */
-  suspend fun text(photo: Uri, part: RectF?): List<Map<String, Any>> {
-    val bitmap = if (part == null) load(photo, READING_SIZE) else closeUp(photo, part).let { scaled(it, CLOSE_UP_SIZE) }
-    return recognise(bitmap).textBlocks.flatMap { it.lines }.mapNotNull { line ->
-      line.boundingBox?.let { box ->
-        mapOf(
-          "text" to line.text,
-          "x" to box.left.toDouble() / bitmap.width,
-          "y" to box.top.toDouble() / bitmap.height,
-          "width" to box.width().toDouble() / bitmap.width,
-          "height" to box.height().toDouble() / bitmap.height
-        )
-      }
-    }
+  /**
+   * Lines of text. Their `place` is the top left corner and the ways from there to the top right and
+   * bottom left ones, as shares of the width and height of what was read.
+   * Small print is easier to read enlarged, so a part always gets the size asked for.
+   */
+  suspend fun text(photo: Uri, longSide: Int, part: Part?): List<Map<String, Any>> =
+    lines(if (part == null) load(photo, longSide) else draw(photo, part, longSide, enlarged = true))
+
+  /** The lines on a grey picture, one byte for each pixel */
+  suspend fun text(grey: ByteArray, width: Int): List<Map<String, Any>> {
+    val colors = IntArray(grey.size) { at -> (grey[at].toInt() and 0xff).let { Color.rgb(it, it, it) } }
+    return lines(Bitmap.createBitmap(colors, width, grey.size / width, Bitmap.Config.ARGB_8888))
   }
 
   /** A small copy: width and height in two bytes each, low byte first, then red, green, blue for each pixel */
-  fun pixels(photo: Uri, longSide: Int, part: RectF?): ByteArray {
-    val bitmap = if (part == null) load(photo, longSide) else closeUp(photo, part).let {
-      if (max(it.width, it.height) > longSide) scaled(it, longSide) else it
-    }
+  fun pixels(photo: Uri, longSide: Int, part: Part?): ByteArray {
+    val bitmap = if (part == null) load(photo, longSide) else draw(photo, part, longSide, enlarged = false)
     val (width, height) = bitmap.width to bitmap.height
     val colors = IntArray(width * height)
     bitmap.getPixels(colors, 0, width, 0, 0, width, height)
+    bitmap.recycle()
     val out = ByteArray(4 + colors.size * 3)
     out[0] = width.toByte()
     out[1] = (width shr 8).toByte()
@@ -68,6 +82,32 @@ class SignReader(private val context: Context) {
       out[at++] = color.toByte()
     }
     return out
+  }
+
+  /** A part of the photo as a picture to show, its colours this many times as light */
+  fun cutOut(photo: Uri, longSide: Int, part: Part, light: Float): String {
+    val file = ByteArrayOutputStream()
+    draw(photo, part, longSide, enlarged = false, light).compress(Bitmap.CompressFormat.JPEG, 85, file)
+    return "data:image/jpeg;base64," + Base64.encodeToString(file.toByteArray(), Base64.NO_WRAP)
+  }
+
+  private suspend fun lines(bitmap: Bitmap): List<Map<String, Any>> {
+    val (width, height) = bitmap.width.toDouble() to bitmap.height.toDouble()
+    val found = recognise(bitmap).textBlocks.flatMap { it.lines }.mapNotNull { line ->
+      // Clockwise, from where the text begins
+      line.cornerPoints?.let { (topLeft, topRight, _, bottomLeft) ->
+        mapOf(
+          "text" to line.text,
+          "place" to listOf(
+            topLeft.x / width, topLeft.y / height,
+            (topRight.x - topLeft.x) / width, (topRight.y - topLeft.y) / height,
+            (bottomLeft.x - topLeft.x) / width, (bottomLeft.y - topLeft.y) / height
+          )
+        )
+      }
+    }
+    bitmap.recycle()
+    return found
   }
 
   private fun open(photo: Uri): InputStream =
@@ -83,25 +123,53 @@ class SignReader(private val context: Context) {
     val decoded = open(photo).use { BitmapFactory.decodeStream(it, null, reduced) }
       ?: throw FileNotFoundException("Not a photo: $photo")
     val scale = min(1f, longSide.toFloat() / max(decoded.width, decoded.height))
-    return changed(decoded, scale, turn(photo))
+    val change = Matrix().apply {
+      postScale(scale, scale)
+      postRotate(turn(photo))
+    }
+    return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, change, true)
   }
 
-  /** Part of the photo the right way up, in full detail. Decodes no more than that part. */
-  private fun closeUp(photo: Uri, part: RectF): Bitmap {
-    val degrees = turn(photo)
-    val stored = RectF(part).also { Matrix().apply { setRotate(-degrees, 0.5f, 0.5f) }.mapRect(it) }
+  /** Decodes no more of the photo than this part, in no more detail than needed */
+  private fun draw(photo: Uri, part: Part, longSide: Int, enlarged: Boolean, light: Float = 1f): Bitmap {
     @Suppress("DEPRECATION") // Its replacement needs Android 12
     val decoder = open(photo).use { BitmapRegionDecoder.newInstance(it, false) }
       ?: throw FileNotFoundException("Not a photo: $photo")
-    val (width, height) = decoder.width to decoder.height
-    val area = Rect(
-      (stored.left * width).toInt(), (stored.top * height).toInt(),
-      (stored.right * width).toInt(), (stored.bottom * height).toInt()
+    // Where its corners are on the stored photo, which may lie on its side
+    val corners = part.corners.clone()
+    Matrix().apply {
+      setRotate(-turn(photo), 0.5f, 0.5f)
+      postScale(decoder.width.toFloat(), decoder.height.toFloat())
+    }.mapPoints(corners)
+    val (left, top) = corners
+    val across = hypot(corners[2] - left, corners[3] - top)
+    val down = hypot(corners[4] - left, corners[5] - top)
+    var width = longSide / max(1f, part.ratio)
+    if (!enlarged) width = min(width, min(across, down / part.ratio))
+    val drawn = Bitmap.createBitmap(
+      max(1, width.roundToInt()), max(1, (width * part.ratio).roundToInt()), Bitmap.Config.ARGB_8888
     )
-    if (!area.intersect(0, 0, width, height)) throw IllegalArgumentException("Not a part of the photo: $part")
-    val piece = decoder.decodeRegion(area, null)
+    drawn.eraseColor(Color.BLACK)
+
+    val xs = listOf(left, corners[2], corners[4], corners[2] + corners[4] - left)
+    val ys = listOf(top, corners[3], corners[5], corners[3] + corners[5] - top)
+    val area = Rect(floor(xs.min()).toInt(), floor(ys.min()).toInt(), ceil(xs.max()).toInt(), ceil(ys.max()).toInt())
+    if (area.intersect(0, 0, decoder.width, decoder.height)) {
+      val reduced = BitmapFactory.Options().apply { inSampleSize = 1 }
+      while (min(across / drawn.width, down / drawn.height) >= reduced.inSampleSize * 2) reduced.inSampleSize *= 2
+      val piece = decoder.decodeRegion(area, reduced)
+      val place = Matrix().apply {
+        setPolyToPoly(corners, 0, floatArrayOf(0f, 0f, drawn.width.toFloat(), 0f, 0f, drawn.height.toFloat()), 0, 3)
+        preTranslate(area.left.toFloat(), area.top.toFloat())
+        preScale(area.width().toFloat() / piece.width, area.height().toFloat() / piece.height)
+      }
+      val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+      if (light != 1f) paint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(light, light, light, 1f) })
+      Canvas(drawn).drawBitmap(piece, place, paint)
+      piece.recycle()
+    }
     decoder.recycle()
-    return changed(piece, 1f, degrees)
+    return drawn
   }
 
   /** How far a stored photo has to be turned clockwise to be upright */
@@ -112,17 +180,6 @@ class SignReader(private val context: Context) {
       ExifInterface.ORIENTATION_ROTATE_270 -> 270f
       else -> 0f
     }
-  }
-
-  private fun scaled(bitmap: Bitmap, longSide: Int): Bitmap =
-    changed(bitmap, longSide.toFloat() / max(bitmap.width, bitmap.height), 0f)
-
-  private fun changed(bitmap: Bitmap, scale: Float, degrees: Float): Bitmap {
-    val change = Matrix().apply {
-      postScale(scale, scale)
-      postRotate(degrees)
-    }
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, change, true)
   }
 
   private suspend fun recognise(bitmap: Bitmap): Text {

@@ -29,22 +29,26 @@ const SPELLINGS = (
   + 'JANUARY FEBRUARY MARCH APRIL AUGUST SEPTEMBER OCTOBER NOVEMBER DECEMBER JANVIER FEVRIER AVRIL JUILLET SEPTEMBRE OCTOBRE NOVEMBRE DECEMBRE '
   + 'PARKING STOPPING STANDING STATIONNEMENT STATIONNER INTERDIT INTERDITE ARRET ARRETER DEFENSE AUTORISE EXCEPT EXCEPTE PERMIT PERMIS '
   + 'VIGNETTE VIGNETTES DETENTEURS RESIDENTS HOLDERS RESERVE RESERVED SEULEMENT LIVRAISON LIVRAISONS LOADING DELIVERY CHARGEMENT DEBARCADERE '
-  + 'AUTOBUS HANDICAPES DISABLED ACCESSIBLE ELECTRIC ELECTRIQUE ELECTRIQUES CHARGING RECHARGE REMORQUAGE CONSTRUCTION SCHOOL ECOLE MINUTES HEURES HOURS'
+  + 'AUTOBUS HANDICAPES DISABLED ACCESSIBLE ELECTRIC ELECTRIQUE ELECTRIQUES CHARGING RECHARGE REMORQUAGE CONSTRUCTION SCHOOL ECOLE MINUTES HEURES HOURS ORDER ORDRE TOWAWAY'
 ).split(' ');
 
-/** True if one wrong, missing, extra or swapped letter separates them. */
-function almostSame(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1) return false;
+/** True if no more than this many wrong, missing, extra or swapped letters separate them. */
+function almostSame(a: string, b: string, mistakes = 1): boolean {
+  if (a === b) return true;
+  if (mistakes === 0 || Math.abs(a.length - b.length) > mistakes) return false;
   let i = 0;
   while (i < a.length && a[i] === b[i]) i++;
   const [restA, restB] = [a.slice(i), b.slice(i)];
-  return restA.slice(1) === restB.slice(1) || restA === restB.slice(1) || restA.slice(1) === restB
-    || (restA.slice(2) === restB.slice(2) && restA[0] === restB[1] && restA[1] === restB[0]);
+  const same = (x: string, y: string) => almostSame(x, y, mistakes - 1);
+  return same(restA.slice(1), restB.slice(1)) || same(restA, restB.slice(1)) || same(restA.slice(1), restB)
+    || (restA[0] === restB[1] && restA[1] === restB[0] && same(restA.slice(2), restB.slice(2)));
 }
 
 function fixSpelling(word: string): string {
   if (word.length < 4 || SPELLINGS.includes(word) || NOISE.has(word)) return word;
-  const close = SPELLINGS.filter(known => known.length > 4 && almostSame(word, known));
+  let close = SPELLINGS.filter(known => known.length > 4 && almostSame(word, known));
+  // "REMOROUAE": nothing else is this close to so long a word
+  if (close.length === 0 && word.length > 7) close = SPELLINGS.filter(known => known.length > 8 && almostSame(word, known, 2));
   // EXCEPTS could be either EXCEPT or EXCEPTE; both mean the same here
   return close.length > 0 && new Set(close.map(known => known.slice(0, 5))).size === 1 ? close[0] : word;
 }
@@ -72,7 +76,12 @@ export function normaliseSign(text: string): string {
     .replace(/[‐‑‒–—−~]/g, '-')
     .replace(/[‘’`´]/g, "'")
     .replace(/[•·*_"“”«»]/g, ' ')
+    // "20NE DE REMORQUAGE"
+    .replace(/(^|[^A-Z\d])[27Z][O0]N[EF](?![A-Z\d])/g, '$1ZONE')
+    .replace(/(^|[^A-Z\d])0(?=CT(?![A-Z\d])|CTOB)/g, '$1O')
     .replace(/(\d)O(?=[\dH:\s-]|$)/g, '$10')
+    // "9:30 ANM"
+    .replace(/(\d\s?[AP])(?:N|NM|MN|NN|MM)(?![A-Z])/g, '$1M')
     .replace(/(^|[^A-Z])O(?=\d)/g, '$10')
     // "1lIh30" and "IIh30" are both 11h30
     .replace(/(^|[^A-Z\d'])[1IL|]{2,3}(?=\s?(?:H\b|H\d|:\d\d|[AP]\.?M\b))/g, (_, before) => `${before}11`)
@@ -194,6 +203,7 @@ const NOISE = new Set((
   + 'MARCHE PICTO PICTOGRAMME JOURS JOUR DAYS DAY SEMAINE WEEK WHILE EN TEMPORAIRE TEMPORARY PERSONNES PERSONS ENTRE BETWEEN FROM NON NOT '
   + 'CONSTRUCTION TRAVAUX ROADWORK '
   + 'BYLAW BYLAWS LAW LAWS REGLEMENT REGLEMENTS MUNICIPAL PRIVATE PRIVE PRIVEE PROPERTY PROPRIETE TERRAIN CITY TOWN VILLE '
+  + 'MERCI THANK YOU PLEASE SVP '
   + 'HERE ICI VIOLATORS CONTREVENANTS WILL SERONT TICKETED TAGGED OWNER OWNERS EXPENSE FRAIS DEPENS PROPRIETAIRE PROPRIETAIRES'
 ).split(' '));
 
@@ -409,27 +419,32 @@ function daysBetween(first: number, last: number): number[] {
 
 const SHORT_DAYS = LANGUAGES.map(language => ({ language, names: DAYS[language].map(pattern => pattern.slice(0, 3)) }));
 
-/** "MON-FRT" or "CUN-VEN": one of the two is certain, and tells the language of the other */
+/** "MON-FRT", "CUN-VEN" or "MONKFRE": one of the two is certain, and tells the language of the other */
 function readBlurredDays(reading: Reading): void {
   const found: number[][] = [];
-  const range = (first: string, last: string): Item | null => {
+  const use = (first: string, last: string): string | null => {
     for (const { language, names } of SHORT_DAYS) {
       const at = (word: string) => {
         const close = names.filter(name => almostSame(word, name));
         return names.includes(word) ? names.indexOf(word) : close.length === 1 ? names.indexOf(close[0]) : -1;
       };
-      if ((names.includes(first) || names.includes(last)) && at(first) >= 0 && at(last) >= 0) return { type: 'days', days: daysBetween(at(first), at(last)), language };
+      if ((names.includes(first) || names.includes(last)) && at(first) >= 0 && at(last) >= 0) {
+        const days = daysBetween(at(first), at(last));
+        found.push(days);
+        return reading.mark({ type: 'days', days, language });
+      }
     }
     return null;
   };
+  // The dash was missed, or read as a letter
+  reading.take(/\b([A-Z]{5,7})\b/g, ([, word]) => (
+    new RegExp(`^${DAY}$`).test(word) ? null : use(word.slice(0, 3), word.slice(3)) ?? use(word.slice(0, 3), word.slice(4))
+  ));
   for (const between of ['\\s*-\\s*', '\\s+']) {
     reading.take(new RegExp(`\\b([A-Z]{2,4})\\.?${between}([A-Z]{2,4})\\b\\.?`, 'g'), ([, first, last]) => {
       // Two good days need no help, whatever their languages
       if ([first, last].every(word => SHORT_DAYS.some(({ names }) => names.includes(word)))) return null;
-      const item = range(first, last);
-      if (item?.type !== 'days') return null;
-      found.push(item.days);
-      return reading.mark(item);
+      return use(first, last);
     });
   }
   if (found.length === 0) return;
@@ -468,9 +483,10 @@ function readDays(reading: Reading): void {
   reading.take(new RegExp(`\\b(${DAY})(\\s+(?!ET\\b|AND\\b|OU\\b|OR\\b)[A-Z0-9]{1,2}\\.?)?\\s*(${DAY})`, 'g'), ([, first, between, last]) => {
     const [from, to] = [dayOf(first), dayOf(last)];
     if (!between && (from !== 1 || (to > 0 && to < 5))) return null;
-    reading.doubts.add('days');
     // Written in full, "LUNDI VENDREDI" can be two days
-    return reading.mark({ type: 'days', days: between || first.length < 5 ? daysBetween(from, to) : [from, to], language: languageOf(first) });
+    const days = between || first.length < 5 ? daysBetween(from, to) : [from, to];
+    if (!reading.items.some(item => item.type === 'days' && String(item.days) === String(days))) reading.doubts.add('days');
+    return reading.mark({ type: 'days', days, language: languageOf(first) });
   });
   reading.take(new RegExp(`\\b(${DAY})`, 'g'), ([, name]) => reading.mark({ type: 'days', days: [dayOf(name)], language: languageOf(name) }));
   // Both languages say the same on every sign
@@ -619,6 +635,10 @@ export function parsePlate(text: string): ParsedPlate {
     .filter(word => word.length > 2 && !NOISE.has(word));
   // "EXCEPT SUNDAY" is about the times. Anything else, or nothing it could read, is about someone
   const forTimes = reading.inverted || reading.items.some(item => item.type === 'days' && item.excluded);
+  // "MONER" is what's left of "MON-FRI"
+  if (!reading.items.some(item => item.type === 'days') && unread.some(word => SHORT_DAYS.some(({ names }) => (
+    names.includes(word.slice(0, 3)) || names.includes(word.slice(-3))
+  )))) reading.doubts.add('days');
   if (except.length === 0 && (reservedAt >= 0
     || (exceptAt >= 0 && (!forTimes || /[A-Z]{3}/.test(words.slice(exceptAt).replace(EXCEPT, '')))))) {
     except.push('other');

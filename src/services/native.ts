@@ -14,6 +14,7 @@ interface ParkFreeNative {
   readText(photo: string, longSide: number, part: number[] | null): Promise<PhotoLine[]>;
   readPicture(grey: Uint8Array, width: number): Promise<PhotoLine[]>;
   readPixels(photo: string, longSide: number, part: number[] | null): Promise<Uint8Array>;
+  cutOut(photo: string, longSide: number, part: number[], light: number): Promise<string>;
 }
 
 const native = requireOptionalNativeModule<ParkFreeNative>('ParkFreeNative');
@@ -27,7 +28,8 @@ export function openExactAlarmSettings(): void {
   native?.openExactAlarmSettings?.();
 }
 
-const numbers = (part: Part | null) => part && [part.x, part.y, ...part.across, ...part.down, part.ratio];
+const toNumbers = ({ x, y, across, down, ratio }: Part) => [x, y, ...across, ...down, ratio];
+const numbers = (part: Part | null) => part && toNumbers(part);
 
 /** The lines of text on a photo or a part of it, read on the phone itself. Null where that isn't possible. */
 export async function readText(photo: string, longSide: number, part: Part | null): Promise<PhotoLine[] | null> {
@@ -47,4 +49,9 @@ export function unpackPixels(data: Uint8Array): SignPicture {
 /** A small copy of a photo or a part of it as plain pixels, never enlarged. Null where that isn't possible. */
 export async function readPixels(photo: string, longSide: number, part: Part | null): Promise<SignPicture | null> {
   return native ? unpackPixels(await native.readPixels(photo, longSide, numbers(part))) : null;
+}
+
+/** A part of a photo as a picture to show, `light` times as light. Null where that isn't possible. */
+export async function cutOut(photo: string, longSide: number, part: Part, light: number): Promise<string | null> {
+  return native ? native.cutOut(photo, longSide, toNumbers(part), light) : null;
 }

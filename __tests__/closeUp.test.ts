@@ -1,86 +1,157 @@
-import { Look, readSigns, unclearSigns, withCloseUp } from '../src/services/signs/closeUp';
-import type { SignLine } from '../src/services/signs/post';
-import { rulesHere, scanPlates } from '../src/services/signs/scan';
-import type { SignSymbol } from '../src/services/signs/symbol';
+import { readSigns } from '../src/services/signs/closeUp';
 import { encodeSign } from '../src/services/signs/plate';
+import { needsCheck, ruleOf, rulesHere, scanPlates } from '../src/services/signs/scan';
+import { cutOutOf, SignView } from '../src/services/signs/view';
+import { ahead, fromTheSide, NO_PARKING, NO_STOPPING, PARKING, Phone, phoneOn, StreetSign, turnBetween } from './support/street';
 
-const line = (text: string, y: number, rest: Partial<SignLine> = {}): SignLine => ({ text, x: 0.3, y, width: 0.4, height: 0.05, ...rest });
-const symbol = (x: number, y: number, rest: Partial<SignSymbol> = {}): SignSymbol => ({
-  x, y, width: 0.04, height: 0.04, color: 'red', action: 'noParking', pixels: 40, ...rest,
-});
-/** The middle of a close-up, where the symbol it was made for is */
-const near = (rest: Partial<SignSymbol> = {}) => symbol(0.32, 0.08, { width: 0.36, height: 0.27, pixels: 170, ...rest });
-const answer = (look: Look) => {
-  const rules = rulesHere(scanPlates(look));
-  return rules && encodeSign(rules);
-};
+/** The rule on each plate of the photo, with what the app asks about it */
+async function read(phone: Phone): Promise<string[]> {
+  return scanPlates(await readSigns(phone)).map(plate => {
+    const rule = ruleOf(plate);
+    return `${rule ? encodeSign([rule]) : '?'}${needsCheck(plate) ? ` ${plate.doubts.join('+')}?` : ''}`;
+  });
+}
 
-describe('looking at a sign from close up', () => {
+const near = ahead(0.5, 0.35, 0.16);
+const signWith = (rows: StreetSign['rows'], rest: Partial<StreetSign> = {}): StreetSign => ({ plane: near, symbol: NO_PARKING, rows, ...rest });
+const WEEKDAYS = { text: 'MON-FRI', v: 1.9 };
+
+describe('reading a sign from close up', () => {
   it('finds the words that were too small on the whole photo', async () => {
-    const look = jest.fn(async (part): Promise<Look> => (part
-      ? { lines: [line('10h30 - 11h30', 0.45), line('JEUDI', 0.55), line('1 AVRIL AU 1 DEC', 0.65)], symbols: [near()] }
-      : { lines: [], symbols: [symbol(0.5, 0.4)] }));
-    expect(answer({ lines: [], symbols: [symbol(0.5, 0.4)] })).toBeNull();
-    expect(answer(await readSigns(look))).toBe('N|4:630-690|401-1201||');
-    expect(look).toHaveBeenCalledTimes(2);
-    // The symbol and what's below it
-    const part = look.mock.calls[1][0]!;
-    expect(part.x).toBeLessThan(0.5);
-    expect(part.x + part.width).toBeGreaterThan(0.54);
-    expect(part.y).toBeLessThan(0.4);
-    expect(part.y + part.height).toBeGreaterThan(0.5);
+    const small = signWith([{ text: '10h30 - 11h30', v: 1.4 }, { text: 'JEUDI', v: 1.9 }, { text: '1 AVRIL AU 1 DEC', v: 2.4 }], { plane: ahead(0.55, 0.4, 0.07) });
+    const phone = phoneOn([small]);
+    expect(await phone.text(2400, null)).toEqual([]);
+    expect(await read(phone)).toEqual(['N|4:630-690|401-1201||']);
   });
 
-  it('knows a sign without words once it was large enough to read', async () => {
-    const whole = { lines: [], symbols: [symbol(0.5, 0.4)] };
-    expect(answer(await readSigns(async part => (part ? { lines: [], symbols: [near()] } : whole)))).toBe('N||||');
-    // Still too small: the driver has to look
-    expect(answer(await readSigns(async part => (part ? { lines: [], symbols: [near({ pixels: 55 })] } : whole)))).toBeNull();
+  it('turns a slanted sign to face us before reading it', async () => {
+    const plane = fromTheSide(near, 0.7, 0.2);
+    const phone = phoneOn([signWith([{ text: '7 AM - 9 AM', v: 1.4 }, WEEKDAYS], { plane, symbol: NO_STOPPING })]);
+    expect(await read(phone)).toEqual(['S|12345:420-540|||']);
+    const [whole, closeUp] = phone.looks;
+    expect(whole).toBeNull();
+    expect(Math.abs(turnBetween(plane, closeUp!))).toBeLessThan(4);
   });
 
-  it('settles a symbol that was unclear, but never forgets one that was clear', () => {
-    const [unclear, clear] = [symbol(0.5, 0.4, { action: null }), symbol(0.5, 0.4)];
-    const [part] = unclearSigns({ lines: [], symbols: [unclear] });
-    const seen = (far: SignSymbol, close: SignSymbol) => withCloseUp({ lines: [], symbols: [far] }, part, { lines: [], symbols: [close] }).symbols;
-    expect(seen(unclear, near({ action: 'noStopping' }))).toMatchObject([{ action: 'noStopping' }]);
-    expect(seen(clear, near({ action: null }))).toMatchObject([{ action: 'noParking' }]);
-    expect(withCloseUp({ lines: [], symbols: [clear] }, part, { lines: [], symbols: [] }).symbols).toEqual([clear]);
+  it('looks again when two looks differ, and asks if that settles nothing', async () => {
+    const hours = (...looks: string[]) => phoneOn([signWith([{ text: '', v: 1.4, read: looks }, WEEKDAYS])]);
+    const agreeing = hours('7 AM - 9 AM', '7 AM - 9 AM');
+    expect(await read(agreeing)).toEqual(['N|12345:420-540|||']);
+    expect(agreeing.looks).toHaveLength(2);
+    expect(await read(hours('1 AM - 9 AM', '7 AM - 9 AM', '7 AM - 9 AM'))).toEqual(['N|12345:420-540|||']);
+    expect(await read(hours('1 AM - 9 AM', '7 AM - 9 AM', '4 AM - 9 AM'))).toEqual([expect.stringContaining('hours?')]);
   });
 
-  it('leaves out what belongs to the signs around it', () => {
-    const upper = symbol(0.5, 0.4);
-    const lower = symbol(0.5, 0.5, { action: 'noStopping' });
-    const [first, second] = unclearSigns({ lines: [], symbols: [upper, lower] });
-    expect(first.y + first.height).toBeCloseTo(lower.y);
-    expect(second.y + second.height).toBeGreaterThan(0.6);
-    const lines = [line('ICE CREAM', 0.9), line('Z-9H', 0.45, { x: 0.5, width: 0.04 })];
-    const seen = withCloseUp({ lines, symbols: [upper, lower] }, first, {
-      lines: [line('7h-9h', 0.6), line('LUN À V', 0.7, { x: 0.7, width: 0.3 })],
-      symbols: [near(), symbol(0.9, 0.1, { width: 0.1, height: 0.2 })],
-    });
-    // The misread words are gone, and so is what was cut off at the side
-    expect(seen.lines!.map(({ text }) => text)).toEqual(['ICE CREAM', '7h-9h']);
-    expect(seen.symbols).toHaveLength(2);
-    expect(seen.lines![1].y).toBeGreaterThan(upper.y);
-    expect(seen.lines![1].y).toBeLessThan(lower.y);
+  it('reads the small raised minutes of Ottawa signs, or asks', async () => {
+    const sign = signWith([{ text: '', v: 1.5, raised: ['600AM', '630PM'], read: ['6%-6%', '68-6B'] }, { ...WEEKDAYS, v: 2.05 }]);
+    // The reader may miss a small character, not mistake it for another
+    for (const clock of ['6:00 AM - 6:30 PM', '6:0 AN - 6:30 P']) expect(await read(phoneOn([sign], { clock }))).toEqual(['N|12345:360-1110|||']);
+    for (const clock of ['6:00 AM - 6:', '6:30 AM - 6:30 PM', '6:00 AM - 6:00 PM', '6:00 PM - 6:30 PM', '']) {
+      expect(await read(phoneOn([sign], { clock }))).toEqual([expect.stringContaining('hours?')]);
+    }
   });
 
-  it('looks only once at a clear sign, and at no more than four others', async () => {
-    const once = jest.fn(async (): Promise<Look> => ({ lines: [line('7h-9h', 0.5)], symbols: [near()] }));
-    expect(answer(await readSigns(once))).toBe('N|0123456:420-540|||');
-    expect(once).toHaveBeenCalledTimes(1);
-    const street = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85].map((x, i) => symbol(x, 0.4, { height: 0.04 + i / 1000 }));
-    expect(unclearSigns({ lines: [], symbols: street })).toHaveLength(4);
+  it('asks about print it can see but not read', async () => {
+    expect(await read(phoneOn([signWith([])]))).toEqual(['N||||']);
+    expect(await read(phoneOn([signWith([{ text: '7h - 9h', v: 1.5, read: [null] }])]))).toEqual([expect.stringContaining('words?')]);
   });
 
-  it('keeps the first look when a close-up fails, or when this device has no text reader', async () => {
-    const whole = { lines: [line('7h-9h', 0.45)], symbols: [symbol(0.5, 0.4, { action: null })] };
+  it('turns hours back that were seen upside down', async () => {
+    const hours = { text: '6h - 9h', v: 1.4, read: ['46 - 49', 'Ч6 - Ч9'], upsideDown: true };
+    expect(await read(phoneOn([signWith([hours, { text: 'LUN À VEN', v: 1.9 }])]))).toEqual(['N|12345:360-540|||']);
+  });
+
+  it('still answers when a close-up fails, or when this device has no text reader', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(await readSigns(async part => { if (part) throw new Error('out of memory'); return whole; })).toEqual(whole);
+    const phone = phoneOn([signWith([{ text: '7h-9h', v: 1.4 }])]);
+    const { text } = phone;
+    phone.text = async (size, part) => { if (part) throw new Error('out of memory'); return text(size, null); };
+    expect(await read(phone)).toEqual([expect.stringMatching(/^N\|.*words.*\?$/)]);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
-    const seen = await readSigns(async part => ({ lines: null, symbols: [part ? near() : symbol(0.5, 0.4)] }));
+
+    const seen = await readSigns({ ...phone, text: async () => null, drawn: async () => null });
     expect(seen.lines).toBeNull();
-    expect(answer(seen)).toBeNull();
+    expect(rulesHere(scanPlates(seen))).toBeNull();
+  });
+});
+
+describe('a post with more than one sign', () => {
+  const upper = ahead(0.5, 0.2, 0.1);
+  const lower = ahead(0.5, 0.52, 0.1);
+
+  it('keeps their words apart', async () => {
+    expect(await read(phoneOn([
+      { plane: upper, symbol: PARKING, rows: [{ text: '2 H', v: 1.4 }, { text: '9 AM - 4 PM', v: 1.9 }], end: 2.6 },
+      { plane: lower, symbol: NO_STOPPING, rows: [{ text: '4 PM - 6 PM', v: 1.4 }, WEEKDAYS] },
+    ]))).toEqual(['P120|0123456:540-960|||', 'S|12345:960-1080|||']);
+  });
+
+  it('asks about hours without the symbol they belong to', async () => {
+    const plates = await read(phoneOn([
+      { plane: upper, symbol: null, rows: [{ text: '9 AM TO 5 PM', v: 0.4 }, { text: 'FRIDAY', v: 0.9 }], end: 1.4 },
+      { plane: lower, symbol: NO_STOPPING, rows: [{ text: '4 PM - 6 PM', v: 1.4 }, WEEKDAYS] },
+    ]));
+    expect(plates).toHaveLength(2);
+    expect(plates[0]).toMatch(/^\?/);
+    expect(plates[1]).toBe('S|12345:960-1080|||');
+  });
+
+  it('finds the tow-away zone far below, but no hours of a shop', async () => {
+    const sign = signWith([{ text: '6 AM - 6 PM', v: 1.4 }, WEEKDAYS, { text: 'TOW AWAY ZONE', v: 4.6 }], { symbol: NO_STOPPING, plane: upper });
+    expect(await read(phoneOn([sign]))).toEqual(['S|12345:360-1080|||t']);
+    const shop: StreetSign = { plane: ahead(0.85, 0.75, 0.1), symbol: null, rows: [{ text: 'HOTEL', v: 0 }, { text: 'BAR 11 AM - 2 AM', v: 2 }] };
+    expect(await read(phoneOn([sign, shop]))).toEqual(['S|12345:360-1080|||t']);
+  });
+
+  it('looks closely at no more than four', async () => {
+    const street = [0.1, 0.26, 0.42, 0.58, 0.74, 0.9].map((x): StreetSign => ({ plane: ahead(x, 0.4, 0.05), symbol: NO_PARKING }));
+    const phone = phoneOn(street);
+    await readSigns(phone);
+    expect(new Set(phone.looks.map(part => part && Math.round(part.x * 20))).size).toBeLessThanOrEqual(5);
+  });
+});
+
+describe('a sign without a symbol', () => {
+  it('is read by its words', async () => {
+    expect(await read(phoneOn([{ plane: near, symbol: null, rows: [{ text: 'NO PARKING', v: -0.6, height: 0.5 }, { text: '4 PM - 6 PM', v: 0.2 }, { text: 'MON - FRI', v: 0.8 }] }])))
+      .toEqual(['N|12345:960-1080|||']);
+  });
+
+  it('is looked for in pieces of the photo when the whole shows nothing', async () => {
+    const phone = phoneOn([{ plane: ahead(0.75, 0.75, 0.05), symbol: null, rows: [{ text: 'NO STOPPING', v: 0 }] }]);
+    expect(await phone.text(2400, null)).toEqual([]);
+    expect(await read(phone)).toEqual(['S||||']);
+  });
+
+  it('is not every text on the street', async () => {
+    expect(await read(phoneOn([{ plane: near, symbol: null, rows: [{ text: 'BANK STREET', v: 0 }, { text: 'PIZZA', v: 1 }] }]))).toEqual([]);
+    expect((await readSigns(phoneOn([]))).view).toBeNull();
+  });
+});
+
+describe('the picture of the sign', () => {
+  it('shows all of it, straight, and lighter when the photo is dark', async () => {
+    const plane = fromTheSide(near, 0.75, -0.25);
+    const signs = [signWith([{ text: '7 AM - 9 AM', v: 1.4 }, WEEKDAYS], { plane })];
+    const day = (await readSigns(phoneOn(signs))).view!;
+    expect(day.light).toBeLessThan(1.05);
+    expect(Math.abs(turnBetween(plane, day.part))).toBeLessThan(4);
+    // From above the ring to below the last word
+    expect(day.part.ratio).toBeGreaterThan(1.2);
+    expect(day.part.ratio).toBeLessThan(2);
+    const night = (await readSigns(phoneOn(signs, { light: 0.4 }))).view!;
+    expect(night.light).toBeGreaterThan(2);
+    expect(night.light).toBeLessThan(3);
+  });
+
+  it('is left out when it cannot be made', async () => {
+    const view: SignView = { part: { x: 0.2, y: 0.2, across: [0.5, 0], down: [0, 0.5], ratio: 1.5 }, light: 2 };
+    const draw = async () => 'data:image/jpeg;base64,AA';
+    expect(await cutOutOf(view, draw)).toEqual({ uri: 'data:image/jpeg;base64,AA', ratio: 1.5 });
+    expect(await cutOutOf(null, draw)).toBeNull();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await cutOutOf(view, async () => { throw new Error('out of memory'); })).toBeNull();
+    warn.mockRestore();
   });
 });

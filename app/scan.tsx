@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +9,7 @@ import { RulePanel } from '../src/components/RulePanel';
 import { AddToMap } from '../src/components/scan/AddToMap';
 import { PlateCard } from '../src/components/scan/PlateCard';
 import { SignGuide } from '../src/components/scan/SignGuide';
+import { SignPhoto } from '../src/components/scan/SignPhoto';
 import { Button, cardStyles, CloseButton, COLORS, ScrollScreen } from '../src/components/ui';
 import { useLocale } from '../src/contexts/LocaleContext';
 import { useSessionContext } from '../src/contexts/SessionContext';
@@ -25,6 +26,7 @@ import { pointOnStreet, snapToStreet } from '../src/services/signs/placement';
 import { encodeSign } from '../src/services/signs/plate';
 import { signVerdict } from '../src/services/signs/rules';
 import { isTooFar, needsCheck, newPlate, provinceOf, ruleOf, rulesHere, ScannedPlate, scanPlates } from '../src/services/signs/scan';
+import type { CutOut } from '../src/services/signs/view';
 import { streetParking } from '../src/services/streetParking';
 
 type Photo = { uri: string; source: 'camera' | 'gallery' };
@@ -57,6 +59,7 @@ export default function ScanScreen() {
   const tapped = useTappedStreet();
 
   const [photo, setPhoto] = useState<Photo | null>(null);
+  const [cutOut, setCutOut] = useState<CutOut | null>(null);
   const [plates, setPlates] = useState<ScannedPlate[] | null>(null);
   const [phone, setPhone] = useState<PhonePosition | null>(null);
   const [reading, setReading] = useState(false);
@@ -102,6 +105,7 @@ export default function ScanScreen() {
 
       const { uri } = assets[0];
       setPhoto({ uri, source });
+      setCutOut(null);
       setPlates(null);
       setReading(true);
       void (position ?? readPosition()).then(setPhone);
@@ -109,6 +113,7 @@ export default function ScanScreen() {
       const found = scanPlates(seen);
       if (!seen.lines) setNotice('noReader');
       else if (found.length === 0) return setNotice('nothingFound');
+      setCutOut(seen.cutOut);
       setPlates(found.length > 0 ? found : [newPlate()]);
     } catch (err) {
       console.warn('Sign photo failed:', err);
@@ -159,7 +164,7 @@ export default function ScanScreen() {
           <CloseButton onPress={close} />
         </View>
 
-        {photo && (!start || notice === 'nothingFound') && <Image source={{ uri: photo.uri }} style={styles.photo} resizeMode="contain" accessibilityIgnoresInvertColors />}
+        {photo && (!start || notice === 'nothingFound') && <SignPhoto key={photo.uri} photo={photo.uri} cutOut={cutOut} />}
         {reading && (
           <View style={styles.reading}>
             <ActivityIndicator color={COLORS.accent} />
@@ -285,12 +290,6 @@ const styles = StyleSheet.create({
   tip: {
     flexDirection: 'row',
     gap: 10,
-  },
-  photo: {
-    width: '100%',
-    height: 240,
-    borderRadius: 14,
-    backgroundColor: '#000',
   },
   reading: {
     flexDirection: 'row',

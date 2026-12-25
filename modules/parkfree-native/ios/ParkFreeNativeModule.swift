@@ -16,6 +16,10 @@ public class ParkFreeNativeModule: Module {
     AsyncFunction("readPixels") { (photo: URL, longSide: Int, part: [Double]?) -> Data in
       try SignReader.pixels(at: photo, longSide: longSide, part: part.map(SignReader.Part.init))
     }
+
+    AsyncFunction("cutOut") { (photo: URL, longSide: Int, part: [Double], light: Double) -> String in
+      try SignReader.cutOut(of: photo, longSide: longSide, part: SignReader.Part(part), light: light)
+    }
   }
 }
 

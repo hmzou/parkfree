@@ -486,6 +486,8 @@
     "byHand": "Describe the sign without a photo",
     "again": "New photo",
     "reading": "Reading the sign…",
+    "showPhoto": "Show the whole photo",
+    "showSign": "Show the sign",
     "nothingFound": "No parking sign found on this photo. Get closer, so it fills most of the photo, and try again.",
     "noReader": "This browser can't read the words on a photo. Tell us below what the sign says.",
     "photoFailed": "The photo didn't work. Try again.",

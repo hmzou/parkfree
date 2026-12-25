@@ -486,6 +486,8 @@
     "byHand": "Décrire le panneau sans photo",
     "again": "Nouvelle photo",
     "reading": "Lecture du panneau…",
+    "showPhoto": "Voir la photo entière",
+    "showSign": "Voir le panneau",
     "nothingFound": "Aucun panneau de stationnement trouvé sur cette photo. Approchez-vous pour qu’il la remplisse presque, et réessayez.",
     "noReader": "Ce navigateur ne peut pas lire les mots sur une photo. Dites-nous ci-dessous ce qu’indique le panneau.",
     "photoFailed": "La photo n’a pas fonctionné. Réessayez.",

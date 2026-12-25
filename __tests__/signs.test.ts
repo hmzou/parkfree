@@ -72,6 +72,9 @@ describe('the words on Quebec signs', () => {
     // Russian letters that look like ours, as iPhones sometimes answer
     expect(codeOf('NO PARKING\n\u0417AM-6\u0420M')).toBe('N|0123456:180-1080|||');
     expect(codeOf('NE STATIONNEZ PAS\nPAR ORDRE, DIRECTEUR DE POLICE')).toBe('N||||');
+    // Not a sign for the police only
+    expect(codeOf('NO PARKING\nSTATIONNEMENT INTERDIT\nPAR GRDRE DU CHEF DE POLICE')).toBe('N||||');
+    expect(codeOf('NO PARKING\nBY CRDER OF CHIEF OF POLICE')).toBe('N||||');
   });
 
   it('flags what it cannot be sure of', () => {
@@ -113,6 +116,11 @@ describe('what Android phones read', () => {
     ['12h30-15h30\nJEUDI\nIAVRIL AU 1 DEC', { times: [{ days: [4], hours: [[750, 930]] }], season: [401, 1201], doubts: [] }],
     ['DEFENSE DE\nISTATIONNE"', { action: 'noParking', doubts: [] }],
     ['NE.STATIONNEZ PAS TE\nPAR ORDRE DU CHEF DE POLICES', { action: 'noParking', doubts: [] }],
+    ['3.30 PM-6 PM\nMON- FRI\nTOW AWAY\n20NE DE\nREMOROUAGE', { tow: true, times: [{ days: [1, 2, 3, 4, 5], hours: [[930, 1080]] }], doubts: [], unread: [] }],
+    ['3:00 PM - 6:00 PM\nMON-FRI\nLUN-VEN\nTOWANAY\nREMOROUAE', { tow: true, times: [{ days: [1, 2, 3, 4, 5], hours: [[900, 1080]] }], doubts: [], unread: [] }],
+    ['7 AM - 6 PM\nWEONESOAY\nMERCREDI', { times: [{ days: [3], hours: [[420, 1080]] }], doubts: [], unread: [] }],
+    ['12h- 15h\n1 MAI AU 31 0CT', { times: [{ hours: [[720, 900]] }], season: [501, 1031], doubts: [] }],
+    ['8 AM- 9:30 ANM\nMON-FRI', { times: [{ days: [1, 2, 3, 4, 5], hours: [[480, 570]] }], doubts: [] }],
     ['Ps\n7h-22h', { action: 'parking', paid: true, times: [{ days: [0, 1, 2, 3, 4, 5, 6], hours: [[420, 1320]] }], doubts: [] }],
   ])('reads %j', (text, expected) => expect(parsePlate(text)).toMatchObject(expected));
 
@@ -130,6 +138,46 @@ describe('what Android phones read', () => {
     // The tiny codes are the sign maker's, not days
     expect(read.flatMap(plate => plate.doubts)).toEqual([]);
   });
+});
+
+describe('the days of a sign in two languages', () => {
+  /** From Sunday, 0, to Saturday, 6, with "?" when it asks */
+  const daysOf = (text: string) => {
+    const { times, doubts } = parsePlate(text);
+    return times.map(({ days }) => days.join('')).join(' ') + (doubts.includes('days') ? '?' : '');
+  };
+
+  it.each([
+    ['MON-FRI LUN-VEN', '12345'],
+    ['SAT-SUN SAM-DIM', '06'],
+    ['LUNDI - MONDAY', '1'],
+    ['LUNDI - 8h à 9h', '1'],
+    ['SAMEDI 8h-9h', '6'],
+    ['MON & WED LUN ET MER', '13'],
+    ['MON-FRI 7-9 AM SAT 9 AM-12 PM', '12345 6'],
+    ['EXCEPT SUNDAY SAUF DIMANCHE', '123456'],
+  ])('reads %j', (text, days) => expect(daysOf(text)).toBe(days));
+
+  it.each([
+    ['MON- LUN-VEN', '12345'],
+    ['MON-FRI LUN-', '12345'],
+    ['-FRI LUN-VEN', '12345'],
+    ['MON FRY TUN-VEN', '12345'],
+    ['MON FRI 8 AM-6 PM LUN-VEN', '12345'],
+    ['7 AM-6 PM MONFRI LUNVEN', '12345'],
+    ['7 AM-6 PM MONFR LINVEN', '12345'],
+  ])('needs only one of the two whole: %j', (text, days) => expect(daysOf(text)).toBe(days));
+
+  it.each([
+    ['-FRI', '5?'],
+    ['MON-FRT', '12345?'],
+    ['CUN-VEN', '12345?'],
+    ['UN-VEN', '12345?'],
+    ['7 AM-6 PM MONKFRE', '12345?'],
+    ['8 AM-6 PM MONER', '0123456?'],
+    ['TUE-FRI LUN-VEN', '12345?'],
+    ['MON-SAT 8 AM-6 PM LUN-VEN', '123456?'],
+  ])('asks when neither is certain, or they differ: %j', (text, days) => expect(daysOf(text)).toBe(days));
 });
 
 describe('a post with several plates', () => {

@@ -106,8 +106,9 @@ function smallPrint(picture: GreyPicture, digit: Piece): Pick<RaisedClock, 'minu
   }
   if (rows.minutes.length === 0 || rows.half.length === 0) return null;
   const [minutes, half] = [around(rows.minutes), around(rows.half)];
-  // A blurred dash runs into the AM before it
+  // A blurred dash runs into the AM before it, and starts higher
   if (half.right > minutes.right + large * 0.35) half.right = Math.round(minutes.right + large * 0.2);
+  if (heightOf(half) > heightOf(minutes) * 1.2) half.top = half.bottom - heightOf(minutes) + 1;
   // Two characters each, even when a blurred photo makes one shape of them, and both about half as tall as the digit
   const isSmallPrint = (piece: Piece) => {
     const [wide, tall] = [piece.right - piece.left + 1, heightOf(piece)];
@@ -203,4 +204,88 @@ export function onOneLine({ width, height, grey }: GreyPicture, clocks: RaisedCl
     for (let row = Math.round(top); row < bottom; row++) out.fill(20, row * line.width + Math.round(left), row * line.width + Math.round(right));
   }
   return { ...line, grey: out };
+}
+
+// ─── What they say ────────────────────────────────────────────────────────────
+
+const [COLUMNS, ROWS] = [10, 14];
+
+/** How dark one character of a piece is, on a grid of 10 by 14. `from` and `to` are shares of the piece's width. */
+function character({ width, height, grey }: GreyPicture, piece: Piece, from: number, to: number): Float32Array {
+  const dark = new Float32Array(COLUMNS * ROWS);
+  const wide = piece.right - piece.left + 1;
+  for (let i = 0; i < dark.length * 9; i++) {
+    const cell = Math.floor(i / 9);
+    const [across, down] = [((cell % COLUMNS) + ((i % 3) + 0.5) / 3) / COLUMNS, (Math.floor(cell / COLUMNS) + (Math.floor((i % 9) / 3) + 0.5) / 3) / ROWS];
+    const x = Math.min(width - 1, Math.floor(piece.left + wide * (from + (to - from) * across)));
+    const y = Math.min(height - 1, Math.floor(piece.top + heightOf(piece) * down));
+    dark[cell] += (255 - grey[y * width + x]) / 9;
+  }
+  return dark;
+}
+
+/** 1 for the same character, 0 for nothing in common */
+function likeness(a: Float32Array, b: Float32Array): number {
+  const mean = (values: Float32Array) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const [meanA, meanB] = [mean(a), mean(b)];
+  let [ab, aa, bb] = [0, 0, 0];
+  a.forEach((value, i) => {
+    ab += (value - meanA) * (b[i] - meanB);
+    aa += (value - meanA) ** 2;
+    bb += (b[i] - meanB) ** 2;
+  });
+  return ab / Math.sqrt(aa * bb + 1e-6);
+}
+
+function inkIn(dark: Float32Array, left: number, right: number, top: number, bottom: number): number {
+  let sum = 0;
+  for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) sum += dark[y * COLUMNS + x];
+  return sum / ((right - left) * (bottom - top));
+}
+
+const MINUTES = ['00', '15', '30', '45'];
+
+/** The small digits, from what the reader made of them and from their shape. Null when that leaves a choice. */
+function minutesFrom(read: string, picture: GreyPicture, piece: Piece): string | null {
+  // A 0 is closed on both sides, the 3 of "30" is open to the left
+  const first = character(picture, piece, 0, 0.46);
+  const closed = inkIn(first, 0, 4, 4, 10) / (inkIn(first, 6, 10, 4, 10) + 1);
+  if (read === '00') return closed > 0.72 ? read : null;
+  if (read === '30') return closed < 0.64 ? read : null;
+  // Readers often drop one of the two. Of all minutes on signs, only "00" and "30" have a 0 or a 3
+  if (closed < 0.56) return read === '0' || read === '3' ? '30' : MINUTES.includes(read) ? read : null;
+  if (closed > 0.8 && read === '0') return '00';
+  // "00" is one character twice, which no other minutes are
+  let alike = 0;
+  for (let next = 0.44; next < 0.63; next += 0.02) {
+    alike = Math.max(alike, likeness(character(picture, piece, 0, 1 - next), character(picture, piece, next, 1)));
+  }
+  if (closed > 0.8 && alike > 0.75) return /[135]/.test(read) ? null : '00';
+  return MINUTES.includes(read) ? read : null;
+}
+
+/** An A has a leg at the lower right, where a P has nothing. */
+function shapeOfHalf(picture: GreyPicture, piece: Piece): 'A' | 'P' | null {
+  const letter = character(picture, piece, 0, 0.44);
+  const leg = inkIn(letter, 5, 10, 8, 14);
+  const [lowerLeft, upperLeft] = [inkIn(letter, 0, 5, 8, 14), inkIn(letter, 0, 5, 0, 7)];
+  if (leg > lowerLeft * 0.86 && leg > upperLeft) return 'A';
+  return leg < lowerLeft * 0.6 && leg < upperLeft * 0.55 ? 'P' : null;
+}
+
+/**
+ * The hours in full, such as "6:00 AM - 3:30 PM", from what a reader made of
+ * them side by side and from the shapes of the small print. A reader may drop
+ * half of it, but where the two disagree, or neither can tell, it's null.
+ */
+export function hoursFrom(read: string, picture: GreyPicture, clocks: RaisedClock[]): string | null {
+  const times = [...read.matchAll(/(\d{1,2}) ?: ?(\d{0,2})[^\dAP]*([AP])?/g)];
+  if (times.length !== 2 || clocks.length !== 2) return null;
+  const said = clocks.map((clock, i) => {
+    const [, hour, digits, letter] = times[i];
+    const [minutes, half] = [minutesFrom(digits, picture, clock.minutes), shapeOfHalf(picture, clock.half)];
+    if (!minutes || +hour < 1 || +hour > 12 || !(letter ?? half) || (letter && half && letter !== half)) return null;
+    return `${hour}:${minutes} ${letter ?? half}M`;
+  });
+  return said.includes(null) ? null : said.join(' - ');
 }

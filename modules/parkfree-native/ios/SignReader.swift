@@ -63,6 +63,21 @@ enum SignReader {
     return out
   }
 
+  /// A part of the photo as a picture to show, its colours this many times as light
+  static func cutOut(of url: URL, longSide: Int, part: Part, light: Double) throws -> String {
+    let context = try draw(part, of: url, longSide: CGFloat(longSide), enlarged: false)
+    let size = context.bytesPerRow * context.height
+    guard let colors = context.data?.bindMemory(to: UInt8.self, capacity: size) else { throw NotAPhoto() }
+    let lighter = (0...255).map { UInt8(min(255, (Double($0) * light).rounded())) }
+    for at in 0..<size { colors[at] = lighter[Int(colors[at])] }
+    let file = NSMutableData()
+    guard let image = context.makeImage(),
+          let jpeg = CGImageDestinationCreateWithData(file, "public.jpeg" as CFString, 1, nil) else { throw NotAPhoto() }
+    CGImageDestinationAddImage(jpeg, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+    guard CGImageDestinationFinalize(jpeg) else { throw NotAPhoto() }
+    return "data:image/jpeg;base64," + (file as Data).base64EncodedString()
+  }
+
   private static func text(on image: CGImage) throws -> [Line] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate

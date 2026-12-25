@@ -1,10 +1,11 @@
 import { flatten, GreyPicture, printRows } from './ink';
 import { normaliseSign, parsePlate, ParsedPlate } from './parse';
 import { completePlates, inFront, parsePost, SignLine } from './post';
-import { onOneLine, raisedRows } from './raised';
+import { hoursFrom, onOneLine, raisedRows } from './raised';
 import { Plane, turnedBy } from './ring';
 import { Area, boxFrom, boxOn, lineFrom, lineOn, moved, Part, partOf, PhotoLine, planeFrom, sheetOfWords, slopeOn } from './sheet';
 import { Box, CLOSE_UP_SIZE, findSymbols, PICTURE_SIZE, SignPicture, SignSymbol } from './symbol';
+import { SignView, viewOf } from './view';
 
 /**
  * Reads the signs on a photo the way a person would: find them on the whole
@@ -18,6 +19,8 @@ export interface Look {
   /** Null when this device can't read text on a photo */
   lines: SignLine[] | null;
   symbols: SignSymbol[];
+  /** Null when there is no sign */
+  view: SignView | null;
 }
 
 /** How this device looks at the photo. Sizes are for the long side, in pixels. */
@@ -228,7 +231,6 @@ interface RaisedRow extends Box { text: string | null }
 
 /** From the middle of the ring to its edge on the picture they're looked for on, in pixels */
 const RAISED = 130;
-const HOURS = /^\d{1,2}:(?:00|15|30|45) ?[AP]M ?- ?\d{1,2}:(?:00|15|30|45) ?[AP]M$/;
 
 /** What the evened-out print under the ring shows */
 interface Below {
@@ -252,11 +254,9 @@ async function readPrint(eyes: Eyes, sheet: Plane, area: Area, hasRing: boolean)
     const pieces = clocks.flatMap(({ hour, minutes, half }) => [hour, minutes, half]);
     const [left, right] = [Math.min(...pieces.map(piece => piece.left)), Math.max(...pieces.map(piece => piece.right))];
     const [top, bottom] = [Math.min(...pieces.map(piece => piece.top)), Math.max(...pieces.map(piece => piece.bottom))];
-    let text: string | null = null;
-    if (clocks.length === 2) {
-      const words = normaliseSign((await eyes.drawn(onOneLine(print, clocks)) ?? []).map(line => line.text).join(' '));
-      if (HOURS.test(words)) text = words;
-    }
+    const read = clocks.length === 2 ? await eyes.drawn(onOneLine(print, clocks)) ?? [] : [];
+    const words = read.sort((a, b) => a.place[0] - b.place[0]).map(line => line.text).join(' ');
+    const text = hoursFrom(normaliseSign(words), print, clocks);
     raised.push({ text, x: strip.left + left / radius, y: strip.top + top / radius, width: (right - left) / radius, height: (bottom - top) / radius });
   }
   const rows = printRows(print, -strip.left * radius, radius)
@@ -322,10 +322,10 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
   if (lines && rings.length === 0 && !lines.some(isSignLine)) lines = await inPieces(eyes, shape);
   const sheet = (rings.find(ring => ring.action !== null) ?? rings[0])?.plane
     ?? sheetOfWords(lines?.some(isSignLine) ? lines.filter(isSignLine) : lines ?? [], shape);
-  if (!sheet) return { lines: lines && [], symbols };
+  if (!sheet) return { lines: lines && [], symbols, view: null };
 
   const done: SignLine[] = [];
-  const use = async (plane: Plane, area: Area, symbol: SignSymbol | null) => {
+  const readPlate = async (plane: Plane, area: Area, symbol: SignSymbol | null) => {
     const onPlate = lines!.map(line => ({ line, on: lineOn(plane, line) })).filter(({ on }) => isIn(area, on));
     // What sticks out isn't on the plate
     const first = onPlate.map(({ on }) => on).filter(({ x, width }) => x > area.left - 0.2 && x + width < area.right + 0.2);
@@ -357,9 +357,11 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
         symbols = [...symbols.filter(symbol => symbol !== ring), ...nearer];
         known = nearer.find(isRing) ?? ring;
       }
-      if (lines) await use(known.plane ?? ring.plane, area, { ...known, ...RING });
+      if (lines) await readPlate(known.plane ?? ring.plane, area, { ...known, ...RING });
     } catch (err) {
       console.warn('Close-up of a sign failed:', err);
+      // Whatever it says, nobody has read it
+      done.push(moved({ ...RING, y: 1, height: 0.3, text: '?', unsure: 'words' }, ring.plane, sheet));
     }
   }
 
@@ -386,16 +388,16 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
         bottom: Math.max(...all.map(({ y, height }) => y + height)) + (seen.length > 0 ? 0.2 : 1),
       };
       try {
-        await use(sheet, area, null);
+        await readPlate(sheet, area, null);
       } catch (err) {
         console.warn('Close-up of a sign failed:', err);
-        done.push(...all);
+        done.push(...all.map((line): SignLine => ({ ...line, unsure: 'hours' })));
       }
     }
   }
 
-  return {
-    lines: lines && done,
-    symbols: symbols.map(symbol => ({ ...symbol, ...(symbol.plane ? moved(RING, symbol.plane, sheet) : boxOn(sheet, symbol)) })),
-  };
+  const placed = symbols.map(symbol => ({ ...symbol, ...(symbol.plane ? moved(RING, symbol.plane, sheet) : boxOn(sheet, symbol)) }));
+  // On a sign without words, the arrow is right below the ring
+  const signs: Box[] = [...placed.filter(symbol => symbol.plane).map(ring => ({ ...ring, height: ring.height + 0.6 })), ...done];
+  return { lines: lines && done, symbols: placed, view: picture && signs.length > 0 ? viewOf(sheet, signs, picture) : null };
 }
