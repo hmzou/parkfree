@@ -6,7 +6,7 @@ export type Color = [number, number, number];
 export type Shape = (u: number, v: number) => boolean;
 
 export const WHITE: Color = [240, 240, 236];
-const BLACK: Color = [25, 25, 28];
+export const BLACK: Color = [25, 25, 28];
 export const RED: Color = [186, 32, 46];
 export const GREEN: Color = [0, 110, 82];
 export const BLUE: Color = [20, 70, 160];
@@ -21,7 +21,7 @@ export const turnArrow: Shape = (u, v) => (
   || (u > 0.15 && u < 0.5 && Math.abs(v + 0.26) < 0.5 - u)
 );
 
-export interface Drawing {
+export interface Symbol {
   ring: Color;
   inside: Shape;
   /** Black unless given */
@@ -29,6 +29,18 @@ export interface Drawing {
   slash: boolean;
   /** A filled square in place of a ring */
   square?: boolean;
+}
+
+/** The colour of a symbol at a place on it, where 1 is its edge. Null where the plate shows. */
+export function colorOf({ ring, inside, ink = BLACK, slash, square }: Symbol, u: number, v: number): Color | null {
+  const r = Math.hypot(u, v);
+  if (square) return Math.max(Math.abs(u), Math.abs(v)) >= 1 ? null : inside(u, v) ? ink : ring;
+  if (r >= 1) return null;
+  if (r > 0.8 || (slash && Math.abs(u - v) < 0.11)) return ring;
+  return inside(u, v) && !(slash && Math.abs(u - v) < 0.18) ? ink : null;
+}
+
+export interface Drawing extends Symbol {
   radius: number;
   x: number;
   y: number;
@@ -41,16 +53,10 @@ export function photo(drawings: Drawing[], { light = [1, 1, 1] as Color, squeeze
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       let color: Color = [120, 124, 128];
-      for (const { ring, inside, ink = BLACK, slash, square, radius, x: cx, y: cy } of drawings) {
-        const u = (x - cx) / (radius * squeeze);
-        const v = (y - cy) / radius;
-        const r = Math.hypot(u, v);
+      for (const drawing of drawings) {
+        const [u, v] = [(x - drawing.x) / (drawing.radius * squeeze), (y - drawing.y) / drawing.radius];
         if (Math.abs(u) < 1.3 && Math.abs(v) < 1.3) color = WHITE;
-        if (square && Math.max(Math.abs(u), Math.abs(v)) < 1) color = inside(u, v) ? ink : ring;
-        else if (square) continue;
-        else if (r < 1 && r > 0.8) color = ring;
-        else if (r < 0.8 && slash && Math.abs(u - v) < 0.11) color = ring;
-        else if (r < 0.8 && inside(u, v) && !(slash && Math.abs(u - v) < 0.18)) color = ink;
+        color = colorOf(drawing, u, v) ?? color;
       }
       color.forEach((value, i) => { rgb[(y * width + x) * 3 + i] = value * light[i]; });
     }

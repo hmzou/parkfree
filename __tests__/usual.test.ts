@@ -1,5 +1,5 @@
 import { encodeSign, SignAction } from '../src/services/signs/plate';
-import { correctScan, newPlate, rulesHere, ruleOf, ScannedPlate, scanPlates } from '../src/services/signs/scan';
+import { correctScan, isUnread, newPlate, rulesHere, ruleOf, ScannedPlate, scanPlates } from '../src/services/signs/scan';
 import type { Province } from '../src/services/signs/catalogue';
 import { USUAL, usualSigns } from '../src/services/signs/usual';
 
@@ -37,6 +37,17 @@ describe('the usual signs', () => {
     expect(codes(scan('ARRÊT INTERDIT', '15h30-', 'LUN À VEN'), 'QC')[0]).toBe('S|12345:930-1110|||');
     // Nothing like it
     expect(codes(scan('NO PARKING', '2 AM - 6'), 'ON')).toEqual([]);
+  });
+
+  it('all have hours when the sign has some that nobody could read', () => {
+    const [plate] = scanPlates({
+      lines: [{ text: 'NO STOPPING', x: 0.3, y: 0.1, width: 0.3, height: 0.04 }, { text: '?', x: 0.3, y: 0.15, width: 0.3, height: 0.04, unsure: 'hours' }],
+      symbols: [],
+    });
+    expect(isUnread(plate)).toBe(true);
+    expect(codes(plate, 'ON')).toHaveLength(5);
+    for (const sign of usualSigns(plate, 'ON')) expect(ruleOf(sign)!.times).not.toEqual([]);
+    expect(isUnread(scan('NO STOPPING', '7 AM - 9 AM', 'MON-ERI'))).toBe(false);
   });
 
   it('are not needed when the sign is clear, or while its symbol is unknown', () => {

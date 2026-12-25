@@ -1,9 +1,9 @@
 import { encodeSign, decodeSign, MAX_CODE_LENGTH, SignPlate } from '../src/services/signs/plate';
-import { parsePlate } from '../src/services/signs/parse';
+import { Doubt, parsePlate } from '../src/services/signs/parse';
 import { completePlates, correctPlate, emptyPlate, parsePost, parseTyped } from '../src/services/signs/post';
 import { signVerdict } from '../src/services/signs/rules';
 import { officialSign } from '../src/services/signs/catalogue';
-import { describePlate } from '../src/services/signs/describe';
+import { describePlate, readDetails } from '../src/services/signs/describe';
 import type { SignSymbol } from '../src/services/signs/symbol';
 import { setLocale } from '../src/i18n';
 
@@ -71,7 +71,12 @@ describe('the words on Quebec signs', () => {
     expect(codeOf('NO STOPPING\n8AM-4PM\nSEPT1-JUNE30 Mon-Fri')).toBe('S|12345:480-960|901-630||');
     // Russian letters that look like ours, as iPhones sometimes answer
     expect(codeOf('NO PARKING\n\u0417AM-6\u0420M')).toBe('N|0123456:180-1080|||');
+    expect(codeOf('NO PARKING\n7\u0434\u043c - 6 \u0420\u043d')).toBe('N|0123456:420-1080|||');
+    expect(codeOf('P \u0437 \u041d.')).toBe('P180||||');
     expect(codeOf('NE STATIONNEZ PAS\nPAR ORDRE, DIRECTEUR DE POLICE')).toBe('N||||');
+    // Not a sign for the police only
+    expect(codeOf('NO PARKING\nSTATIONNEMENT INTERDIT\nPAR GRDRE DU CHEF DE POLICE')).toBe('N||||');
+    expect(codeOf('NO PARKING\nBY CRDER OF CHIEF OF POLICE')).toBe('N||||');
   });
 
   it('flags what it cannot be sure of', () => {
@@ -79,6 +84,21 @@ describe('the words on Quebec signs', () => {
     expect(parsePlate('P 15 MIN 7H-9H 15H 17H').doubts).toEqual(['hours']);
     expect(parsePlate('\\P 9h-12h 1 AVRIL').doubts).toEqual(['season']);
     expect(parsePlate('\\P 9h-12h 1 AVRIL AU DEC').doubts).toEqual(['season']);
+  });
+
+  it("leaves out the city's name in small print", () => {
+    for (const name of ['OTTAWA', 'OTTANA', 'OFTANA', 'Gatineau']) expect(parsePlate(`NO PARKING\n${name}`)).toMatchObject({ unread: [], doubts: [] });
+    expect(parsePlate('NO PARKING\nLOCAL TRAFFIC').unread).toEqual(['LOCAL', 'TRAFFIC']);
+  });
+
+  it('asks when a camera cut something off the hours', () => {
+    // "3:00 - 4 PM", "3 PM - 6 PM", "4 PM - 5:30 PM" and "3 PM - 5:30 PM", as phones have read them
+    for (const hours of [', 00 - 4 PM', '3-6H', '3 PM - 6H', '4 PM - 5', '3 PM - 5 3M', '3 30', '0 - 6']) {
+      expect([hours, parsePlate(`NO PARKING\n${hours}\nMON-FRI`).doubts]).toEqual([hours, ['hours']]);
+    }
+    for (const hours of ['9 - 5 PM', '11 PM - 7 AM', '0h - 6h', '8-17h', '7 AM - NOON', '7 AM - 9 AM\n15 M']) {
+      expect([hours, parsePlate(`NO PARKING\n${hours}`).doubts]).toEqual([hours, []]);
+    }
   });
 
   it('never drops part of a sign without a word', () => {
@@ -113,6 +133,11 @@ describe('what Android phones read', () => {
     ['12h30-15h30\nJEUDI\nIAVRIL AU 1 DEC', { times: [{ days: [4], hours: [[750, 930]] }], season: [401, 1201], doubts: [] }],
     ['DEFENSE DE\nISTATIONNE"', { action: 'noParking', doubts: [] }],
     ['NE.STATIONNEZ PAS TE\nPAR ORDRE DU CHEF DE POLICES', { action: 'noParking', doubts: [] }],
+    ['3.30 PM-6 PM\nMON- FRI\nTOW AWAY\n20NE DE\nREMOROUAGE', { tow: true, times: [{ days: [1, 2, 3, 4, 5], hours: [[930, 1080]] }], doubts: [], unread: [] }],
+    ['3:00 PM - 6:00 PM\nMON-FRI\nLUN-VEN\nTOWANAY\nREMOROUAE', { tow: true, times: [{ days: [1, 2, 3, 4, 5], hours: [[900, 1080]] }], doubts: [], unread: [] }],
+    ['7 AM - 6 PM\nWEONESOAY\nMERCREDI', { times: [{ days: [3], hours: [[420, 1080]] }], doubts: [], unread: [] }],
+    ['12h- 15h\n1 MAI AU 31 0CT', { times: [{ hours: [[720, 900]] }], season: [501, 1031], doubts: [] }],
+    ['8 AM- 9:30 ANM\nMON-FRI', { times: [{ days: [1, 2, 3, 4, 5], hours: [[480, 570]] }], doubts: [] }],
     ['Ps\n7h-22h', { action: 'parking', paid: true, times: [{ days: [0, 1, 2, 3, 4, 5, 6], hours: [[420, 1320]] }], doubts: [] }],
   ])('reads %j', (text, expected) => expect(parsePlate(text)).toMatchObject(expected));
 
@@ -130,6 +155,46 @@ describe('what Android phones read', () => {
     // The tiny codes are the sign maker's, not days
     expect(read.flatMap(plate => plate.doubts)).toEqual([]);
   });
+});
+
+describe('the days of a sign in two languages', () => {
+  /** From Sunday, 0, to Saturday, 6, with "?" when it asks */
+  const daysOf = (text: string) => {
+    const { times, doubts } = parsePlate(text);
+    return times.map(({ days }) => days.join('')).join(' ') + (doubts.includes('days') ? '?' : '');
+  };
+
+  it.each([
+    ['MON-FRI LUN-VEN', '12345'],
+    ['SAT-SUN SAM-DIM', '06'],
+    ['LUNDI - MONDAY', '1'],
+    ['LUNDI - 8h à 9h', '1'],
+    ['SAMEDI 8h-9h', '6'],
+    ['MON & WED LUN ET MER', '13'],
+    ['MON-FRI 7-9 AM SAT 9 AM-12 PM', '12345 6'],
+    ['EXCEPT SUNDAY SAUF DIMANCHE', '123456'],
+  ])('reads %j', (text, days) => expect(daysOf(text)).toBe(days));
+
+  it.each([
+    ['MON- LUN-VEN', '12345'],
+    ['MON-FRI LUN-', '12345'],
+    ['-FRI LUN-VEN', '12345'],
+    ['MON FRY TUN-VEN', '12345'],
+    ['MON FRI 8 AM-6 PM LUN-VEN', '12345'],
+    ['7 AM-6 PM MONFRI LUNVEN', '12345'],
+    ['7 AM-6 PM MONFR LINVEN', '12345'],
+  ])('needs only one of the two whole: %j', (text, days) => expect(daysOf(text)).toBe(days));
+
+  it.each([
+    ['-FRI', '5?'],
+    ['MON-FRT', '12345?'],
+    ['CUN-VEN', '12345?'],
+    ['UN-VEN', '12345?'],
+    ['7 AM-6 PM MONKFRE', '12345?'],
+    ['8 AM-6 PM MONER', '0123456?'],
+    ['TUE-FRI LUN-VEN', '12345?'],
+    ['MON-SAT 8 AM-6 PM LUN-VEN', '123456?'],
+  ])('asks when neither is certain, or they differ: %j', (text, days) => expect(daysOf(text)).toBe(days));
 });
 
 describe('a post with several plates', () => {
@@ -186,6 +251,27 @@ describe('a post with several plates', () => {
     expect(read([], [near, { ...ring('red', 'noStopping', 0.1, 0.15), width: 0.1, height: 0.08 }])).toBe('S||||/N||||');
     // One post, with a gap in the line
     expect(read([line('7h', 0.3, 0.1), line('-9h30', 0.3, 0.6)], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:420-570|||');
+  });
+
+  it('takes a loading zone below a sign for a plate of its own', () => {
+    const zone = (y: number) => [line('LOADING', y), line('ZONE', y + 0.05), line('ZONE DE', y + 0.1), line('CHARGEMENT', y + 0.15), line('9 AM - 5:30 PM', y + 0.2), line('MON-FRI', y + 0.25)];
+    expect(read([line('7 AM - 9 AM', 0.27), line('MON-FRI', 0.32), ...zone(0.4)], [ring('red', 'noStopping', 0.1)])).toBe('S|12345:420-540|||/N|12345:540-1050||delivery|');
+    // Below a sign without words
+    expect(read(zone(0.4), [ring('red', 'noStopping', 0.1)])).toBe('S||||/N|12345:540-1050||delivery|');
+    // These say whom the sign itself is for
+    expect(read([line('LOADING ZONE', 0.27), line('9 AM - 5:30 PM', 0.32)], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:540-1050||delivery|');
+    expect(read([line('9h-17h', 0.27), line('EXCEPTÉ', 0.32), line('LIVRAISON', 0.37)], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:540-1020||delivery|');
+  });
+
+  it('drops what no sign for drivers says', () => {
+    const poster = [line('Report a crime to the city', 0.8, 1.2), line('and your local police', 0.85, 1.2)];
+    expect(read([line('7h - 9h', 0.27), ...poster], [ring('red', 'noParking', 0.1)])).toBe('N|0123456:420-540|||');
+    // A lane kept for buses, not a parking spot
+    expect(read([line('BUS', 0.2), line('TAXI', 0.25), line('6h30-9h30', 0.3)], [])).toBeNull();
+    expect(codeOf('RESERVED PARKING\nPOLICE')).toBe('N|||other|');
+    expect(codeOf('PRIVATE PARKING')).toBe('N|||other|');
+    // The police put it up, it isn't kept for them
+    expect(codeOf('NO PARKING\nPAR GRDRE DU CHEF DE POLICE')).toBe('N||||');
   });
 
   it('knows whom a space under a crossed-out P is kept for', () => {
@@ -320,6 +406,16 @@ describe('explaining a sign', () => {
     setLocale('fr');
     expect(describePlate(plate).replace(/[\u202f\u00a0]/g, ' '))
       .toBe('Stationnement interdit · mar., de 8 h 30 à 11 h 30 · Seulement du 1er avril au 1er décembre · Sauf avec le permis indiqué sur le panneau');
+  });
+
+  it('never fills in hours or days that nobody could read', () => {
+    setLocale('en');
+    const read = (text: string, doubts: Doubt[]) => readDetails(completePlates(parseTyped(text))![0], doubts).join(' · ').replace(/[\u202f\u00a0]/g, ' ');
+    expect(read('NO STOPPING', [])).toBe('At all times');
+    expect(read('NO STOPPING', ['hours'])).toBe('');
+    expect(read('NO STOPPING\nMON-FRI\nTOW AWAY ZONE', ['hours'])).toBe('Mon to Fri · Tow-away zone');
+    expect(read('NO PARKING\n11 PM - 6:30 AM', ['days'])).toBe('11:00 p.m. to 6:30 a.m.');
+    expect(read('NO PARKING\n7 AM - 9 AM\nMON-FRI', ['hours'])).toBe('Mon to Fri, 7:00 a.m. to 9:00 a.m.');
   });
 
   it('finds the official sign', () => {

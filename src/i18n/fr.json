@@ -486,6 +486,8 @@
     "byHand": "Décrire le panneau sans photo",
     "again": "Nouvelle photo",
     "reading": "Lecture du panneau…",
+    "showPhoto": "Voir la photo entière",
+    "showSign": "Voir le panneau",
     "nothingFound": "Aucun panneau de stationnement trouvé sur cette photo. Approchez-vous pour qu’il la remplisse presque, et réessayez.",
     "noReader": "Ce navigateur ne peut pas lire les mots sur une photo. Dites-nous ci-dessous ce qu’indique le panneau.",
     "photoFailed": "La photo n’a pas fonctionné. Réessayez.",
@@ -506,10 +508,18 @@
       "hours": "Est-ce bien les heures du panneau? Nous n’avons pas pu toutes les lire clairement.",
       "days": "Est-ce bien les jours du panneau? Nous n’avons pas pu tous les lire clairement.",
       "season": "Est-ce bien les dates du panneau? Nous n’avons pas pu toutes les lire clairement.",
+      "unreadHours": "Ce panneau indique des heures que nous n’avons pas pu lire.",
       "words": "Nous n’avons pu lire aucun mot sur ce panneau, comme des heures ou une durée. Touchez le bon."
+    },
+    "notClear": {
+      "hours": "Heures : pas claires sur cette photo",
+      "days": "Jours : pas clairs sur cette photo",
+      "season": "Dates : pas claires sur cette photo",
+      "words": "Mots : pas clairs sur cette photo"
     },
     "whatElse": "Que dit d’autre le panneau?",
     "usual": "Ou est-ce un de ceux-ci?",
+    "oneOfThese": "Est-ce un de ceux-ci?",
     "noneOfThese": "Aucun de ceux-ci",
     "right": "C’est exact",
     "correct": "Corriger",

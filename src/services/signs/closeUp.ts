@@ -1,95 +1,514 @@
-import { completePlates, parsePost, SignLine } from './post';
-import type { Box, SignSymbol } from './symbol';
+import { flatten, GreyPicture, printRows } from './ink';
+import { normaliseSign, parsePlate, ParsedPlate } from './parse';
+import { completePlates, inFront, parsePost, SignLine, startsLoadingZone } from './post';
+import { hoursFrom, onOneLine, raisedRows } from './raised';
+import { Plane, pointOn, turnedBy } from './ring';
+import { Area, boxFrom, boxOn, lineFrom, lineOn, moved, Part, partOf, PhotoLine, placeOn, planeFrom, sheetOfWords, slopeOn } from './sheet';
+import { Box, CLOSE_UP_SIZE, findSymbols, isSame, PICTURE_SIZE, SignPicture, SignSymbol } from './symbol';
+import { SignView, viewOf } from './view';
 
 /**
- * A sign across the street is easy to find by its symbol, but its words are too
- * small on a picture of the whole street. So the app looks again, from close
- * up, at each sign that leaves a question.
+ * Reads the signs on a photo the way a person would: find them on the whole
+ * picture, then look at each one straight and from close up, more than once if
+ * the looks don't agree. A wrong hour can cost a ticket, so what stays unclear is
+ * left for the driver to check.
  */
 
-/** What was seen on a photo, or on a part of it */
+/** What was seen on a photo, all of it turned to face us (sheet.ts) */
 export interface Look {
   /** Null when this device can't read text on a photo */
   lines: SignLine[] | null;
   symbols: SignSymbol[];
+  /** Null when there is no sign */
+  view: SignView | null;
 }
 
+/** How this device looks at the photo. Sizes are for the long side, in pixels. */
+export interface Eyes {
+  /** Null when this device can't read text */
+  text(size: number, part: Part | null): Promise<PhotoLine[] | null>;
+  /** Never enlarged */
+  pixels(size: number, part: Part | null): Promise<SignPicture | null>;
+  /** The text on a picture this app drew */
+  drawn(picture: GreyPicture): Promise<PhotoLine[] | null>;
+}
+
+/** Enough detail for a sign's small print from a few metres away */
+const READING_SIZE = 2400;
+const PIECE_SIZE = 2000;
 /** A photo of more signs than this shows a street, not one parking spot. */
-const MOST_CLOSE_UPS = 4;
-/** This close to the side of a close-up, something belongs to the sign next to it. */
-const EDGE = 0.01;
+const MOST_SIGNS = 4;
+/** From the middle of the ring to its edge on the two close-ups, in pixels. Readers slip up on different sizes. */
+const CLOSE = 150;
+const LESS_CLOSE = 105;
+/** The words of a sign don't run steeper than this below its ring, in radians */
+const MOST_SLOPE = 0.22;
+/** This close to the side of a close-up, a word may be cut off. */
+const EDGE = 0.012;
+
+/** A symbol that shows how its sign lies on the photo */
+type Ring = SignSymbol & { plane: Plane };
+const isRing = (symbol: SignSymbol): symbol is Ring => symbol.plane !== undefined && !symbol.shows;
 
 const middle = ({ x, y, width, height }: Box) => ({ x: x + width / 2, y: y + height / 2 });
 
-function isInside(box: Box, part: Box): boolean {
+function isIn(area: Area, box: Box): boolean {
   const { x, y } = middle(box);
-  return x > part.x && x < part.x + part.width && y > part.y && y < part.y + part.height;
+  return x > area.left && x < area.right && y > area.top && y < area.bottom;
 }
 
-/** The same symbol, seen from closer */
-function isSame(near: Box, far: Box): boolean {
-  const [a, b] = [middle(near), middle(far)];
-  return Math.abs(a.x - b.x) < far.width / 2 && Math.abs(a.y - b.y) < far.height / 2;
+/** What hangs together with these: right above or below, with no more than `gap` in between. A shop's name further down doesn't. */
+function attached(lines: SignLine[], to: Box[], gap: number, beside: number): SignLine[] {
+  const kept: SignLine[] = [];
+  for (let rest = lines; ;) {
+    const near = rest.filter(line => [...to, ...kept].some(box => (
+      Math.max(line.y - box.y - box.height, box.y - line.y - line.height) < gap && Math.abs(middle(line).x - middle(box).x) < beside
+    )));
+    if (near.length === 0) return kept;
+    kept.push(...near);
+    rest = rest.filter(line => !near.includes(line));
+  }
 }
 
-/** The plate around a symbol: its words are mostly below, down to the next plate. */
-function plateAround(symbol: Box, others: Box[]): Box {
-  const below = others.filter(other => (
-    other.y > symbol.y + symbol.height * 0.8 && Math.abs(middle(other).x - middle(symbol).x) < symbol.width
-  ));
-  const x = Math.max(0, symbol.x - symbol.width * 0.9);
-  const y = Math.max(0, symbol.y - symbol.height * 0.3);
-  const bottom = Math.min(1, symbol.y + symbol.height * 3.4, ...below.map(other => other.y));
-  return { x, y, width: Math.min(1, symbol.x + symbol.width * 1.9) - x, height: bottom - y };
-}
+const RING: Box = { x: -1, y: -1, width: 2, height: 2 };
 
-/** Where to look again: the largest signs whose symbol or words aren't clear yet. */
-export function unclearSigns({ lines, symbols }: Look): Box[] {
-  const plates = parsePost(lines ?? [], symbols);
-  const found = plates.flatMap(({ symbol }) => symbol ?? []);
-  return plates
-    .filter(plate => plate.doubts.length > 0 || completePlates([plate]) === null)
-    .flatMap(({ symbol }) => symbol ?? [])
-    .sort((a, b) => b.height - a.height)
-    .slice(0, MOST_CLOSE_UPS)
-    .map(symbol => plateAround(symbol, found));
-}
-
-/** What both looks say together. The close-up counts, except for what only the first look could tell. */
-export function withCloseUp(whole: Look, part: Box, closeUp: Look): Look {
-  const onPhoto = <T extends Box>(box: T): T => ({
-    ...box,
-    x: part.x + box.x * part.width,
-    y: part.y + box.y * part.height,
-    width: box.width * part.width,
-    height: box.height * part.height,
+/** Without the letter inside the ring, which the symbol already stands for. Only "P$" says more. */
+function withoutLetter(lines: SignLine[]): SignLine[] {
+  return lines.flatMap(line => {
+    const { x, y } = middle(line);
+    if (Math.hypot(x, y) > 0.75) return [line];
+    return parsePlate(line.text).paid ? [{ ...line, y: 1, height: 0.3 }] : [];
   });
-  const isCut = ({ x, width }: Box) => x < EDGE || x + width > 1 - EDGE;
-
-  const near = closeUp.symbols.flatMap(symbol => {
-    const placed = onPhoto(symbol);
-    const far = whole.symbols.find(other => isSame(placed, other));
-    if (!far && isCut(symbol)) return [];
-    return { ...placed, action: symbol.action ?? far?.action ?? null };
-  });
-  const words = (closeUp.lines ?? []).filter(line => !isCut(line)).map(onPhoto);
-
-  return {
-    symbols: [...whole.symbols.filter(far => !near.some(symbol => isSame(symbol, far))), ...near],
-    lines: words.length > 0 ? [...(whole.lines ?? []).filter(line => !isInside(line, part)), ...words] : whole.lines,
-  };
 }
 
-/** Looks at the whole photo, then from close up at what isn't clear. */
-export async function readSigns(look: (part: Box | null) => Promise<Look>): Promise<Look> {
-  let seen = await look(null);
-  // One after the other: each close-up holds a large picture in memory
-  for (const part of unclearSigns(seen)) {
-    try {
-      seen = withCloseUp(seen, part, await look(part));
-    } catch (err) {
-      console.warn('Close-up of a sign failed:', err);
+const longSide = ({ left, right, top, bottom }: Area, radius: number) => Math.round(Math.max(right - left, bottom - top) * radius);
+
+/** The plate around a ring: its words are below, down to the next ring. */
+function plateArea(others: Box[], lines: SignLine[], from = 0): Area {
+  const area: Area = { left: -1.9, right: 1.9, top: -1.35, bottom: from + 6.8 };
+  for (const other of others) {
+    const { x, y } = middle(other);
+    if (y > 1.2 && Math.abs(x) < 1.6) area.bottom = Math.min(area.bottom, y - other.height * 0.6);
+  }
+  // Some plates are much wider than their ring
+  for (const line of lines) {
+    const { x, y } = middle(line);
+    if (Math.abs(x) > 1 || y < 1 || y > Math.min(area.bottom, 5)) continue;
+    area.left = Math.max(-4, Math.min(area.left, line.x - 0.3));
+    area.right = Math.min(4, Math.max(area.right, line.x + line.width + 0.3));
+  }
+  for (const other of others) {
+    const { x, y } = middle(other);
+    if (Math.abs(y) > 1 || Math.abs(x) < 1.6) continue;
+    if (x > 0) area.right = Math.min(area.right, x / 2);
+    else area.left = Math.max(area.left, x / 2);
+  }
+  return area;
+}
+
+// ─── One sign, read more than once ────────────────────────────────────────────
+
+/** Says something about when, how long or for whom */
+const speaks = ({ action, actionFrom, limit, paid, times, season, except, schoolDays, tow }: ParsedPlate) => (
+  (action !== null && actionFrom !== 'letter') || limit !== null || paid || times.length > 0 || season !== null || except.length > 0 || schoolDays || tow
+);
+
+interface Reading { text: string; meaning: string | null; plate: ParsedPlate }
+
+function readingOf(text: string): Reading {
+  const plate = parsePlate(text);
+  const { doubts, unread, ...said } = plate;
+  return { text, plate, meaning: doubts.length === 0 && speaks(plate) ? JSON.stringify(said) : null };
+}
+
+/** The same row of the sign, as each look read it */
+interface Row extends Box { texts: (string | null)[] }
+
+function rowsOf(looks: SignLine[][]): Row[] {
+  const rows: { y: number; height: number; found: { line: SignLine; look: number }[] }[] = [];
+  const all = looks.flatMap((lines, look) => lines.map(line => ({ line, look }))).sort((a, b) => middle(a.line).y - middle(b.line).y);
+  /** The share of the shorter one that's right above or below the other */
+  const shared = (a: Box, b: Box) => (Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) / Math.min(a.width, b.width);
+  for (const next of all) {
+    const { y } = middle(next.line);
+    // What one look saw above each other are two rows, even when a street sign beside them hangs in between
+    const row = rows.filter(({ y: at, height, found }) => (
+      y - at < Math.min(height, next.line.height) * 0.55 && !found.some(({ line, look }) => look === next.look && shared(line, next.line) > 0.4)
+    )).sort((a, b) => Math.max(...b.found.map(({ line }) => shared(line, next.line))) - Math.max(...a.found.map(({ line }) => shared(line, next.line))) || b.y - a.y)[0];
+    if (row) {
+      row.found.push(next);
+      row.y += (y - row.y) / row.found.length;
+      row.height += (next.line.height - row.height) / row.found.length;
+    } else {
+      rows.push({ y, height: next.line.height, found: [next] });
     }
   }
-  return seen;
+  return rows.map(({ y, height, found }) => {
+    const left = Math.min(...found.map(({ line }) => line.x));
+    const right = Math.max(...found.map(({ line }) => line.x + line.width));
+    return {
+      x: left,
+      y: y - height / 2,
+      width: right - left,
+      height,
+      texts: looks.map((_, look) => found.filter(piece => piece.look === look).map(piece => piece.line)
+        .sort((a, b) => a.x - b.x).map(({ text }) => text).join(' ') || null),
+    };
+  });
+}
+
+/** What the looks say together about one row. Null if it's nothing but a scrap. */
+function agreed({ texts, ...box }: Row): SignLine | null {
+  const readings = texts.flatMap(text => (text === null ? [] : [readingOf(text)]));
+  const votes = new Map<string, Reading[]>();
+  // The last looks are the closest ones
+  for (const reading of [...readings].reverse()) {
+    const key = reading.meaning ?? normaliseSign(reading.text);
+    votes.set(key, [...votes.get(key) ?? [], reading]);
+  }
+  const ranked = [...votes.values()].sort((a, b) => Number(b[0].meaning !== null) - Number(a[0].meaning !== null) || b.length - a.length);
+  const [best, next] = ranked;
+  // An arrow or a screw, seen as a letter only once
+  if (!best[0].meaning && best.length === 1 && readings.length === 1 && texts.length > 1 && !/[A-Z]{3}|\d|^NO$/.test(normaliseSign(best[0].text).trim())) return null;
+  const line: SignLine = { ...box, text: best[0].text };
+  if (next?.[0].meaning && next.length >= best.length) {
+    const [a, b] = [best[0].plate, next[0].plate];
+    const differ = (of: (plate: ParsedPlate) => unknown) => JSON.stringify(of(a)) !== JSON.stringify(of(b));
+    line.unsure = differ(plate => [plate.limit, plate.times.map(({ hours }) => hours)]) ? 'hours'
+      : differ(plate => plate.times) ? 'days' : differ(plate => plate.season) ? 'season' : 'words';
+  }
+  return line;
+}
+
+const agreement = (looks: SignLine[][]): SignLine[] => rowsOf(looks).flatMap(row => agreed(row) ?? []);
+
+/** Both looks read the same on every row, and nothing is left to wonder about. */
+function isSettled(looks: SignLine[][], symbol: SignSymbol | null): boolean {
+  const same = rowsOf(looks).every(({ texts }) => {
+    const [first, ...others] = texts.map(text => (text === null ? null : readingOf(text)));
+    return others.every(other => first && other && (first.meaning ?? normaliseSign(first.text)) === (other.meaning ?? normaliseSign(other.text)));
+  });
+  if (!same) return false;
+  const plates = parsePost(agreement(looks), symbol ? [symbol] : []);
+  return completePlates(plates) !== null && plates.every(plate => plate.doubts.length === 0);
+}
+
+/** "15 MIN.", with small letters beside a large 5 */
+function isLimit(text: string): boolean {
+  const { limit, times, doubts } = parsePlate(text);
+  return limit !== null && times.length === 0 && doubts.length === 0;
+}
+
+/** Every line of one sign, on its own sheet. `first` is what the whole photo showed there. */
+async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[], symbol: SignSymbol | null): Promise<SignLine[]> {
+  const look = async (from: Plane, radius: number): Promise<{ lines: SignLine[]; slope: number }> => {
+    const part = partOf(from, area);
+    const read = await eyes.text(longSide(area, radius), part) ?? [];
+    const whole = read.filter(({ place: [x, y, ax, ay] }) => Math.min(x, x + ax) > EDGE && Math.max(x, x + ax) < 1 - EDGE && Math.min(y, y + ay) > 0);
+    const long = whole.map(line => lineFrom(part, line)).filter(line => lineOn(from, line).width > 0.8);
+    const slopes = long.map(line => slopeOn(from, line)).sort((a, b) => a - b);
+    const lines = whole.map(line => lineOn(sheet, lineFrom(part, line)));
+    const slope = slopes[Math.floor(slopes.length / 2)] ?? 0;
+    // A ring shows which way is up. Words that run far from level under it are none
+    return { lines: symbol ? withoutLetter(lines) : lines, slope: symbol && Math.abs(slope) > MOST_SLOPE ? 0 : slope };
+  };
+  const near = await look(sheet, CLOSE);
+  const straight = turnedBy(sheet, near.slope);
+  const print = await readPrint(eyes, straight, area, symbol !== null);
+  const raised = print.raised.map(row => moved(row, straight, sheet));
+  const isAt = (row: Box, line: Box) => middle(line).y > row.y - row.height * 0.1 && middle(line).y < row.y + row.height * 1.1;
+  const withRaised = (lines: SignLine[]) => [
+    ...lines.filter(line => !raised.some(row => row.text !== null && isAt(row, line))),
+    ...raised.flatMap(({ text, half: _, ...box }) => (text === null ? [] : [{ ...box, text }])),
+  ];
+  const looks = [first, near.lines].map(withRaised);
+  if (!isSettled(looks, symbol)) looks.push(withRaised((await look(straight, LESS_CLOSE)).lines));
+  const words = agreement(looks);
+  for (const { text, half, ...row } of raised) {
+    if (text !== null) continue;
+    const there = words.filter(line => isAt(row, line));
+    // Hours it can see but not read are never left out
+    if (there.length === 0 && !half) words.push({ ...row, text: '?', unsure: 'hours' });
+    for (const line of there) if (/\d/.test(line.text) && !isLimit(line.text)) line.unsure = 'hours';
+  }
+  if (!symbol) return words;
+  const own = attached(words, [RING], 2.8, 1.3);
+  // Print on the plate that no look could read
+  for (const row of print.rows.map(box => moved(box, straight, sheet))) {
+    const isNext = [RING, ...own].some(box => row.y - box.y - box.height < 0.9 && row.y > box.y + box.height * 0.5);
+    if (isNext && !own.some(line => middle(row).y > line.y - 0.1 && middle(row).y < line.y + line.height + 0.1)) own.push({ ...row, text: '?', unsure: 'words' });
+  }
+  return own;
+}
+
+/** Hours with small raised minutes. The text is null where they're too blurred to tell. */
+interface RaisedRow extends Box {
+  text: string | null;
+  /** Only half of a range, where there may be no more than words */
+  half: boolean;
+}
+
+/** From the middle of the ring to its edge on the picture they're looked for on, in pixels */
+const RAISED = 130;
+
+/** What the evened-out print under the ring shows */
+interface Below {
+  raised: RaisedRow[];
+  /** Every line of print, read or not */
+  rows: Box[];
+}
+
+async function readPrint(eyes: Eyes, sheet: Plane, area: Area, hasRing: boolean): Promise<Below> {
+  const strip = hasRing ? { ...area, top: Math.max(area.top, 0.95), bottom: Math.min(area.bottom - 0.2, 5.8) } : { ...area, bottom: Math.min(area.bottom, area.top + 9) };
+  if (strip.bottom - strip.top < 0.5) return { raised: [], rows: [] };
+  const picture = await eyes.pixels(longSide(strip, RAISED), partOf(sheet, strip));
+  if (!picture) return { raised: [], rows: [] };
+  const wide = Math.round((strip.right - strip.left) * RAISED);
+  const print = flatten(picture, wide, RAISED * 0.3);
+  const radius = RAISED;
+  const raised: RaisedRow[] = [];
+  for (const clocks of raisedRows(print, radius)) {
+    const pieces = clocks.flatMap(({ hour, minutes, half }) => [hour, minutes, half]);
+    const [left, right] = [Math.min(...pieces.map(piece => piece.left)), Math.max(...pieces.map(piece => piece.right))];
+    const [top, bottom] = [Math.min(...pieces.map(piece => piece.top)), Math.max(...pieces.map(piece => piece.bottom))];
+    const read = clocks.length === 2 ? await eyes.drawn(onOneLine(print, clocks)) ?? [] : [];
+    const words = read.sort((a, b) => a.place[0] - b.place[0]).map(line => line.text).join(' ');
+    const text = hoursFrom(normaliseSign(words), print, clocks);
+    raised.push({ text, half: !hasRing && clocks.length < 2, x: strip.left + left / radius, y: strip.top + top / radius, width: (right - left) / radius, height: (bottom - top) / radius });
+  }
+  const rows = printRows(print, -strip.left * radius, radius)
+    .map(([top, bottom]) => ({ x: -1.1, y: strip.top + top / radius, width: 2.2, height: (bottom - top) / radius }));
+  return { raised, rows };
+}
+
+/** The symbols on a piece of the photo, where they stand on the photo itself */
+async function symbolsOn(eyes: Eyes, size: number, part: Part): Promise<SignSymbol[]> {
+  const picture = await eyes.pixels(size, part);
+  return (picture ? findSymbols(picture) : []).map((near): SignSymbol => ({
+    ...near, ...boxFrom(part, near), ...(near.plane ? { plane: planeFrom(part, near.plane) } : {}),
+  }));
+}
+
+/** A symbol that was too small to tell, seen from closer, and what's right below it */
+async function closerSymbols(eyes: Eyes, symbol: Ring, area: Area): Promise<SignSymbol[]> {
+  const part = partOf(symbol.plane, { ...area, bottom: Math.min(area.bottom, 4) });
+  const found = await symbolsOn(eyes, CLOSE_UP_SIZE, part);
+  const isIt = (near: SignSymbol) => {
+    const { x, y } = middle(boxOn(symbol.plane, near));
+    return Math.hypot(x, y) < 0.5;
+  };
+  const near = found.find(isIt);
+  return [
+    near ? { ...near, action: near.action ?? symbol.action, plane: near.plane ?? symbol.plane } : symbol,
+    ...found.filter(other => other !== near && other.shows),
+  ];
+}
+
+// ─── The whole photo ──────────────────────────────────────────────────────────
+
+/** Says when, how long or that nobody may: not just for whom, as any shop front could */
+const isRule = ({ actionFrom, except, limit, paid, times, season }: ParsedPlate) => (
+  limit !== null || paid || times.length > 0 || season !== null || (actionFrom === 'words' && except.length === 0)
+);
+const SIGN_WORDS = /\b(?:PARKING|STOPPING|STANDING|STATIONNEMENT|STATIONNER|ARRET|INTERDIT|HANDICAP(?:PED|EE?S?)?)\b/;
+/** On a plate that may have no ring. Shops say so too, but not right above or below one. */
+const isZoneLine = ({ text }: { text: string }) => /\b(?:LOADING|CHARGEMENT|LIVRAISON)\b/.test(normaliseSign(text));
+const isSignLine = ({ text }: { text: string }) => isRule(parsePlate(text)) || SIGN_WORDS.test(normaliseSign(text));
+/** "LOADING / ZONE DE CHARGEMENT", or one of them with hours. A shop's door says only one. */
+function isZone(lines: { text: string }[]): boolean {
+  const zones = lines.filter(isZoneLine);
+  return zones.length > 1 || (zones.length === 1 && lines.some(({ text }) => /\d\S?\s?[-–]\s?\d/.test(text)));
+}
+
+const pieceAt = (x: number, y: number, size: number, shape: number): Part => ({ x, y, across: [size, 0], down: [0, size], ratio: shape });
+
+/** The photo again in four overlapping pieces, for a sign too small or too dark to make out on the whole of it */
+function piecesOf(shape: number): Part[] {
+  const size = 0.58;
+  return [0, 1 - size].flatMap(y => [0, 1 - size].map(x => pieceAt(x, y, size, shape)));
+}
+
+async function inPieces(eyes: Eyes, shape: number): Promise<PhotoLine[]> {
+  const kept: PhotoLine[] = [];
+  for (const part of piecesOf(shape)) {
+    const found = (await eyes.text(PIECE_SIZE, part) ?? []).map(line => lineFrom(part, line));
+    for (const line of found) {
+      const center = ({ place: [left, top, ax, ay, dx, dy] }: PhotoLine) => [left + (ax + dx) / 2, top + (ay + dy) / 2];
+      const twice = kept.findIndex(other => (
+        Math.abs(center(other)[1] - center(line)[1]) < Math.abs(line.place[5]) / 2 && Math.abs(center(other)[0] - center(line)[0]) < Math.max(line.place[2], other.place[2]) * 0.6
+      ));
+      if (twice < 0) kept.push(line);
+      else if (line.place[2] > kept[twice].place[2]) kept[twice] = line;
+    }
+  }
+  return kept;
+}
+
+/** On a post with a ring narrower than this, in pixels, others may be too small to show on the whole photo. */
+const SMALL_RING = 55;
+
+/** Every symbol on the photo, with a closer look where the signs are small. From closer, only a clear one counts: leaves and bricks make rings too. */
+async function allSymbols(eyes: Eyes, picture: SignPicture): Promise<SignSymbol[]> {
+  let found = findSymbols(picture);
+  const shape = picture.height / picture.width;
+  const nearest = found.filter(({ action }) => action !== null).reduce<SignSymbol | null>((a, b) => (a && a.height >= b.height ? a : b), null);
+  const around = (box: Box) => {
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2].map(at => Math.min(0.6, Math.max(0, at - 0.2)));
+    return pieceAt(x, y, 0.4, shape);
+  };
+  const parts = !nearest ? piecesOf(shape) : (nearest.pixels ?? SMALL_RING) < SMALL_RING ? [around(nearest)] : [];
+  for (const part of parts) {
+    for (const near of await symbolsOn(eyes, PICTURE_SIZE, part)) {
+      if (near.action === null) continue;
+      const same = found.filter(other => !other.shows && (isSame(near, other) || isSame(other, near)));
+      // Where a piece ends, half a ring can look like a smaller one
+      if (same.some(other => other.action !== null && other.height * 1.15 >= near.height)) continue;
+      found = [...found.filter(other => !same.includes(other)), near];
+    }
+  }
+  return found;
+}
+
+/** Two plates of the height a loading zone has */
+const ROOM_ABOVE = 8.5;
+
+/** Plates without a ring are easy to miss on the whole photo. Looks for one in the free room above a ring, from `free` down. */
+async function withPlateAbove(eyes: Eyes, ring: Plane, free: number, lines: PhotoLine[]): Promise<PhotoLine[]> {
+  const area: Area = { left: -1.9, right: 1.9, top: Math.max(-ROOM_ABOVE, free), bottom: -1.2 };
+  const isOnPhoto = (v: number) => pointOn(ring, 0, v).every(at => at > 0 && at < 1);
+  while (area.top < area.bottom && !isOnPhoto(area.top + 0.4)) area.top += 0.4;
+  const isThere = (line: PhotoLine) => isIn(area, lineOn(ring, line));
+  const isPlate = (line: PhotoLine) => isSignLine(line) || isZoneLine(line);
+  if (area.bottom - area.top < 1.2 || lines.some(line => isThere(line) && isPlate(line))) return lines;
+  const part = partOf(ring, area);
+  const found = (await eyes.text(longSide(area, LESS_CLOSE), part) ?? []).map(line => lineFrom(part, line));
+  return found.some(isPlate) ? [...lines.filter(line => !isThere(line)), ...found] : lines;
+}
+
+export async function readSigns(eyes: Eyes): Promise<Look> {
+  const [read, picture] = await Promise.all([eyes.text(READING_SIZE, null), eyes.pixels(PICTURE_SIZE, null)]);
+  let symbols = inFront(picture ? await allSymbols(eyes, picture) : []);
+  const rings = symbols.filter(isRing).sort((a, b) => b.width * b.height - a.width * a.height);
+  const shape = picture ? picture.height / picture.width : 4 / 3;
+  let lines = read;
+  if (lines && rings.length === 0 && !lines.some(isSignLine) && !isZone(lines)) lines = await inPieces(eyes, shape);
+  const isSaid = (line: { text: string }) => isSignLine(line) || (isZoneLine(line) && isZone(lines ?? []));
+  const sheet = (rings.find(ring => ring.action !== null) ?? rings[0])?.plane
+    ?? sheetOfWords(lines?.some(isSaid) ? lines.filter(isSaid) : lines ?? [], shape);
+  if (!sheet) return { lines: lines && [], symbols, view: null };
+
+  const done: SignLine[] = [];
+  /** What was read on the post, from top to bottom on the common sheet */
+  const taken: { top: number; bottom: number }[] = [];
+  const readPlate = async (plane: Plane, area: Area, symbol: SignSymbol | null): Promise<void> => {
+    const onPlate = lines!.map(line => ({ line, on: lineOn(plane, line) })).filter(({ on }) => isIn(area, on));
+    // What sticks out isn't on the plate
+    const first = onPlate.map(({ on }) => on).filter(({ x, width }) => x > area.left - 0.2 && x + width < area.right + 0.2);
+    let words = await readSign(eyes, plane, area, symbol ? withoutLetter(first) : first, symbol);
+    // Around words without a ring, only what hangs together with them is on the plate
+    if (!symbol) words = attached(words, words.filter(line => line.unsure || isSignLine(line)), 1.2, 1.7);
+    const down = [...words].sort((a, b) => middle(a).y - middle(b).y);
+    // Always further down, or the same plate would be read again and again
+    const next = down.findIndex((line, i) => (symbol || (i > 0 && line.y > area.top + 0.3)) && startsLoadingZone(down.slice(0, i).map(({ text }) => text), line.text, line.y - 1));
+    if (next >= 0) words = down.slice(0, next);
+    const end = next >= 0 ? down[next].y - 0.05 : Math.max(symbol ? 1 : area.top, ...words.map(({ y, height }) => y + height)) + 0.2;
+    lines = lines!.filter(line => !onPlate.some(mine => mine.line === line && mine.on.y < end));
+    if (symbol && next < 0) {
+      // The tow truck's words can be far below the ring. Any hours down there belong to a sign whose symbol wasn't seen
+      const under = lines.map(line => ({ line, on: lineOn(plane, line) })).filter(({ on }) => on.y > end - 0.3 && on.y < 11);
+      const tab = attached(under.map(({ on }) => on), [RING, ...words], 3.2, 1.3);
+      const next = tab.find(isSignLine)?.y ?? Infinity;
+      if (tab.some(line => line.y < next && parsePlate(line.text).tow)) {
+        const own = under.filter(({ on }) => tab.includes(on) && on.y < next);
+        words.push(...own.map(({ on }) => on));
+        lines = lines.filter(line => !own.some(mine => mine.line === line));
+      }
+    }
+    done.push(...words.map(line => moved(line, plane, sheet)));
+    const place = moved({ x: -1, y: symbol ? -1.35 : area.top, width: 2, height: end - (symbol ? -1.35 : area.top) }, plane, sheet);
+    taken.push({ top: place.y, bottom: place.y + place.height });
+    if (next >= 0) {
+      // As wide as any plate, and down to the next ring
+      const { x } = middle(down[next]);
+      const others = symbols.filter(other => other.plane && !other.shows).map(other => boxOn(plane, other));
+      const before = done.length;
+      await readPlate(plane, { left: x - 1.7, right: x + 1.7, top: end, bottom: plateArea(others, [], end).bottom }, null);
+      if (done.length === before) done.push(...[down[next], { ...down[next], y: down[next].y + down[next].height, text: '?', unsure: 'words' as const }].map(line => moved(line, plane, sheet)));
+    }
+  };
+
+  // One after the other: each close-up holds a large picture in memory
+  for (const ring of rings.slice(0, MOST_SIGNS)) {
+    const others = symbols.filter(other => other !== ring && !other.shows).map(other => boxOn(ring.plane, other));
+    const area = plateArea(others, (lines ?? []).map(line => lineOn(ring.plane, line)));
+    let known: SignSymbol = ring;
+    try {
+      if (ring.action === null || (ring.pixels ?? 0) < 60) {
+        const nearer = await closerSymbols(eyes, ring, area);
+        symbols = [...symbols.filter(symbol => symbol !== ring), ...nearer];
+        known = nearer.find(isRing) ?? ring;
+      }
+      if (lines) await readPlate(known.plane ?? ring.plane, area, { ...known, ...RING });
+    } catch (err) {
+      console.warn('Close-up of a sign failed:', err);
+      // Whatever it says, nobody has read it
+      done.push(moved({ ...RING, y: 1, height: 0.3, text: '?', unsure: 'words' }, ring.plane, sheet));
+    }
+  }
+
+  if (lines) {
+    for (const { plane } of rings.slice(0, MOST_SIGNS)) {
+      const top = moved(RING, plane, sheet).y;
+      const next = taken.map(({ bottom }) => bottom).filter(bottom => bottom < top + 0.5);
+      const free = next.length > 0 ? placeOn(plane, ...pointOn(sheet, 0, Math.max(...next)))[1] : -Infinity;
+      try {
+        lines = await withPlateAbove(eyes, plane, free, lines);
+      } catch (err) {
+        console.warn('Look above a sign failed:', err);
+      }
+    }
+    const seen = symbols.filter(isRing).map(({ plane }) => moved(RING, plane, sheet));
+    const unused = lines.map(line => lineOn(sheet, line));
+    const left = seen.length > 0 ? withoutLetter(unused) : unused;
+    const above = attached(left, seen, 1.2, 1.3);
+    // A street name or a zone above the first ring is part of its plate
+    if (!above.some(line => isSignLine(line) || isZoneLine(line))) done.push(...above.splice(0));
+    // Any other rule is a sign in words only, or one whose symbol is cut off or can't be made out
+    const rest = left.filter(line => !done.includes(line));
+    // Shops have hours too, but not in letters like the sign's, close to it
+    const isNear = ({ x, y, width, height }: Box) => seen.length === 0 || (Math.hypot(x + width / 2, y + height / 2) < 8 && height > 0.2 && height < 1.3);
+    const said = rest.filter(line => (isSignLine(line) && (isNear(line) || parsePlate(line.text).actionFrom === 'words')) || (isZoneLine(line) && (seen.length > 0 ? isNear(line) : isZone(rest))));
+    const isSign = seen.length === 0 || parsePost(said).some(({ actionFrom }) => actionFrom === 'words')
+      || said.some(line => said.some(other => other !== line && Math.abs(middle(other).x - middle(line).x) < 1.5) || Math.abs(middle(line).x) < 1.3);
+    if (said.length > 0 && isSign) {
+      // Between two rings can be more than one of them
+      for (let left = attached(rest, said, 1.2, 1.5); left.length > 0;) {
+        const first = left.reduce((a, b) => (b.y < a.y ? b : a));
+        const above = Math.max(-Infinity, ...taken.map(({ bottom }) => bottom).filter(bottom => bottom < middle(first).y));
+        const below = Math.min(Infinity, ...taken.map(({ top }) => top).filter(top => top > middle(first).y));
+        const all = left.filter(line => middle(line).y < below);
+        const center = all.map(line => middle(line).x).sort((a, b) => a - b)[Math.floor(all.length / 2)];
+        const reach = seen.length > 0 ? 1.6 : 0;
+        const area: Area = {
+          left: Math.min(center - reach, ...all.map(({ x }) => x - 0.4)),
+          right: Math.max(center + reach, ...all.map(({ x, width }) => x + width + 0.4)),
+          // Its first words may have been too small to read on the whole photo
+          top: Math.max(above, first.y - (seen.length > 0 && !/^\s*LOADING/i.test(first.text) ? 3 : 0.5)),
+          bottom: Math.min(below, Math.max(...all.map(({ y, height }) => y + height)) + (seen.length > 0 ? 0.4 : 1)),
+        };
+        try {
+          await readPlate(sheet, area, null);
+        } catch (err) {
+          console.warn('Close-up of a sign failed:', err);
+          done.push(...all.map((line): SignLine => ({ ...line, unsure: 'hours' })));
+        }
+        left = left.filter(line => line !== first && !all.includes(line));
+      }
+    }
+  }
+
+  const placed = symbols.map(symbol => ({ ...symbol, ...(symbol.plane ? moved(RING, symbol.plane, sheet) : boxOn(sheet, symbol)) }));
+  // On a sign without words, the arrow is right below the ring
+  const signs: Box[] = [...placed.filter(symbol => symbol.plane).map(ring => ({ ...ring, height: ring.height + 0.6 })), ...done];
+  return { lines: lines && done, symbols: placed, view: picture && signs.length > 0 ? viewOf(sheet, signs, picture) : null };
 }

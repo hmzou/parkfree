@@ -88,6 +88,8 @@ describe('a scanned photo', () => {
     expect(provinceOf('', scan('STATIONNEMENT INTERDIT'))).toBe('QC');
     expect(provinceOf('', scan('90 MIN', '8h - 17h'))).toBe('QC');
     expect(provinceOf('', scan('2 HR PARKING', '9 AM - 5 PM'))).toBe('ON');
+    // Ottawa says it in both languages
+    expect(provinceOf('', scan('ARRÊT INTERDIT', '6 AM - 6 PM', 'MON-FRI', 'LUN-VEN'))).toBe('ON');
   });
 });
 

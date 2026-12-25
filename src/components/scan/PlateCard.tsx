@@ -3,9 +3,9 @@ import { Linking, StyleSheet, Switch, Text, TextInput, TouchableOpacity, useWind
 import { Ionicons } from '@expo/vector-icons';
 import { getLocale, t } from '../../i18n';
 import { officialSign, Province } from '../../services/signs/catalogue';
-import { plateDetails, plateTitle } from '../../services/signs/describe';
+import { plateDetails, plateTitle, readDetails } from '../../services/signs/describe';
 import type { Group, SignAction, SignPlate } from '../../services/signs/plate';
-import { correctScan, isTooFar, needsCheck, ruleOf, ScannedPlate } from '../../services/signs/scan';
+import { correctScan, isTooFar, isUnread, needsCheck, ruleOf, ScannedPlate } from '../../services/signs/scan';
 import { usualSigns } from '../../services/signs/usual';
 import { SignDrawing } from '../SignDrawing';
 import { Button, ButtonRow, cardStyles, CloseButton, COLORS } from '../ui';
@@ -52,11 +52,10 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
   // Picking a symbol and typing words is for what neither the photo nor the usual signs could settle
   const [open, setOpen] = useState(rule === null && !tooFar);
   const unsure = rule !== null && needsCheck(plate);
-  // Without its words, "at any time" would be a guess
-  const wordless = unsure && plate.doubts.includes('words');
-  const known = wordless ? null : rule;
+  const unread = unsure && isUnread(plate);
+  const details = rule === null || (unsure && plate.doubts.includes('words')) ? [] : unsure ? readDetails(rule, plate.doubts) : plateDetails(rule);
   const usual = open ? [] : usualSigns(plate, province);
-  const official = known && !unsure && officialSign(known, province);
+  const official = rule && !unsure && officialSign(rule, province);
   const locale = getLocale() === 'fr' ? 'fr' : 'en';
 
   return (
@@ -67,7 +66,8 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
           <Text style={cardStyles.title} accessibilityRole="header">
             {rule ? plateTitle(rule) : t(tooFar ? 'scan.unclear' : plate.actionFrom === 'letter' ? 'scan.crossedOut' : 'scan.whichSymbol')}
           </Text>
-          {known && plateDetails(known).map(line => <Text key={line} style={styles.detail}>{line}</Text>)}
+          {details.map(line => <Text key={line} style={styles.detail}>{line}</Text>)}
+          {unsure && tooFar && plate.doubts.map(doubt => <Text key={doubt} style={styles.notClear}>{t(`scan.notClear.${doubt}`)}</Text>)}
         </View>
         {several && <CloseButton onPress={onRemove} label={t('scan.remove')} />}
       </View>
@@ -96,10 +96,10 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
           {plate.doubts.map(doubt => (
             <View key={doubt} style={styles.doubt}>
               <Ionicons name="alert-circle" size={17} color={COLORS.warn} />
-              <Text style={styles.doubtText}>{t(doubt === 'words' && !plate.symbol ? 'scan.whatElse' : `scan.doubt.${doubt}`)}</Text>
+              <Text style={styles.doubtText}>{t(doubt === 'words' && !plate.symbol ? 'scan.whatElse' : doubt === 'hours' && unread ? 'scan.doubt.unreadHours' : `scan.doubt.${doubt}`)}</Text>
             </View>
           ))}
-          {!wordless && usual.length > 0 && <Text style={styles.label}>{t('scan.usual')}</Text>}
+          {usual.length > 0 && !plate.doubts.includes('words') && <Text style={styles.label}>{t(unread ? 'scan.oneOfThese' : 'scan.usual')}</Text>}
           {usual.map(sign => (
             <TouchableOpacity
               key={sign.text}
@@ -115,7 +115,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
             </TouchableOpacity>
           ))}
           <ButtonRow>
-            {!wordless && (
+            {!unread && (
               <Button
                 label={t('scan.right')}
                 icon="checkmark"
@@ -126,7 +126,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
             )}
             {!open && (
               <Button
-                label={t(wordless ? 'scan.noneOfThese' : 'scan.correct')}
+                label={t(unread && usual.length > 0 ? 'scan.noneOfThese' : 'scan.correct')}
                 icon="create-outline"
                 onPress={() => setOpen(true)}
                 style={cardStyles.share}
@@ -207,6 +207,12 @@ const styles = StyleSheet.create({
   },
   detail: {
     color: COLORS.textSoft,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 2,
+  },
+  notClear: {
+    color: COLORS.warn,
     fontSize: 14,
     lineHeight: 20,
     marginTop: 2,

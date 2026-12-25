@@ -58,6 +58,11 @@ export function needsCheck(plate: ScannedPlate): boolean {
   return ruleOf(plate) === null || (plate.doubts.length > 0 && !plate.confirmed);
 }
 
+/** Its words or hours are there, but nobody could read them: there's nothing to compare with the sign. */
+export function isUnread({ doubts, times, limit }: ScannedPlate): boolean {
+  return doubts.includes('words') || (doubts.includes('hours') && limit === null && !times.some(({ hours }) => hours.length > 0));
+}
+
 /** Not clear, and a photo from closer can tell */
 export function isTooFar(plate: ScannedPlate): boolean {
   return plate.small && needsCheck(plate);
@@ -70,10 +75,12 @@ export function rulesHere(plates: ScannedPlate[]): SignPlate[] | null {
 }
 
 const FRENCH = /\d\s?h\b|\b(?:lun|mar|mer|jeu|ven|sam|dim)\b|except[eé]\b|stationne/i;
+/** Ottawa's signs say it in both languages, Quebec's never do */
+const ENGLISH = /\d\s?[ap]m\b|\b(?:mon|tue|wed|thu|fri|sat|sun|monday|friday|parking|stopping|standing|tow)\b/i;
 
 /** Which province's list to look a sign up in: where the driver is, or else its language. */
 export function provinceOf(city: string, plates: ReadPlate[]): Province {
   if (city === 'Gatineau') return 'QC';
   if (city === 'Ottawa') return 'ON';
-  return plates.some(plate => FRENCH.test(plate.text)) ? 'QC' : 'ON';
+  return plates.some(plate => FRENCH.test(plate.text)) && !plates.some(plate => ENGLISH.test(plate.text)) ? 'QC' : 'ON';
 }

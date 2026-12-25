@@ -1,11 +1,13 @@
-import { readPixels, readText } from '../native';
+import { cutOut, readPicture, readPixels, readText } from '../native';
 import { Look, readSigns } from './closeUp';
-import { CLOSE_UP_SIZE, findSymbols, PICTURE_SIZE } from './symbol';
+import { CutOut, cutOutOf } from './view';
 
 /** What the phone itself can see on a photo: lines of text, and the symbols of parking signs. */
-export function readPhoto(uri: string): Promise<Look> {
-  return readSigns(async part => {
-    const [lines, picture] = await Promise.all([readText(uri, part), readPixels(uri, part ? CLOSE_UP_SIZE : PICTURE_SIZE, part)]);
-    return { lines, symbols: picture ? findSymbols(picture) : [] };
+export async function readPhoto(uri: string): Promise<Look & { cutOut: CutOut | null }> {
+  const look = await readSigns({
+    text: (size, part) => readText(uri, size, part),
+    pixels: (size, part) => readPixels(uri, size, part),
+    drawn: readPicture,
   });
+  return { ...look, cutOut: await cutOutOf(look.view, (size, part, light) => cutOut(uri, size, part, light)) };
 }

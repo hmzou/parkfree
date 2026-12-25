@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
-import type { SignLine } from './signs/post';
-import type { Box, SignPicture } from './signs/symbol';
+import type { GreyPicture } from './signs/ink';
+import type { Part, PhotoLine } from './signs/sheet';
+import type { SignPicture } from './signs/symbol';
 
 /**
  * The app's own native code (modules/parkfree-native). It is missing on the web,
@@ -10,9 +11,10 @@ interface ParkFreeNative {
   /** Android only */
   canScheduleExactAlarms?(): boolean;
   openExactAlarmSettings?(): void;
-  /** A part is given as its x, y, width and height, as shares of the photo's */
-  readText(photo: string, part: number[] | null): Promise<SignLine[]>;
+  readText(photo: string, longSide: number, part: number[] | null): Promise<PhotoLine[]>;
+  readPicture(grey: Uint8Array, width: number): Promise<PhotoLine[]>;
   readPixels(photo: string, longSide: number, part: number[] | null): Promise<Uint8Array>;
+  cutOut(photo: string, longSide: number, part: number[], light: number): Promise<string>;
 }
 
 const native = requireOptionalNativeModule<ParkFreeNative>('ParkFreeNative');
@@ -26,11 +28,17 @@ export function openExactAlarmSettings(): void {
   native?.openExactAlarmSettings?.();
 }
 
-const corners = (part: Box | null) => part && [part.x, part.y, part.width, part.height];
+const toNumbers = ({ x, y, across, down, ratio }: Part) => [x, y, ...across, ...down, ratio];
+const numbers = (part: Part | null) => part && toNumbers(part);
 
 /** The lines of text on a photo or a part of it, read on the phone itself. Null where that isn't possible. */
-export async function readText(photo: string, part: Box | null): Promise<SignLine[] | null> {
-  return native ? native.readText(photo, corners(part)) : null;
+export async function readText(photo: string, longSide: number, part: Part | null): Promise<PhotoLine[] | null> {
+  return native ? native.readText(photo, longSide, numbers(part)) : null;
+}
+
+/** The same for a picture the app put together itself */
+export async function readPicture({ grey, width }: GreyPicture): Promise<PhotoLine[] | null> {
+  return native ? native.readPicture(grey, width) : null;
 }
 
 /** Four bytes of size, low byte first, then three for each pixel */
@@ -39,6 +47,11 @@ export function unpackPixels(data: Uint8Array): SignPicture {
 }
 
 /** A small copy of a photo or a part of it as plain pixels, never enlarged. Null where that isn't possible. */
-export async function readPixels(photo: string, longSide: number, part: Box | null): Promise<SignPicture | null> {
-  return native ? unpackPixels(await native.readPixels(photo, longSide, corners(part))) : null;
+export async function readPixels(photo: string, longSide: number, part: Part | null): Promise<SignPicture | null> {
+  return native ? unpackPixels(await native.readPixels(photo, longSide, numbers(part))) : null;
+}
+
+/** A part of a photo as a picture to show, `light` times as light. Null where that isn't possible. */
+export async function cutOut(photo: string, longSide: number, part: Part, light: number): Promise<string | null> {
+  return native ? native.cutOut(photo, longSide, toNumbers(part), light) : null;
 }

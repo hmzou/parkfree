@@ -3,7 +3,6 @@ package com.parkfree.nativecode
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -34,15 +33,20 @@ class ParkFreeNativeModule : Module() {
       }
     }
 
-    AsyncFunction("readText") Coroutine { photo: Uri, part: List<Float>? ->
-      withContext(Dispatchers.Default) { SignReader(context).text(photo, part?.let(::toRect)) }
+    AsyncFunction("readText") Coroutine { photo: Uri, longSide: Int, part: List<Float>? ->
+      withContext(Dispatchers.Default) { SignReader(context).text(photo, longSide, part?.let(::Part)) }
+    }
+
+    AsyncFunction("readPicture") Coroutine { grey: ByteArray, width: Int ->
+      withContext(Dispatchers.Default) { SignReader(context).text(grey, width) }
     }
 
     AsyncFunction("readPixels") Coroutine { photo: Uri, longSide: Int, part: List<Float>? ->
-      withContext(Dispatchers.Default) { SignReader(context).pixels(photo, longSide, part?.let(::toRect)) }
+      withContext(Dispatchers.Default) { SignReader(context).pixels(photo, longSide, part?.let(::Part)) }
+    }
+
+    AsyncFunction("cutOut") Coroutine { photo: Uri, longSide: Int, part: List<Float>, light: Float ->
+      withContext(Dispatchers.Default) { SignReader(context).cutOut(photo, longSide, Part(part), light) }
     }
   }
-
-  /** From x, y, width and height */
-  private fun toRect(part: List<Float>) = part.let { (x, y, width, height) -> RectF(x, y, x + width, y + height) }
 }

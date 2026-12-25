@@ -23,8 +23,10 @@ export const SignDrawing: React.FC<{ sign: Pick<SignPlate, 'action' | 'except'>;
   const frame = { width: size, borderRadius: size * 0.1, padding: size * 0.09 };
   if (action === 'noStanding') {
     return (
-      <View style={[styles.sign, frame, { height: size }]} aria-hidden>
-        <Text style={[styles.words, { fontSize: size * 0.14 }]} allowFontScaling={false}>{'NO\nSTANDING'}</Text>
+      <View style={[styles.sign, { ...frame, height: size, padding: size * 0.05 }]} aria-hidden>
+        {['NO', 'STANDING'].map(word => (
+          <Text key={word} style={[styles.words, { fontSize: size * 0.14 }]} numberOfLines={1} adjustsFontSizeToFit allowFontScaling={false}>{word}</Text>
+        ))}
       </View>
     );
   }
