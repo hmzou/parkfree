@@ -87,6 +87,18 @@ The Mapbox lines follow its own guidance for this form (App Store Privacy FAQ, l
 
 Content rating questionnaire, answered on December 24, 2026: category "all other app types"; online content: yes (the map and parking data are downloaded); shares the user's location with others: yes (a taken spot shows where someone just parked, without a name); everything else: no. Other drivers never see typed text or photos: a sign is stored as a code, and new spots are checked first. Result: everyone, 3+. Answer it again if any of this changes. Target audience: 18+.
 
+## Google Play — precise location declaration
+
+Google asks every app that uses the exact position to explain it, by January 27, 2027 (Play Console offers 60 more days). The form should appear there after the first upload. Prepared here, not sent yet. The app targets Android 16, so Google's one-time location button isn't required.
+
+| Question | Answer |
+|---|---|
+| What needs the exact position? | **Search nearby:** the closest free street parking and how far it is. **Location tagging by user:** where the car is parked, and on which side of the street a scanned sign stands. **Other:** Mapbox's map software sends anonymous usage data while the map is open; people can turn that off with the ⓘ button |
+
+Why the approximate position or the one-time button is not enough:
+
+> Parking rules change from one side of the street to the other. An approximate position can be about a kilometre off, so the app would show the rules of a different street and the driver could get a ticket. The position is needed for as long as the map is open because the driver is moving: the closest free street changes every few metres, and a position taken once is wrong a minute later. It is only used while the app is open, never in the background. Without it the app still works: drivers can search for an address or move the map.
+
 ## Apple — App Privacy ("nutrition label")
 
 Data used to track you: none. Apple shows one list for the app and the software inside it, so tick everything below.
@@ -125,9 +137,9 @@ The images are in `docs/brand/`: `mark.svg` and `logo-on-dark.svg` / `logo-on-li
 
 | | Instagram | Facebook page |
 |---|---|---|
-| Name | ParkFree · Ottawa Gatineau | ParkFree |
-| Address | `parkfree.app` | `parkfreeapp` |
-| Category | App page | App page |
+| Name | ParkFree | ParkFree |
+| Address | `parkfree.app` | none yet (`parkfreeapp` was free in December 2026) |
+| Category | Business account, category hidden | App page |
 | Bio | Free street parking in Ottawa & Gatineau, at a glance. / Stationnement gratuit, d'un coup d'œil. / Coming soon · Bientôt | Free street parking in Ottawa and Gatineau. Stationnement gratuit à Ottawa et à Gatineau. |
 
 Use the app's own email address on both, never a personal one.
