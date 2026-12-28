@@ -1,10 +1,11 @@
 import Constants from 'expo-constants';
 import { Coordinate } from '../types';
 import { getLocale } from '../i18n';
+import { cityName } from '../i18n/places';
 import { prettyRoad } from '../i18n/roads';
 import type { Place, PlaceKind } from './dataset';
 import { fetchJson } from './http';
-import { detectCity, REGION_LAT_MAX, REGION_LAT_MIN, REGION_LNG_MAX, REGION_LNG_MIN } from './geo';
+import { detectCity, inRegion, REGION_LAT_MAX, REGION_LAT_MIN, REGION_LNG_MAX, REGION_LNG_MIN } from './geo';
 import { searchPlaces, searchWords } from './places';
 
 const MAPBOX_TOKEN = (Constants.expoConfig?.extra?.mapboxAccessToken as string) ?? '';
@@ -46,7 +47,7 @@ export function placeSuggestions(places: Place[], query: string, near: Coordinat
   const fr = getLocale() === 'fr';
   return searchPlaces(places, query, near, MAX_PLACES).map(({ name, nameFr, road, kind, lat, lng }) => ({
     shortName: (fr ? nameFr : null) ?? name,
-    placeName: [prettyRoad(road), detectCity(lat, lng)].filter(Boolean).join(' · '),
+    placeName: [prettyRoad(road), cityName(detectCity(lat, lng))].filter(Boolean).join(' · '),
     latitude: lat,
     longitude: lng,
     isBusiness: true,
@@ -85,7 +86,8 @@ export async function geocodeSuggestions(query: string, near: Coordinate, signal
   const { features = [] } = await fetchJson(
     `${GEOCODING_BASE}/${encodeURIComponent(text)}.json?${params}`, TIMEOUT_MS, signal,
   ) as { features?: GeocodingFeature[] };
-  return features.map(feature => {
+  // The box around both cities also holds towns the map knows nothing about, such as Kemptville
+  return features.filter(({ center: [lng, lat] }) => inRegion(lat, lng)).map(feature => {
     const [longitude, latitude] = feature.center;
     const placeName = feature.place_name ?? text;
     const isBusiness = !!feature.place_type?.includes('poi');

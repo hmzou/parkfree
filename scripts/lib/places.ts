@@ -1,5 +1,5 @@
 /** Named places from OpenStreetMap, so the app can search for "Rideau Centre" without a paid service. */
-import { detectCity } from '../../src/services/geo';
+import { inRegion } from '../../src/services/geo';
 import type { Place, PlaceKind } from '../../src/services/dataset';
 import { metresBetween, NearestSource } from './geometry';
 import { BBox, OverpassElement, REGION_BBOX } from './overpass';
@@ -76,7 +76,7 @@ export function parsePlaces(elements: OverpassElement[], findRoad: RoadFinder, n
   for (const { lat, lon, center, tags = {} } of areasFirst) {
     const at = { lat: lat ?? center?.lat, lng: lon ?? center?.lon };
     const kind = placeKind(tags);
-    if (!kind || at.lat === undefined || at.lng === undefined || detectCity(at.lat, at.lng) === 'Unknown') continue;
+    if (!kind || at.lat === undefined || at.lng === undefined || !inRegion(at.lat, at.lng)) continue;
     let name = clean(tags['name:en']) || clean(tags.name);
     if (!plain(name) || name.length > MAX_NAME) continue;
     let nameFr = clean(tags['name:fr']) || clean(tags.name);

@@ -1,62 +1,40 @@
 import type { City } from '../types';
+import { GATINEAU_BORDER, OTTAWA_BORDER } from './cityBorders';
 
-// Combined Ottawa + Gatineau service area
-export const REGION_LAT_MIN = 45.2520;
-export const REGION_LAT_MAX = 45.5505;
-export const REGION_LNG_MIN = -76.3548;
-export const REGION_LNG_MAX = -75.2467;
+// One box around both cities: Ottawa reaches south to Burritts Rapids, Gatineau north past Buckingham
+export const REGION_LAT_MIN = 44.96;
+export const REGION_LAT_MAX = 45.60;
+export const REGION_LNG_MIN = -76.36;
+export const REGION_LNG_MAX = -75.24;
 
-// Gatineau's west (Aylmer) and east (Masson-Angers) limits along the river
-const GATINEAU_LNG_MIN = -76.0356;
-const GATINEAU_LNG_MAX = -75.40;
+// The towns around them, where the map still has parking lots and places (Chelsea, Rockland, Russell…)
+const AROUND = { south: 45.2520, north: 45.5505, west: -76.3548, east: -75.2467 };
 
-/**
- * Approximate Ottawa River centreline as [lng, lat], west to east. The river is
- * the Ontario/Quebec border, so it separates Ottawa (south) from Gatineau
- * (north). Accurate to a few hundred metres, which is enough for a label.
- */
-const OTTAWA_RIVER: [number, number][] = [
-  [-76.36, 45.44],
-  [-76.24, 45.48],
-  [-76.10, 45.51],
-  [-76.03, 45.475],
-  [-75.95, 45.42],
-  [-75.85, 45.375],
-  [-75.80, 45.37],
-  [-75.755, 45.395],
-  [-75.72, 45.418],
-  [-75.705, 45.43],
-  [-75.69, 45.442],
-  [-75.67, 45.462],
-  [-75.65, 45.468],
-  [-75.61, 45.478],
-  [-75.50, 45.51],
-  [-75.40, 45.53],
-  [-75.24, 45.56],
-];
-
-function riverLatAt(lng: number): number {
-  if (lng <= OTTAWA_RIVER[0][0]) return OTTAWA_RIVER[0][1];
-  for (let i = 1; i < OTTAWA_RIVER.length; i++) {
-    const [lng1, lat1] = OTTAWA_RIVER[i];
-    if (lng <= lng1) {
-      const [lng0, lat0] = OTTAWA_RIVER[i - 1];
-      return lat0 + ((lng - lng0) / (lng1 - lng0)) * (lat1 - lat0);
-    }
+/** Is the point inside the border? Counts how often a line going east from it crosses the border. */
+function inside(border: [number, number][], lat: number, lng: number): boolean {
+  let odd = false;
+  for (let i = 0, j = border.length - 1; i < border.length; j = i++) {
+    const [lng1, lat1] = border[i];
+    const [lng2, lat2] = border[j];
+    if (lat1 > lat !== lat2 > lat && lng < lng1 + ((lat - lat1) / (lat2 - lat1)) * (lng2 - lng1)) odd = !odd;
   }
-  return OTTAWA_RIVER[OTTAWA_RIVER.length - 1][1];
+  return odd;
 }
 
-/** Inside the area the map data covers */
-export function inRegion(lat: number, lng: number): boolean {
-  return lat >= REGION_LAT_MIN && lat <= REGION_LAT_MAX && lng >= REGION_LNG_MIN && lng <= REGION_LNG_MAX;
-}
-
+/** 'Unknown' outside both cities, also in towns next to them: their rules are not known here. */
 export function detectCity(lat: number, lng: number): City {
-  if (!inRegion(lat, lng)) return 'Unknown';
-  if (lat <= riverLatAt(lng)) return 'Ottawa';
-  // North shore outside Gatineau is other Quebec municipalities
-  return lng >= GATINEAU_LNG_MIN && lng <= GATINEAU_LNG_MAX ? 'Gatineau' : 'Unknown';
+  if (inside(OTTAWA_BORDER, lat, lng)) return 'Ottawa';
+  return inside(GATINEAU_BORDER, lat, lng) ? 'Gatineau' : 'Unknown';
+}
+
+// Roads along the border lie partly outside it: some 500 m to each side still count
+const MARGIN = 0.005;
+const STEPS = [[0, 0], [MARGIN, 0], [-MARGIN, 0], [0, MARGIN], [0, -MARGIN]];
+
+/** Where the map has something to show: both cities up to their borders, and the towns around them. */
+export function inRegion(lat: number, lng: number): boolean {
+  return (lat >= AROUND.south && lat <= AROUND.north && lng >= AROUND.west && lng <= AROUND.east)
+    || STEPS.some(([north, east]) => detectCity(lat + north, lng + east) !== 'Unknown');
 }
 
 /**

@@ -103,7 +103,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-dev-client',
     'expo-localization',
     // Apps built with the iOS 27 SDK have to use scenes. SDK 58 does so by itself.
-    ['expo-build-properties', { ios: { enableSceneSupport: true } }],
+    [
+      'expo-build-properties',
+      {
+        ios: { enableSceneSupport: true },
+        // Smaller and faster code; Google Play asks for it from February 2027 on
+        android: { enableMinifyInReleaseBuilds: true, enableShrinkResourcesInReleaseBuilds: true },
+      },
+    ],
+    './plugins/withOptimizedCode',
     [
       'expo-splash-screen',
       { image: './assets/splash.png', imageWidth: 160, resizeMode: 'contain', backgroundColor: '#0A0A0A' },

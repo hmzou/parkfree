@@ -50,6 +50,15 @@ describe('parseOverpassElements', () => {
     )).toHaveLength(0);
   });
 
+  it('keeps lots of the next towns without giving them a city, and drops what is farther away', () => {
+    const spots = parseOverpassElements([
+      node(0, { fee: 'no' }, { lat: 45.5010, lon: -75.7850 }), // Chelsea
+      node(0, { fee: 'no' }, { lat: 45.0170, lon: -75.6430 }), // Kemptville
+      node(0, { fee: 'no' }, { lat: 45.1480, lon: -75.6000 }), // Osgoode
+    ]);
+    expect(spots.map(s => s.city)).toEqual(['Unknown', 'Ottawa']);
+  });
+
   it('uses the way centre and drops elements without coordinates', () => {
     const spots = parseOverpassElements([
       { type: 'way', id: 7, center: { lat: OTTAWA.lat, lon: OTTAWA.lon }, tags: { amenity: 'parking', fee: 'no' } },

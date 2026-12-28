@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { BBox, buildRegionQuery, OverpassElement, REGION_BBOX, runOverpassQuery } from './overpass';
 
-const ROWS = 3;
+const ROWS = 6;
 const COLS = 6;
 const TILE_DIR = join(__dirname, '..', '..', 'assets', 'data', 'osm-tiles');
 const FRESH_MS = 12 * 60 * 60 * 1000;

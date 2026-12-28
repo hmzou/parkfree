@@ -1,5 +1,5 @@
 import { ParkingSpot, SpotType } from '../../src/types';
-import { detectCity, REGION_LAT_MAX, REGION_LAT_MIN, REGION_LNG_MAX, REGION_LNG_MIN } from '../../src/services/geo';
+import { detectCity, inRegion, REGION_LAT_MAX, REGION_LAT_MIN, REGION_LNG_MAX, REGION_LNG_MIN } from '../../src/services/geo';
 
 const OVERPASS_ENDPOINTS = [
   // mail.ru has been the mirror that actually answers from this network
@@ -155,9 +155,8 @@ export function parseOverpassElements(elements: OverpassElement[]): ParkingSpot[
     if (seen.has(key)) continue;
     seen.add(key);
 
+    if (!inRegion(elLat, elLng)) continue;
     const city = detectCity(elLat, elLng);
-    // Only include Ottawa + Gatineau
-    if (city === 'Unknown') continue;
 
     const spot: ParkingSpot = {
       id: `osm_${el.type}_${el.id}`,
