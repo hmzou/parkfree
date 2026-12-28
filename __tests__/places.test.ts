@@ -2,6 +2,7 @@ import { bigDrops, summarize } from '../scripts/lib/guard';
 import type { OverpassElement } from '../scripts/lib/overpass';
 import { parsePlaces, placeKind } from '../scripts/lib/places';
 import type { ParkFreeDataset, Place } from '../src/services/dataset';
+import { placeSuggestions } from '../src/services/geocoding';
 import { searchPlaces, searchWords } from '../src/services/places';
 
 const near = { latitude: 45.42, longitude: -75.69 };
@@ -99,5 +100,16 @@ describe('the guard on new map data', () => {
     const summary = summarize({ spots: [], places: [], overlays } as Partial<ParkFreeDataset> as ParkFreeDataset);
     expect(summary['km street Ottawa']).toBeCloseTo(1.11, 1);
     expect(summary['km in permit areas']).toBeCloseTo(1.11, 1);
+  });
+});
+
+describe('what the search shows under a place', () => {
+  const at = (name: string, lat: number, lng: number): Place => ({ name, kind: 'landmark', road: 'Main St', lat, lng } as Place);
+  const under = (place: Place) => placeSuggestions([place], place.name, near).map(result => result.placeName);
+
+  it('names the city, also right at the river, and none outside both cities', () => {
+    expect(under(at('Rideau Hall', 45.4437, -75.6888))).toEqual([expect.stringMatching(/ · Ottawa$/)]);
+    expect(under(at('Aylmer Marina', 45.3930, -75.8530))).toEqual([expect.stringMatching(/ · Gatineau$/)]);
+    expect(under(at('Chelsea Nature Spa', 45.5010, -75.7850))).toEqual([expect.not.stringMatching(/Ottawa|Gatineau|Unknown/)]);
   });
 });
