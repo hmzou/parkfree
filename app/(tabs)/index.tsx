@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BackHandler, LayoutChangeEvent, Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { LayoutChangeEvent, Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddSpotModal } from '../../src/components/AddSpotModal';
@@ -30,6 +30,7 @@ import { DEFAULT_CENTER } from '../../src/components/mapTypes';
 import { useLocale } from '../../src/contexts/LocaleContext';
 import { useSessionContext } from '../../src/contexts/SessionContext';
 import { useToast } from '../../src/contexts/ToastContext';
+import { useBackCloses } from '../../src/hooks/useBackCloses';
 import { useBusinessLot } from '../../src/hooks/useBusinessLot';
 import { useCityLots } from '../../src/hooks/useCityLots';
 import { useLatest } from '../../src/hooks/useLatest';
@@ -99,7 +100,9 @@ export default function MapScreen() {
   const [directions, setDirections] = useState<DirectionsTarget | null>(null);
   const [addSpotAt, setAddSpotAt] = useState<Coordinate | null>(null);
   const [findingStay, setFindingStay] = useState(false);
+  const [searching, setSearching] = useState(false);
   const closeCard = useCallback(() => setCard(null), []);
+  const closeLegend = useCallback(() => setLegendOpen(false), []);
 
   const located = coordinate !== null && inRegion(coordinate.latitude, coordinate.longitude);
   const lookingAt = center ?? (located ? coordinate : DEFAULT_CENTER);
@@ -215,16 +218,9 @@ export default function MapScreen() {
     setCard(open => (open?.type === 'search' ? null : open));
   }, []);
 
-  // Android's back button closes the card before it leaves the app
-  const cardOpen = card !== null;
-  useFocusEffect(useCallback(() => {
-    if (Platform.OS !== 'android' || !cardOpen) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      closeCard();
-      return true;
-    });
-    return () => back.remove();
-  }, [cardOpen, closeCard]));
+  useBackCloses(card !== null, closeCard);
+  // A card hides the legend
+  useBackCloses(legendOpen && card === null, closeLegend);
 
   const spotId = card?.type === 'spot' ? card.id : null;
   // Looked up again as the rules and other drivers change it
@@ -401,7 +397,13 @@ export default function MapScreen() {
         <View style={[styles.top, { top: insets.top + 8 }, wide && styles.topWide]} pointerEvents="box-none">
           <View style={styles.searchRow} pointerEvents="box-none">
             <View style={styles.search}>
-              <LocationSearchBar near={lookingAt} onSelectResult={handleSearch} onClear={clearSearch} />
+              <LocationSearchBar
+                near={lookingAt}
+                open={searching}
+                onOpenChange={setSearching}
+                onSelectResult={handleSearch}
+                onClear={clearSearch}
+              />
             </View>
             <LanguageToggle />
           </View>
@@ -449,7 +451,11 @@ export default function MapScreen() {
           />
         </View>
 
-        <View style={[styles.bottom, { top: insets.top + 8 }]} pointerEvents="box-none">
+        {/* On a phone, the results of a search need this room */}
+        <View
+          style={[styles.bottom, { top: insets.top + 8 }, searching && !wide && styles.hidden]}
+          pointerEvents="box-none"
+        >
           {(!cardView || wide) && (
             <View style={styles.controls} pointerEvents="box-none">
               {/* A card pushes it up into the filters */}
@@ -539,6 +545,9 @@ const styles = StyleSheet.create({
     bottom: BOTTOM_GAP,
     justifyContent: 'flex-end',
     gap: 10,
+  },
+  hidden: {
+    display: 'none',
   },
   controls: {
     flexDirection: 'row',

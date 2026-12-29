@@ -147,11 +147,12 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   label: {
+    // Never just as wide as its text: Android would then sometimes hide the last word
+    flex: 1,
     fontSize: 12,
     lineHeight: 16,
     color: '#AAA',
     fontWeight: '500',
-    flexShrink: 1,
   },
   time: {
     fontSize: 18,
