@@ -1,4 +1,4 @@
-import { curbFeatures, parseCurbSides } from '../scripts/curbs';
+import { curbFeatures, isClosedToCars, parseCurbSides } from '../scripts/curbs';
 
 describe('parseCurbSides', () => {
   it('reads the current scheme per side', () => {
@@ -60,5 +60,20 @@ describe('curbFeatures', () => {
       'Ottawa',
     );
     expect(features).toHaveLength(0);
+  });
+});
+
+describe('isClosedToCars', () => {
+  it('knows pedestrian malls and private or closed roads', () => {
+    expect(isClosedToCars({ highway: 'pedestrian', name: 'Sparks Street' })).toBe(true);
+    expect(isClosedToCars({ highway: 'residential', access: 'private' })).toBe(true);
+    expect(isClosedToCars({ highway: 'unclassified', motor_vehicle: 'no' })).toBe(true);
+  });
+
+  it('goes by the most exact tag, and leaves streets and squares alone', () => {
+    expect(isClosedToCars({ highway: 'residential' })).toBe(false);
+    expect(isClosedToCars({ highway: 'residential', access: 'no', motor_vehicle: 'yes' })).toBe(false);
+    expect(isClosedToCars({ highway: 'residential', access: 'destination' })).toBe(false);
+    expect(isClosedToCars({ highway: 'pedestrian', area: 'yes', name: 'Bank of Canada Plaza' })).toBe(false);
   });
 });
