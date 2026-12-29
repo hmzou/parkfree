@@ -1,6 +1,7 @@
 import { readSigns } from '../src/services/signs/closeUp';
 import { encodeSign } from '../src/services/signs/plate';
 import { needsCheck, ruleOf, rulesHere, scanPlates } from '../src/services/signs/scan';
+import { placeOn } from '../src/services/signs/sheet';
 import { cutOutOf, SignView } from '../src/services/signs/view';
 import { ahead, fromTheSide, NO_PARKING, NO_STOPPING, PARKING, Phone, phoneOn, StreetSign, turnBetween } from './support/street';
 
@@ -193,6 +194,34 @@ describe('the picture of the sign', () => {
     const night = (await readSigns(phoneOn(signs, { light: 0.4 }))).view!;
     expect(night.light).toBeGreaterThan(2);
     expect(night.light).toBeLessThan(3);
+  });
+
+  const HOURS = [{ text: '2 H', v: 1.4 }, { text: '9 AM - 4 PM', v: 1.9 }, { text: 'MON-FRI', v: 2.4 }];
+  const viewOn = async (phone: Phone) => (await readSigns(phone)).view!.part;
+
+  it('stands upright, however the phone was held', async () => {
+    for (const symbol of [PARKING, NO_PARKING]) {
+      for (const lean of [-0.25, 0, 0.05]) {
+        const plane = fromTheSide(near, 0.95, lean);
+        expect(Math.abs(turnBetween(plane, await viewOn(phoneOn([signWith(HOURS, { plane, symbol })]))))).toBeLessThan(1);
+      }
+    }
+  });
+
+  it('stands upright when its words run downhill, as on a photo from the side', async () => {
+    const phone = phoneOn([signWith(HOURS)]);
+    const { text } = phone;
+    phone.text = async (size, part) => (await text(size, part))!.map(({ text: said, place: [x, y, ax, ay, dx, dy] }) => ({ text: said, place: [x, y, ax, ay + ax * 0.07, dx, dy] }));
+    expect(Math.abs(turnBetween(near, await viewOn(phone)))).toBeLessThan(1);
+  });
+
+  it('shows a sign without a ring as from straight ahead', async () => {
+    // Seen from the side, its words and its edges aren't at a right angle
+    const plane = { ...near, down: [near.across[0] * 0.15, near.down[1]] as [number, number] };
+    const part = await viewOn(phoneOn([{ plane, symbol: null, rows: ['NO PARKING', '7 AM - 9 AM', 'MON-FRI'].map((text, i) => ({ text, v: i * 0.6 })), end: 1.8 }]));
+    expect(Math.abs(turnBetween(plane, part))).toBeLessThan(1);
+    const [u, v] = placeOn({ ...plane, x: 0, y: 0 }, ...part.down);
+    expect(Math.abs(u / v)).toBeLessThan(0.02);
   });
 
   it('is left out when it cannot be made', async () => {
