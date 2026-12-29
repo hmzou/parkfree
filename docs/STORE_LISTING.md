@@ -17,7 +17,7 @@ Everything the App Store and Google Play ask for, ready to paste.
 
 Stop circling the block. ParkFree colours the streets of Ottawa and Gatineau so you know where you can park at a glance:
 
-• Green — free parking now. Solid green curbs are mapped from the actual signs; lighter green streets follow the city's default rule (Ottawa: 3 hours on weekdays 7 am–7 pm, 6 hours on weekends and holidays; Gatineau: winter overnight ban).
+• Green — free parking now. Bright green curbs are mapped from the actual signs; faint, darker green streets follow the city's default rule (Ottawa: 3 hours on weekdays 7 am–7 pm, 6 hours on weekends and holidays; Gatineau: winter overnight ban).
 • Blue — paid parking, drawn on the right side of the street, with the hourly rate and maximum stay. It turns green when the meters are off.
 • Red — no parking.
 • Grey — nobody has checked: read the signs.
@@ -40,7 +40,7 @@ No account needed, no ads. Data from the City of Ottawa, the Ville de Gatineau a
 
 Arrêtez de tourner en rond. ParkFree colore les rues d'Ottawa et de Gatineau pour que vous sachiez d'un coup d'œil où stationner :
 
-• Vert — gratuit en ce moment. Le vert foncé suit les panneaux relevés sur place; le vert pâle suit la règle par défaut de la ville (Ottawa : 3 heures en semaine de 7 h à 19 h, 6 heures la fin de semaine et les jours fériés; Gatineau : interdiction hivernale de nuit).
+• Vert — gratuit en ce moment. Le vert vif suit les panneaux relevés sur place; le vert sombre, plus discret, suit la règle par défaut de la ville (Ottawa : 3 heures en semaine de 7 h à 19 h, 6 heures la fin de semaine et les jours fériés; Gatineau : interdiction hivernale de nuit).
 • Bleu — payant, du bon côté de la rue, avec le tarif et la durée maximale. La rue passe au vert quand les parcomètres sont inactifs.
 • Rouge — interdit.
 • Gris — personne n'a vérifié : lisez les panneaux.
