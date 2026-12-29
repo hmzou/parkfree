@@ -10,7 +10,7 @@ half-configured is ever shown to users.
 | Email + password | Firebase switch (step 1) | On in Firebase, code done |
 | Google | Firebase switch + 2 EAS variables (step 2) | On in Firebase, EAS variables set, Android upload key and iPhone app registered. Left: Play's own signing key after the first upload, then test on phones |
 | Microsoft | Azure app registration + Firebase switch + 1 EAS variable (step 3) | Code done |
-| Apple | Apple Developer membership (step 4) | Code done, iPhone only. On in Firebase, EAS variable set. Left: the membership and Apple's key |
+| Apple | Apple Developer membership (step 4) | Code done, iPhone only. On in Firebase, EAS variable set, membership active, App ID registered. Left: Apple's key in Firebase |
 
 Anonymous use keeps working without an account. Creating an account *links*
 the anonymous user, so parking history made before signing up is kept.

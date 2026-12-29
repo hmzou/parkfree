@@ -10,7 +10,8 @@ Everything the App Store and Google Play ask for, ready to paste.
 | Apple subtitle (≤30) | Free street parking near you | Stationnement de rue gratuit |
 | Play short description (≤80) | See where you can park for free in Ottawa — and until when. | Voyez où stationner gratuitement à Ottawa, et jusqu'à quand. |
 | Category | Navigation (Apple) / Maps & Navigation (Play) | |
-| Keywords, Apple (≤100) | parking,free parking,ottawa,gatineau,street parking,meter,park,car,winter ban,reminder | stationnement,gratuit,ottawa,gatineau,parcomètre,rue,voiture,hiver,rappel |
+| Keywords, Apple (≤100; words from the name and subtitle count already) | gatineau,hull,meter,sign,scanner,ticket,timer,reminder,snow,winter,ban,overnight,curb,map,car,spot | gatineau,hull,parcomètre,panneau,parking,hiver,neige,nuit,rappel,voiture,contravention,carte,place |
+| Apple promotional text (≤170, can change any time) | Winter is here. ParkFree warns you when a snow ban is likely and shows where you can park for free in Ottawa and Gatineau, and until when. | L'hiver est là. ParkFree vous avertit quand une interdiction est probable et montre où stationner gratuitement à Ottawa et à Gatineau, et jusqu'à quand. |
 
 ## Full description — English
 
@@ -21,7 +22,7 @@ Stop circling the block. ParkFree colours the streets of Ottawa and Gatineau so 
 • Red — no parking.
 • Grey — nobody has checked: read the signs.
 
-Confusing sign? Scan it. ParkFree recognizes the official Ontario and Quebec parking signs, explains them in plain words and tells you whether you can park now. The photo stays on your phone.
+Confusing sign? Scan it. ParkFree recognizes the official Ontario and Quebec parking signs, explains them in plain words and tells you whether you can park now.
 
 Open the app and it tells you the closest free street, how far it is and until when you can stay. Tap any street for a plain answer: "Free now · until 10:00 a.m."
 
@@ -44,7 +45,7 @@ Arrêtez de tourner en rond. ParkFree colore les rues d'Ottawa et de Gatineau po
 • Rouge — interdit.
 • Gris — personne n'a vérifié : lisez les panneaux.
 
-Un panneau difficile à comprendre? Photographiez-le. ParkFree reconnaît les panneaux officiels de l'Ontario et du Québec, les explique simplement et vous dit si vous pouvez stationner maintenant. La photo reste sur votre téléphone.
+Un panneau difficile à comprendre? Photographiez-le. ParkFree reconnaît les panneaux officiels de l'Ontario et du Québec, les explique simplement et vous dit si vous pouvez stationner maintenant.
 
 À l'ouverture, l'application vous indique la rue gratuite la plus proche, sa distance et jusqu'à quand vous pouvez rester. Touchez une rue pour une réponse claire : « Gratuit maintenant · jusqu'à 10 h ».
 
@@ -61,7 +62,7 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 ## URLs
 
 - Privacy policy: `https://github.com/hmzou/parkfree/blob/master/docs/privacy.md`. Its contact address, `parkfree.app@gmail.com`, is also the one under Store settings.
-- Support URL: the GitHub repository, or the same page.
+- Support URL: `https://github.com/hmzou/parkfree/blob/master/docs/support.md` (Apple wants a page with a way to write to you).
 
 ## Google Play — Data safety form
 
@@ -158,10 +159,10 @@ Use the app's own email address on both, never a personal one.
 
 The app is ready for every iPhone on iOS 16.4 or later (iPhone 8 and newer): permission questions in English and French, privacy file, icon, Sign in with Apple, account deletion in the app, and a layout checked from 320 to 440 points wide. The store version compiles. What is left needs the membership.
 
-1. **Join the Apple Developer Program** (US$99/year) at https://developer.apple.com/programs/enroll or in the Apple Developer app. It needs an Apple Account with two-factor authentication. An individual's legal name is shown as the seller on the App Store.
-2. **App ID:** Certificates, IDs & Profiles → `com.parkfree.app` with **Push Notifications** and **Sign in with Apple**. The first EAS build can create it.
+1. **Membership:** active since December 29, 2026, renewed every year. It is an individual one, so the App Store shows the owner's legal name as the seller. Only a registered company can show its own name; Apple can convert the membership later.
+2. **App ID:** done, `com.parkfree.app` with **Push Notifications** and **Sign in with Apple**.
 3. **Apple's key in Firebase**, so that deleting an account also ends its link with Apple: `docs/ACCOUNTS.md`, step 4.
-4. **App Store Connect → New app:** iPhone, English (Canada) with French (Canada) added, bundle ID `com.parkfree.app`, category Navigation, free, Canada only.
+4. **App Store Connect:** the page exists (Apple ID 6853824068): iPhone, English (Canada) and French (Canada), category Navigation, free, Canada only. Release is set to manual: an approved version waits until the owner releases it.
 5. **Build and upload:** `npx eas-cli build -p ios --profile production`, then `npx eas-cli submit -p ios`. The free plan covers 15 iPhone builds a month.
 6. **TestFlight:** add an outside group with a public link. Apple reviews the first build; after that anyone with the link can install it (up to 10,000 people, 90 days per build).
 7. **Store page:** texts and App Privacy from this document, age rating, screenshots.
