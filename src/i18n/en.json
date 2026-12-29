@@ -531,7 +531,7 @@
     "right": "That's right",
     "correct": "Correct it",
     "official": "Official sign %{code}: %{name}",
-    "officialSheet": "See it",
+    "officialSheet": "See\u00a0it",
     "here": "Counts for my spot",
     "hereHint": "Switch off the signs whose arrow points away from your car.",
     "noneHere": "No sign counts here, so these are the city's usual rules.",

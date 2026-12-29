@@ -199,21 +199,26 @@ function isLimit(text: string): boolean {
   return limit !== null && times.length === 0 && doubts.length === 0;
 }
 
-/** Every line of one sign, on its own sheet. `first` is what the whole photo showed there. */
-async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[], symbol: SignSymbol | null): Promise<SignLine[]> {
-  const look = async (from: Plane, radius: number): Promise<{ lines: SignLine[]; slope: number }> => {
+/** How far these lines run downhill on a sheet. A ring shows which way is up: words that run far from level under it are none. */
+function slopeOf(sheet: Plane, lines: PhotoLine[], hasRing: boolean): number {
+  const slopes = lines.map(line => slopeOn(sheet, line)).sort((a, b) => a - b);
+  const slope = slopes[Math.floor(slopes.length / 2)] ?? 0;
+  return hasRing && Math.abs(slope) > MOST_SLOPE ? 0 : slope;
+}
+
+/** What one sign says, on its own sheet, and its longer lines where they stand on the photo. `first` is what the whole photo showed there. */
+async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[], symbol: SignSymbol | null): Promise<{ words: SignLine[]; long: PhotoLine[] }> {
+  const look = async (from: Plane, radius: number): Promise<{ lines: SignLine[]; long: PhotoLine[] }> => {
     const part = partOf(from, area);
     const read = await eyes.text(longSide(area, radius), part) ?? [];
     const whole = read.filter(({ place: [x, y, ax, ay] }) => Math.min(x, x + ax) > EDGE && Math.max(x, x + ax) < 1 - EDGE && Math.min(y, y + ay) > 0);
     const long = whole.map(line => lineFrom(part, line)).filter(line => lineOn(from, line).width > 0.8);
-    const slopes = long.map(line => slopeOn(from, line)).sort((a, b) => a - b);
     const lines = whole.map(line => lineOn(sheet, lineFrom(part, line)));
-    const slope = slopes[Math.floor(slopes.length / 2)] ?? 0;
-    // A ring shows which way is up. Words that run far from level under it are none
-    return { lines: symbol ? withoutLetter(lines) : lines, slope: symbol && Math.abs(slope) > MOST_SLOPE ? 0 : slope };
+    return { lines: symbol ? withoutLetter(lines) : lines, long };
   };
   const near = await look(sheet, CLOSE);
-  const straight = turnedBy(sheet, near.slope);
+  const { long } = near;
+  const straight = turnedBy(sheet, slopeOf(sheet, long, symbol !== null));
   const print = await readPrint(eyes, straight, area, symbol !== null);
   const raised = print.raised.map(row => moved(row, straight, sheet));
   const isAt = (row: Box, line: Box) => middle(line).y > row.y - row.height * 0.1 && middle(line).y < row.y + row.height * 1.1;
@@ -231,14 +236,14 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
     if (there.length === 0 && !half) words.push({ ...row, text: '?', unsure: 'hours' });
     for (const line of there) if (/\d/.test(line.text) && !isLimit(line.text)) line.unsure = 'hours';
   }
-  if (!symbol) return words;
+  if (!symbol) return { words, long };
   const own = attached(words, [RING], 2.8, 1.3);
   // Print on the plate that no look could read
   for (const row of print.rows.map(box => moved(box, straight, sheet))) {
     const isNext = [RING, ...own].some(box => row.y - box.y - box.height < 0.9 && row.y > box.y + box.height * 0.5);
     if (isNext && !own.some(line => middle(row).y > line.y - 0.1 && middle(row).y < line.y + line.height + 0.1)) own.push({ ...row, text: '?', unsure: 'words' });
   }
-  return own;
+  return { words: own, long };
 }
 
 /** Hours with small raised minutes. The text is null where they're too blurred to tell. */
@@ -398,13 +403,16 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
   if (!sheet) return { lines: lines && [], symbols, view: null };
 
   const done: SignLine[] = [];
+  const long: PhotoLine[] = [];
   /** What was read on the post, from top to bottom on the common sheet */
   const taken: { top: number; bottom: number }[] = [];
   const readPlate = async (plane: Plane, area: Area, symbol: SignSymbol | null): Promise<void> => {
     const onPlate = lines!.map(line => ({ line, on: lineOn(plane, line) })).filter(({ on }) => isIn(area, on));
     // What sticks out isn't on the plate
     const first = onPlate.map(({ on }) => on).filter(({ x, width }) => x > area.left - 0.2 && x + width < area.right + 0.2);
-    let words = await readSign(eyes, plane, area, symbol ? withoutLetter(first) : first, symbol);
+    const sign = await readSign(eyes, plane, area, symbol ? withoutLetter(first) : first, symbol);
+    let { words } = sign;
+    long.push(...sign.long);
     // Around words without a ring, only what hangs together with them is on the plate
     if (!symbol) words = attached(words, words.filter(line => line.unsure || isSignLine(line)), 1.2, 1.7);
     const down = [...words].sort((a, b) => middle(a).y - middle(b).y);
@@ -510,5 +518,7 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
   const placed = symbols.map(symbol => ({ ...symbol, ...(symbol.plane ? moved(RING, symbol.plane, sheet) : boxOn(sheet, symbol)) }));
   // On a sign without words, the arrow is right below the ring
   const signs: Box[] = [...placed.filter(symbol => symbol.plane).map(ring => ({ ...ring, height: ring.height + 0.6 })), ...done];
-  return { lines: lines && done, symbols: placed, view: picture && signs.length > 0 ? viewOf(sheet, signs, picture) : null };
+  const level = turnedBy(sheet, slopeOf(sheet, long, rings.length > 0));
+  const view = picture && signs.length > 0 ? viewOf(level, rings.length > 0, signs.map(box => moved(box, sheet, level)), picture) : null;
+  return { lines: lines && done, symbols: placed, view };
 }
