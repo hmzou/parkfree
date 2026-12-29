@@ -14,3 +14,7 @@ dist/
 web-build/
 .env
 assets/data/osm-tiles/
+# Store files, pictures and notes on this computer: never part of the app, so a cloud build must not receive them
+/release/
+/.claude/
+.DS_Store
