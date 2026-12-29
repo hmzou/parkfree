@@ -17,7 +17,7 @@ Everything the App Store and Google Play ask for, ready to paste.
 
 Stop circling the block. ParkFree colours the streets of Ottawa and Gatineau so you know where you can park at a glance:
 
-• Green — free parking now. Solid green curbs are mapped from the actual signs; lighter green streets follow the city's default rule (Ottawa: 3 hours on weekdays 7 am–7 pm, 6 hours on weekends and holidays; Gatineau: winter overnight ban).
+• Green — free parking now. Bright green curbs are mapped from the actual signs; faint, darker green streets follow the city's default rule (Ottawa: 3 hours on weekdays 7 am–7 pm, 6 hours on weekends and holidays; Gatineau: winter overnight ban).
 • Blue — paid parking, drawn on the right side of the street, with the hourly rate and maximum stay. It turns green when the meters are off.
 • Red — no parking.
 • Grey — nobody has checked: read the signs.
@@ -40,7 +40,7 @@ No account needed, no ads. Data from the City of Ottawa, the Ville de Gatineau a
 
 Arrêtez de tourner en rond. ParkFree colore les rues d'Ottawa et de Gatineau pour que vous sachiez d'un coup d'œil où stationner :
 
-• Vert — gratuit en ce moment. Le vert foncé suit les panneaux relevés sur place; le vert pâle suit la règle par défaut de la ville (Ottawa : 3 heures en semaine de 7 h à 19 h, 6 heures la fin de semaine et les jours fériés; Gatineau : interdiction hivernale de nuit).
+• Vert — gratuit en ce moment. Le vert vif suit les panneaux relevés sur place; le vert sombre, plus discret, suit la règle par défaut de la ville (Ottawa : 3 heures en semaine de 7 h à 19 h, 6 heures la fin de semaine et les jours fériés; Gatineau : interdiction hivernale de nuit).
 • Bleu — payant, du bon côté de la rue, avec le tarif et la durée maximale. La rue passe au vert quand les parcomètres sont inactifs.
 • Rouge — interdit.
 • Gris — personne n'a vérifié : lisez les panneaux.
@@ -130,7 +130,9 @@ ParkFree's own part is also declared in the app (`IOS_COLLECTED` in `app.config.
 - iPhone Duo: required from April 2027, together with the iOS 27.1 SDK.
 - Android phone: 2–8 screenshots, 16:9 or 9:16, plus a 1024 × 500 feature graphic.
 
-Suggested shots: (1) the coloured street map, (2) a street card with "Free now · park until…", (3) the nearest-free-street card, (4) parked with the timer running, (5) the paid-parking card.
+On the App Store page since December 29, 2026, the same seven in English and French, in this order: (1) the street map with the nearest free street, (2) a scanned sign, (3) a free street's card, (4) "Stay for… 3 h", (5) parked with the timer running, (6) a paid street's card, (7) the official signs explained.
+
+They are real screens of the app on a simulated iPhone 17 (1206 × 2622), taken in Wellington West with the real time in the status bar. The scanned sign is drawn, not photographed. To take them again: build for the simulator with made-up Firebase settings, so nothing reaches the live database, and save them **without transparency**, which App Store Connect refuses.
 
 ## Logo and social pages
 
@@ -148,7 +150,7 @@ Use the app's own email address on both, never a personal one.
 ## Before release — things only the account owner can do
 
 1. **Google Play:** finish developer account setup (identity verification) in Play Console. New personal accounts must run a **closed test with at least 12 testers for 14 days** before they can publish to production.
-2. **Apple:** see [App Store, step by step](#app-store-step-by-step). It starts with a membership (US$99/year).
+2. **Apple:** the membership is active and the app's page is filled in; see [App Store, step by step](#app-store-step-by-step).
 3. **Expo:** Done: logged in as `hamzatheapp`; project `@hamzatheapp/parkfree`. The `.env` values are already EAS environment variables.
 4. **Mapbox:** no secret token needed; the SDK downloads without one.
 5. **EAS environment:** done, with the Google and Apple sign-in settings. Update them with `eas env:create --force` if a key changes.
@@ -163,8 +165,8 @@ The app is ready for every iPhone on iOS 16.4 or later (iPhone 8 and newer): per
 2. **App ID:** done, `com.parkfree.app` with **Push Notifications** and **Sign in with Apple**.
 3. **Apple's key in Firebase**, so that deleting an account also ends its link with Apple: `docs/ACCOUNTS.md`, step 4.
 4. **App Store Connect:** the page exists (Apple ID 6853824068): iPhone, English (Canada) and French (Canada), category Navigation, free, Canada only. Release is set to manual: an approved version waits until the owner releases it.
-5. **Build and upload:** `npx eas-cli build -p ios --profile production`, then `npx eas-cli submit -p ios`. The free plan covers 15 iPhone builds a month.
-6. **TestFlight:** add an outside group with a public link. Apple reviews the first build; after that anyone with the link can install it (up to 10,000 people, 90 days per build).
+5. **Build and upload:** on the Mac, with Xcode signed in to the account: `npx expo prebuild --platform ios --clean`, `pod install` in `ios/`, raise `CFBundleVersion` in `ios/ParkFree/Info.plist` (Apple refuses a number it has seen), then `npx eas-cli env:exec production "xcodebuild … archive"` and `xcodebuild -exportArchive` with the method `app-store-connect`. A space in the project's path breaks the "Bundle React Native code and images" step: quote the script's path there after every prebuild. Or in the cloud: `npx eas-cli build -p ios --profile production`, then `npx eas-cli submit -p ios` (the free plan covers 15 iPhone builds a month).
+6. **TestFlight:** two groups. *ParkFree owner* is internal: new builds reach the owner's iPhone at once, without a review. *ParkFree Testers* is external, with a public link: Apple reviews the first build, after that anyone with the link can install it (up to 10,000 people, 90 days per build).
 7. **Store page:** texts and App Privacy from this document, age rating, screenshots.
 8. **App Review information:** a test login (never a personal one) and these notes:
 
