@@ -1,6 +1,7 @@
 import { OTHER_SIDE } from '../scripts/curbs';
 import {
   fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets, openToCars,
+  withoutCrossovers,
 } from '../scripts/lib/streets';
 import { street } from './support/lines';
 
@@ -121,6 +122,30 @@ describe('streets closed to cars', () => {
   });
 });
 
+describe('crossovers of a divided road', () => {
+  const queen = { ...DEFAULT, road: 'rue Queen St.' };
+  // The cities draw every road from junction to junction
+  const half = (x: number) => [[-100, 0], [0, 100]].map(([from, to]) => street({ kind: 'unknown', road: 'rue Elgin St.' }, [x, from], [x, to]));
+
+  it('are left out, because they are the inside of a junction', () => {
+    const blocks = [street(queen, [-150, 0], [0, 0]), street(queen, [25, 0], [180, 0])];
+    const crossover = street(queen, [0, 0], [25, 0]);
+    expect(withoutCrossovers([...half(0), ...half(25), ...blocks, crossover])).toEqual([...half(0), ...half(25), ...blocks]);
+  });
+
+  it('are neither short blocks between two streets nor crescents, and permit signs allow parking', () => {
+    const roads = [
+      ...half(0),
+      ...half(25),
+      street({ ...queen, permit: 'Centretown' }, [0, 0], [25, 0]),
+      street({ kind: 'unknown', road: 'rue Metcalfe St.' }, [-20, 0], [-20, 90]),
+      street(queen, [-20, 0], [0, 0]),
+      street({ ...DEFAULT, road: 'crois. Elgin Cres.' }, [0, 0], [-40, 50], [0, 100]),
+    ];
+    expect(withoutCrossovers(roads)).toEqual(roads);
+  });
+});
+
 describe('blocks without meters', () => {
   const queen = { ...DEFAULT, road: 'rue Queen St.' };
   const meters = street({ kind: 'paid', curb: 1, road: 'rue Queen St.' }, [10, 6], [60, 6]);
@@ -145,6 +170,14 @@ describe('blocks without meters', () => {
     expect(answer(street(queen, [80, 0], [480, 0]), meters)).toEqual(queen);
     const permit = { ...queen, permit: 'Centretown' };
     expect(answer(street(permit, [80, 0], [230, 0]), meters)).toEqual(permit);
+  });
+
+  it('are not free by default where every block has signs, except with permits', () => {
+    const block = street(queen, [500, 0], [600, 0]);
+    const permit = street({ ...queen, permit: 'Lowertown' }, [500, 0], [600, 0]);
+    const everywhere = () => true;
+    expect(describeAll(onePerCurb([], [block], [], everywhere))).toEqual([unchecked]);
+    expect(onePerCurb([], [permit], [], everywhere)).toEqual([permit]);
   });
 
   it('keep the answer of somebody who read the signs', () => {
