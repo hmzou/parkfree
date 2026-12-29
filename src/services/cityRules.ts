@@ -77,14 +77,14 @@ export function ottawaLimitMinutes(day: Date): number {
  * day's 7:00–19:00 window is counted on its own, so parking at 17:00 on a
  * weekday runs into the next morning's window.
  */
-export function ottawaDefaultLeaveBy(start: Date): Date {
+export function ottawaDefaultLeaveBy(start: Date, limitMinutes = ottawaLimitMinutes): Date {
   for (let offset = 0; offset < 3; offset++) {
     const day = addDays(start, offset);
     const windowStart = atHour(day, OTTAWA_LIMIT_START_HOUR);
     const windowEnd = atHour(day, OTTAWA_LIMIT_END_HOUR);
     const from = start > windowStart ? start : windowStart;
     if (from >= windowEnd) continue;
-    const deadline = addMinutes(from, ottawaLimitMinutes(day));
+    const deadline = addMinutes(from, limitMinutes(day));
     if (deadline <= windowEnd) return deadline;
   }
   // Every window is longer than its limit, so the loop always returns.

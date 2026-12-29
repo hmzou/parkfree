@@ -8,7 +8,7 @@ import { formatDistance } from '../i18n/distance';
 import { spotTypeName } from '../i18n/places';
 import { formatDuration } from '../i18n/time';
 import { NearestStreet, streetsForStay } from '../services/nearestStreet';
-import { findSpotsForStay, restsOnDefault, RuleContext, StreetProps, streetVerdict } from '../services/parkingRules';
+import { findSpotsForStay, restsOnDefault, RuleContext, StreetProps, streetVerdict, StreetVerdict } from '../services/parkingRules';
 import { verdictShort } from '../services/verdictText';
 import { streetName } from './ResultCards';
 import { cardStyles, Chip, CloseButton, COLORS } from './ui';
@@ -24,6 +24,12 @@ interface Choice {
   /** Someone checked the signs or the City's records, as opposed to the default rule */
   checked: boolean;
   select: () => void;
+}
+
+/** "free until 3:40 p.m. · Check the signs" */
+function answer(verdict: StreetVerdict | undefined, checked: boolean, now: Date): string {
+  const saysSo = checked || verdict?.limitOnSign;
+  return [verdict && verdictShort(verdict, now), !saysSo && t('stay.checkSigns')].filter(Boolean).join(' · ');
 }
 
 interface Props {
@@ -48,18 +54,21 @@ export const StayFinder: React.FC<Props> = ({
 
   const choices = useMemo((): Choice[] => {
     if (!visible || stayMinutes === null) return [];
-    const fromStreets = streetsForStay(streets, origin, stayMinutes, now, context).map((street, i): Choice => ({
-      key: `street-${i}`,
-      title: streetName(street),
-      detail: verdictShort(streetVerdict(street.properties as StreetProps, now, context), now),
-      distanceMeters: street.distanceMeters,
-      checked: !restsOnDefault(street.properties),
-      select: () => onSelectStreet(street),
-    }));
+    const fromStreets = streetsForStay(streets, origin, stayMinutes, now, context).map((street, i): Choice => {
+      const checked = !restsOnDefault(street.properties);
+      return {
+        key: `street-${i}`,
+        title: streetName(street),
+        detail: answer(streetVerdict(street.properties as StreetProps, now, context), checked, now),
+        distanceMeters: street.distanceMeters,
+        checked,
+        select: () => onSelectStreet(street),
+      };
+    });
     const fromSpots = findSpotsForStay(spots, origin, stayMinutes, now).map(({ spot, distanceMeters, confirmed }): Choice => ({
       key: spot.id,
       title: spotTypeName(spot.type),
-      detail: spot.rule ? verdictShort(spot.rule, now) : '',
+      detail: answer(spot.rule, confirmed, now),
       distanceMeters,
       checked: confirmed,
       select: () => onSelectSpot(spot),
@@ -69,10 +78,12 @@ export const StayFinder: React.FC<Props> = ({
       .slice(0, RESULTS);
   }, [visible, spots, streets, origin, stayMinutes, now, context, onSelectSpot, onSelectStreet]);
 
+  const aboveHomeBar = { paddingBottom: insets.bottom + 20 };
+
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable accessibilityRole="button" style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
+      <View style={[styles.sheet, stayMinutes === null ? aboveHomeBar : styles.scrolls]}>
         <View style={cardStyles.header}>
           <Text style={[cardStyles.title, cardStyles.grow]} accessibilityRole="header">{t('stay.title')}</Text>
           <CloseButton onPress={onClose} />
@@ -90,7 +101,7 @@ export const StayFinder: React.FC<Props> = ({
         </View>
 
         {stayMinutes !== null && (
-          <ScrollView style={styles.results} contentContainerStyle={styles.resultsContent}>
+          <ScrollView style={styles.results} contentContainerStyle={[styles.resultsContent, aboveHomeBar]}>
             <Text style={cardStyles.subtitle}>{t('stay.results', { duration: formatDuration(stayMinutes) })}</Text>
             {choices.length === 0 && <Text style={cardStyles.line}>{t('stay.none')}</Text>}
             {choices.map(choice => (
@@ -109,8 +120,7 @@ export const StayFinder: React.FC<Props> = ({
                 <View style={cardStyles.grow}>
                   <Text style={styles.rowTitle}>{choice.title}</Text>
                   <Text style={cardStyles.subtitle}>
-                    {[formatDistance(choice.distanceMeters), choice.detail, choice.checked ? '' : t('stay.checkSigns')]
-                      .filter(Boolean).join(' · ')}
+                    {[formatDistance(choice.distanceMeters), choice.detail].filter(Boolean).join(' · ')}
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={COLORS.textDim} />
@@ -135,6 +145,10 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 16,
     maxHeight: '70%',
+  },
+  // The list goes on behind the home bar
+  scrolls: {
+    paddingBottom: 0,
   },
   options: {
     flexDirection: 'row',

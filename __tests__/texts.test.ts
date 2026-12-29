@@ -75,6 +75,10 @@ describe('wording', () => {
     expect(verdictHeadline(streetVerdict(meter, noon), noon)).toMatch(/^Pay the meter · until 2:00/);
     expect(verdictNotes(streetVerdict(meter, noon), noon)[0]).toMatch(/^Meters run until 5:30/);
     expect(verdictShort(streetVerdict(meter, evening), evening)).toMatch(/^free until tomorrow 8:30/);
+    // A time would be a guess where only the sign knows the limit
+    const permit = streetVerdict({ kind: 'street', city: 'Ottawa', permit: 'Glebe' }, noon);
+    expect(verdictHeadline(permit, noon)).toBe('Free now · the sign sets the limit');
+    expect(verdictShort(permit, noon)).toBe('free, limit on the sign');
     setLocale('fr');
     expect(verdictHeadline(streetVerdict({ kind: 'noParking' }, noon), noon)).toBe('Stationnement interdit');
     expect(verdictShort(streetVerdict(meter, noon), noon)).toMatch(/^payant, jusqu’à 14/);

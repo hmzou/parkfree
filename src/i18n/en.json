@@ -59,7 +59,7 @@
     "meterOffUntil": "Meters are off until %{time}. Signs and street limits still apply.",
     "rushHour": "Meters are off for rush hour. Stopping is often banned here at this time, so read the signs.",
     "free15": "15 minutes maximum.",
-    "permitZone": "Permit area: signs usually set a shorter limit for visitors. Read the sign.",
+    "permitZone": "The sign says how long visitors can stay. Only permit holders may stay longer.",
     "permitOnly": "The sign reserves this curb for permit holders."
   },
   "time": {
@@ -109,6 +109,7 @@
     "mappedFreeDetail": "Parking allowed on this side of the street, as mapped from the signs by OpenStreetMap contributors.",
     "mappedNoDetail": "No parking on this side of the street, as mapped from the signs by OpenStreetMap contributors.",
     "defaultBasis": "We haven't checked this block's signs yet: this is the city's default rule. A posted sign always wins.",
+    "permitBasis": "We haven't checked this block's signs yet: read them before you leave your car.",
     "sourceOsm": "Source: OpenStreetMap contributors",
     "sourceGatineau": "Source: Ville de Gatineau open data",
     "signSays": "Sign says: %{note}",
@@ -124,6 +125,7 @@
     "takenDetail": "A ParkFree driver parked here recently.",
     "otherLimit": "The sign says something else?",
     "signLimit": "Limit on the sign:",
+    "signLimitUnread": "Until you choose, we count on 1 h by day.",
     "oneReport": "Reported by one driver and not confirmed by anyone else yet.",
     "varies": "Depends on the date or time",
     "variesDetail": "The sign here has rules for certain dates or hours, and the map data doesn't say exactly which. Read it before you park.",
@@ -286,7 +288,7 @@
     "positionMap": "Point tapped on the map",
     "ruleShown": "Rule shown by the app",
     "allowedUntil": "Allowed until",
-    "postedLimit": "Posted limit (mapped)",
+    "postedLimit": "Posted limit",
     "ruleSource": "Where the rule came from",
     "dataAsOf": "Map data as of",
     "withinLimit": "Left before the limit",
@@ -401,6 +403,7 @@
   "verdict": {
     "freeUntil": "Free now · until %{time}",
     "freeNoLimit": "Free now · no time limit",
+    "freeSignLimit": "Free now · the sign sets the limit",
     "payUntil": "Pay the meter · until %{time} at most",
     "pay": "Pay the meter",
     "bannedUntil": "No parking now · allowed again from %{time}",
@@ -409,6 +412,7 @@
     "short": {
       "freeUntil": "free until %{time}",
       "freeNoLimit": "free, no time limit",
+      "freeSignLimit": "free, limit on the sign",
       "payUntil": "paid, until %{time} at most",
       "pay": "paid",
       "bannedUntil": "no parking until %{time}",

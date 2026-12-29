@@ -35,7 +35,7 @@ const LEVEL_COLOR: Record<RuleLevel, string> = {
 };
 
 /** Where the answer comes from: someone who read the signs, or the city's default rule. */
-function basisLines(info: OverlayInfo): string[] {
+function basisLines(info: OverlayInfo, limitOnSign = false): string[] {
   if (info.basis === 'ambassador') {
     const lines = (decodeSign(info.sign) ?? []).map(plate => t('overlay.signSays', { note: describePlate(plate) }));
     lines.push(info.reportedAt
@@ -47,6 +47,7 @@ function basisLines(info: OverlayInfo): string[] {
     return lines;
   }
   if (info.basis === 'osm') return [t(info.kind === 'noParking' ? 'overlay.mappedNoDetail' : 'overlay.mappedFreeDetail')];
+  if (limitOnSign) return [t('overlay.permitBasis')];
   if (info.basis === 'default' || info.basis === 'permit') {
     return info.city === 'Gatineau'
       ? [t('overlay.gatineauDefaultDetail'), t('overlay.defaultBasis')]
@@ -103,7 +104,7 @@ function describeStreet(info: OverlayInfo, verdict: StreetVerdict, now: Date): D
     lines.push(t('overlay.permit', { area: (getLocale() === 'fr' ? info.permitFr : null) ?? info.permit }));
   }
   if (info.kind === 'noParking' && !info.basis) lines.push(t('overlay.streetNoDetail'));
-  return { title: streetTitle(info), color, icon, headline: verdictHeadline(verdict, now), lines: [...lines, ...basisLines(info)] };
+  return { title: streetTitle(info), color, icon, headline: verdictHeadline(verdict, now), lines: [...lines, ...basisLines(info, verdict.limitOnSign)] };
 }
 
 function describeOther(info: OverlayInfo, now: Date): Description {
@@ -186,6 +187,7 @@ export const OverlayInfoCard: React.FC<Props> = ({
       permit: null,
     };
   const verdict = streetVerdict(asRead, now, context);
+  const asksLimit = pickingLimit || info.kind === 'unknown' || !!streetVerdict(info, now, context).limitOnSign;
   const { title, color, headline, icon, lines } = isStreet
     ? describeStreet(signLimit === null ? info : asRead, verdict, now)
     : describeOther(info, now);
@@ -233,17 +235,7 @@ export const OverlayInfoCard: React.FC<Props> = ({
         {lines.map(line => <Text key={line} style={styles.line}>{line}</Text>)}
       </ScrollView>
 
-      {canPark && (
-        <Button
-          label={t('actions.parkHere')}
-          icon="car"
-          kind="solid"
-          color={isFree(verdict) ? MAP_COLORS.streetFree : RULE_TONE[verdict.level].color}
-          onPress={() => onParkHere?.(verdict, asRead)}
-        />
-      )}
-
-      {canPickLimit && (pickingLimit || info.kind === 'unknown' ? (
+      {canPickLimit && asksLimit && (
         <View style={styles.chipRow}>
           <Text style={styles.line}>{t('overlay.signLimit')}</Text>
           {SIGN_LIMITS.map(minutes => {
@@ -261,12 +253,25 @@ export const OverlayInfoCard: React.FC<Props> = ({
               </TouchableOpacity>
             );
           })}
+          {verdict.limitOnSign && <Text style={styles.line}>{t('overlay.signLimitUnread')}</Text>}
         </View>
-      ) : (
+      )}
+
+      {canPark && (
+        <Button
+          label={t('actions.parkHere')}
+          icon="car"
+          kind="solid"
+          color={isFree(verdict) ? MAP_COLORS.streetFree : RULE_TONE[verdict.level].color}
+          onPress={() => onParkHere?.(verdict, asRead)}
+        />
+      )}
+
+      {canPickLimit && !asksLimit && (
         <TouchableOpacity onPress={() => setPickingLimit(true)} hitSlop={8} accessibilityRole="button">
           <Text style={styles.link}>{t('overlay.otherLimit')}</Text>
         </TouchableOpacity>
-      ))}
+      )}
 
       {(onDirections || (isStreet && onScanSign)) && (
         <ButtonRow>

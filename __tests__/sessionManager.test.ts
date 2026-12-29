@@ -1,5 +1,5 @@
 import { NewParking, SessionManager, SessionServer, SessionStore } from '../src/services/sessionManager';
-import type { ParkingSession } from '../src/types';
+import type { ParkingRecord, ParkingSession } from '../src/types';
 
 const START = new Date(2026, 11, 23, 10, 0);
 const PARKING: NewParking = {
@@ -10,6 +10,11 @@ const PARKING: NewParking = {
   spotType: 'street',
   spotCity: 'Ottawa',
   label: 'Glebe Ave · Ottawa',
+};
+
+const RECORD: ParkingRecord = {
+  road: 'Glebe Ave', city: 'Ottawa', kind: 'street', basis: 'default', verdict: '',
+  leaveBy: PARKING.leaveBy!.toISOString(), maxstay: null, positionSource: 'map', accuracyMeters: null, dataAsOf: null, locale: 'en',
 };
 
 const refused = () => Object.assign(new Error('refused'), { code: 'permission-denied' });
@@ -111,6 +116,17 @@ describe('with a connection', () => {
     await manager.end();
     await manager.sync();
     expect(server.sessions.get(id)?.hitLimit).toBe(true);
+  });
+
+  it('goes by the limit the driver was shown, not by their countdown', async () => {
+    const { manager, server, after } = setUp();
+    const record = { ...RECORD, leaveBy: null };
+    const { id } = await manager.start({ ...PARKING, record });
+    await manager.sync();
+    after(181);
+    await manager.end();
+    await manager.sync();
+    expect(server.sessions.get(id)?.hitLimit).toBe(false);
   });
 
   it('ends the first session when the car is parked somewhere else', async () => {

@@ -69,7 +69,7 @@ export interface ParkingRecord {
   basis: string;
   /** The verdict line the user saw, in their language at the time */
   verdict: string;
-  /** Latest time the app said the car could stay, ISO 8601; null = no limit */
+  /** Latest time the app said the car could stay, ISO 8601; null = no limit, or one only the sign knows */
   leaveBy: string | null;
   /** Posted limit, if mapped */
   maxstay: string | null;

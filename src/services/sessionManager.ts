@@ -114,11 +114,13 @@ export class SessionManager {
     const session = this.active;
     if (!session) return;
     const endTime = this.clock();
+    // The limit the driver was shown: their own countdown may end before or after it
+    const limit = session.record ? session.record.leaveBy : session.leaveBy;
     const ended: ParkingSession = {
       ...session,
       endTime,
       active: false,
-      hitLimit: !!session.leaveBy && endTime > session.leaveBy,
+      hitLimit: !!limit && endTime > new Date(limit),
     };
     await this.store.saveEnded([...await this.store.loadEnded(), ended]);
     await this.setActive(null);
