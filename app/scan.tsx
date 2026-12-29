@@ -160,7 +160,7 @@ export default function ScanScreen() {
   const question = unclear.some(isTooFar) ? 'closer' : unclear.some(plate => ruleOf(plate) === null) ? 'pick' : 'check';
   return (
     <>
-      <ScrollScreen contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
+      <ScrollScreen sheet contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
         <View style={styles.header}>
           <Text style={styles.title} accessibilityRole="header">{t('scan.title')}</Text>
           <CloseButton onPress={close} />

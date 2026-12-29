@@ -163,7 +163,7 @@ export default function AccountScreen() {
   if (account) {
     const usesPassword = account.providers.includes('password');
     return (
-      <ScrollScreen contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
+      <ScrollScreen sheet contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
         {header}
         <View style={styles.card}>
           <View style={styles.avatar}>
@@ -349,7 +349,7 @@ export default function AccountScreen() {
   const switchMode = (m: Mode) => { setMode(m); setError(null); setInfo(null); };
 
   return (
-    <ScrollScreen contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
+    <ScrollScreen sheet contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
       {header}
 
       {mode === 'start' && (

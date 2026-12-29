@@ -1,8 +1,8 @@
 /** Buttons and cards shared by everything that opens over the map. */
 import React, { useRef } from 'react';
 import {
-  KeyboardAvoidingView, LayoutChangeEvent, ScrollView, ScrollViewProps, StyleProp, StyleSheet, Text, TouchableOpacity,
-  useWindowDimensions, View, ViewStyle,
+  KeyboardAvoidingView, LayoutChangeEvent, Platform, ScrollView, ScrollViewProps, StyleProp, StyleSheet, Text,
+  TouchableOpacity, useWindowDimensions, View, ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -94,19 +94,32 @@ export const CloseButton: React.FC<{ onPress: () => void; label?: string }> = ({
   </TouchableOpacity>
 );
 
+interface KeyboardSafeProps {
+  style?: StyleProp<ViewStyle>;
+  /** How far below the top of the screen it starts */
+  offset?: number;
+  children: React.ReactNode;
+}
+
 /**
  * Fills the screen and keeps a form above the keyboard. Android needs it as much as iOS:
  * the app draws behind the system bars, so its window doesn't shrink for the keyboard.
  */
-export const KeyboardSafe: React.FC<{ style?: StyleProp<ViewStyle>; children: React.ReactNode }> = ({ style, children }) => (
-  <KeyboardAvoidingView style={[styles.fill, style]} behavior="padding">{children}</KeyboardAvoidingView>
+export const KeyboardSafe: React.FC<KeyboardSafeProps> = ({ style, offset = 0, children }) => (
+  <KeyboardAvoidingView style={[styles.fill, style]} behavior="padding" keyboardVerticalOffset={offset}>
+    {children}
+  </KeyboardAvoidingView>
 );
 
-/** A whole screen that scrolls, without its text sliding under the clock. */
-export const ScrollScreen: React.FC<ScrollViewProps> = props => {
+/**
+ * A whole screen that scrolls, without its text sliding under the clock. A `sheet` opens
+ * over the screen before it: below the clock on iPhone, behind it on Android.
+ */
+export const ScrollScreen: React.FC<ScrollViewProps & { sheet?: boolean }> = ({ sheet = false, ...props }) => {
   const { top } = useSafeAreaInsets();
+  const belowClock = sheet && Platform.OS === 'ios';
   return (
-    <KeyboardSafe style={[styles.screen, { paddingTop: top }]}>
+    <KeyboardSafe style={[styles.screen, { paddingTop: belowClock ? 0 : top }]} offset={belowClock ? top : 0}>
       <ScrollView keyboardShouldPersistTaps="handled" {...props} />
     </KeyboardSafe>
   );
