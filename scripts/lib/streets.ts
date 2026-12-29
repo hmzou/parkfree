@@ -4,8 +4,10 @@
  * sources cover the same block only the better one is kept.
  */
 import { OTHER_SIDE } from '../curbs';
-import { compactLine, coveredShare, coveringSource, lineParts, segmentIndex, toLineGeometry } from './geometry';
-import { sameRoad } from './roadNames';
+import {
+  compactLine, coveredShare, coveringSource, lineParts, NearestSource, samplePoints, segmentIndex, toLineGeometry,
+} from './geometry';
+import { roadKey, sameRoad } from './roadNames';
 
 type Street = GeoJSON.Feature;
 type Properties = Record<string, string | number>;
@@ -31,6 +33,23 @@ export function nameFromRoads(streets: Street[], roads: Street[]): Street[] {
     const official = props(coveringSource(street, near, metres, HALF) ?? street).road;
     if (!official || official === road || (road && !sameRoad(road, official))) return street;
     return withProps(street, { ...props(street), road: official });
+  });
+}
+
+// ─── Closed streets ───────────────────────────────────────────────────────────
+
+/**
+ * The cities' lists still have pedestrian malls, private roads and roads that
+ * were closed. Only a closed road of the same name counts: a square or a path
+ * beside a street says nothing about it. A bus road that already says no
+ * parking stays: that is still true.
+ */
+export function openToCars(roads: Street[], closed: Street[]): Street[] {
+  const near = segmentIndex(closed);
+  return roads.filter(road => {
+    if (props(road).kind === 'noParking') return true;
+    const source = coveringSource(road, near, SAME_ROAD_METRES, HALF);
+    return !source || !sameRoad(props(road).road, props(source).road);
   });
 }
 
@@ -103,6 +122,38 @@ export function fillOtherSides(curbs: Street[], roads: Street[]): Street[] {
   });
 }
 
+/** About one block, so the streets on both sides count */
+const AMONG_METERS_METRES = 120;
+
+/**
+ * Among meters, a block without any has signs against parking rather than no
+ * signs at all. Grey until somebody checks, instead of free by default. Meters
+ * of its own street are enough; one other street with meters is not, because
+ * most side streets of a shopping street are homes.
+ */
+function uncheckedAmongMeters(streets: Street[]): Street[] {
+  const meters = new Map<string, Street[]>();
+  for (const street of streets) {
+    const { kind, road } = props(street);
+    if (kind === 'paid') meters.set(roadKey(road), [...(meters.get(roadKey(road)) ?? []), street]);
+  }
+  const anyMeter = segmentIndex([...meters.values()].flat());
+  const byRoad = [...meters].map(([road, blocks]): [string, NearestSource] => [road, segmentIndex(blocks)]);
+  const amongMeters = (point: number[], own: string) => {
+    if (!anyMeter(point, AMONG_METERS_METRES)) return false;
+    const roads = byRoad.filter(([, near]) => near(point, AMONG_METERS_METRES)).map(([road]) => road);
+    return roads.length > 1 || (own !== '' && roads.includes(own));
+  };
+  return streets.map(street => {
+    const { basis, ...own } = props(street);
+    // Where the City gives permits, the signs do allow parking for a while
+    if (own.kind !== 'street' || basis !== 'default' || own.permit) return street;
+    const points = lineParts(street.geometry).flatMap(samplePoints);
+    const among = points.filter(point => amongMeters(point, roadKey(own.road))).length;
+    return among < points.length * HALF ? street : withProps(street, { ...own, kind: 'unknown' });
+  });
+}
+
 /** `curbs` come from people who read the signs, `roads` from a city-wide default. */
 export function onePerCurb(curbs: Street[], roads: Street[], city: Street[]): Street[] {
   const isCurb = ({ curb }: Properties) => curb !== undefined;
@@ -122,7 +173,7 @@ export function onePerCurb(curbs: Street[], roads: Street[], city: Street[]): St
   );
   // A road nobody checked stays out of the way of any answer
   return withoutCovered(
-    streets,
+    uncheckedAmongMeters(streets),
     own => own.kind === 'unknown' && !isCurb(own),
     own => own.kind !== 'unknown' || isCurb(own),
     SAME_ROAD_METRES,

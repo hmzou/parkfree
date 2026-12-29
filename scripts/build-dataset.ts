@@ -14,16 +14,16 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatasetSpot, ParkFreeDataset, Place } from '../src/services/dataset';
 import { packDataset, unpackDataset } from '../src/services/datasetCodec';
-import { curbFeatures, OsmWay, OTHER_SIDE } from './curbs';
+import { curbFeatures, isClosedToCars, OsmWay, OTHER_SIDE } from './curbs';
 import { fetchJson, fetchLayer, LayerQuery } from './lib/arcgis';
-import { lineParts, segmentIndex, toLineGeometry } from './lib/geometry';
+import { coveringSource, lineParts, segmentIndex, toLineGeometry } from './lib/geometry';
 import { bigDrops, summarize } from './lib/guard';
 import { hoursForLine, Machine, readMachines } from './lib/meterHours';
-import { neverParking, RoadFinder, roadFinder, signName } from './lib/roadNames';
+import { neverParking, RoadFinder, roadFinder, roadKey, signName } from './lib/roadNames';
 import { parseOverpassElements, REGION_BBOX, runOverpassQuery } from './lib/overpass';
 import { buildPlacesQuery, parsePlaces } from './lib/places';
 import {
-  fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets,
+  fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets, openToCars,
 } from './lib/streets';
 import { contains, fetchParkingTiles } from './lib/tiles';
 
@@ -241,6 +241,34 @@ async function fetchCurbs(roads: Feature[]): Promise<Feature[]> {
   });
 }
 
+const ROAD_CLASSES = '^(primary|secondary|tertiary|unclassified|residential|living_street|road)$';
+
+/** Streets the cities list although no car may use them. */
+async function fetchClosedRoads(): Promise<Feature[]> {
+  const { south, west, north, east } = REGION_BBOX;
+  const box = `(${south},${west},${north},${east})`;
+  const ways = await runOverpassQuery(
+    `[out:json][timeout:90];(way${box}[highway=pedestrian][name];`
+    + `way${box}[highway~"${ROAD_CLASSES}"][name][~"^(access|vehicle|motor_vehicle|motorcar)$"~"^(no|private)$"];);out tags geom;`,
+  ) as unknown as OsmWay[];
+  return ways.flatMap(({ tags = {}, geometry = [] }) => {
+    const line = geometry.map(({ lon, lat }) => [lon, lat]);
+    const ring = line.length > 2 && String(line[0]) === String(line[line.length - 1]);
+    if (line.length < 2 || ring || !isClosedToCars(tags)) return [];
+    return [{ type: 'Feature', geometry: toLineGeometry([line]), properties: { road: tags.name } }];
+  });
+}
+
+/** Without OpenStreetMap: the roads the last map has. */
+function previouslyOpen(previous: ParkFreeDataset, roads: Feature[]): Feature[] {
+  const near = segmentIndex(previous.overlays.features);
+  return roads.filter(road => {
+    // Meters stand at the curb, up to 20 m from the middle of a wide road
+    const line = coveringSource(road, near, 20, 0.5);
+    return line && roadKey(line.properties?.road) === roadKey(road.properties?.road);
+  });
+}
+
 /** The mapped curbs of the last map, one line each and without what this script adds to them. */
 function previousCurbs(previous: ParkFreeDataset): Feature[] {
   return previous.overlays.features
@@ -319,12 +347,19 @@ async function main() {
   const curbs = fillOtherSides(named, roads);
   console.log(`Mapped curbs: ${mapped.length}, on public streets: ${curbs.length}`);
 
+  const openRoads = await orPrevious(
+    'open roads',
+    async () => openToCars(roads, await fetchClosedRoads()),
+    previous ? previouslyOpen(previous, roads) : undefined,
+  );
+  console.log(`Roads closed to cars: ${roads.length - openRoads.length} of ${roads.length}`);
+
   const city = nameFromRoads([
     ...paidBlocks(ottawa.paid, readMachines(ottawa.machines), findRoad),
     ...label(ottawa.free15, { kind: 'free15' }),
   ], roads);
   const streets = markBanExempt(
-    onePerCurb(markPermitAreas(curbs, ottawa.permitRoads), markPermitAreas(roads, ottawa.permitRoads), city),
+    onePerCurb(markPermitAreas(curbs, ottawa.permitRoads), markPermitAreas(openRoads, ottawa.permitRoads), city),
     ottawa.banExempt,
   );
 

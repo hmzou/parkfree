@@ -109,6 +109,14 @@ export function isPublicStreet(tags: Record<string, string>): boolean {
   return tags.highway !== 'service' || (!!tags.name && !tags.service);
 }
 
+/** Pedestrian malls, and roads whose sign says private or no entry. A square beside a road closes nothing. */
+export function isClosedToCars(tags: Record<string, string>): boolean {
+  if (tags.area === 'yes') return false;
+  // The most exact tag counts: a bus street has access=no and may still have motorcar=yes
+  const cars = tags.motorcar ?? tags.motor_vehicle ?? tags.vehicle ?? tags.access;
+  return tags.highway === 'pedestrian' || cars === 'no' || cars === 'private';
+}
+
 /** Mapbox `line-offset` is positive to the right of the drawing direction. */
 const SIDE_OFFSET: Record<'left' | 'right', number> = { left: -1, right: 1 };
 

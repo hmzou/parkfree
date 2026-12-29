@@ -71,10 +71,12 @@ export function segmentIndex(features: GeoJSON.Feature[]): NearestSource {
   }
   return (p, metres) => {
     const cx = Math.floor(p[0] / GRID_DEG), cy = Math.floor(p[1] / GRID_DEG);
+    const reachX = Math.ceil(metres / (GRID_DEG * 111_320 * Math.cos((p[1] * Math.PI) / 180)));
+    const reachY = Math.ceil(metres / (GRID_DEG * 110_540));
     let best: GeoJSON.Feature | null = null;
     let bestDistance = metres;
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -reachX; dx <= reachX; dx++) {
+      for (let dy = -reachY; dy <= reachY; dy++) {
         for (const [a, b, feature] of grid.get(`${cx + dx}:${cy + dy}`) ?? []) {
           const d = pointToSegmentMetres(p, a, b);
           if (d < bestDistance) { best = feature; bestDistance = d; }

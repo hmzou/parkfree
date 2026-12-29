@@ -1,6 +1,6 @@
 import { OTHER_SIDE } from '../scripts/curbs';
 import {
-  fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets,
+  fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets, openToCars,
 } from '../scripts/lib/streets';
 import { street } from './support/lines';
 
@@ -94,6 +94,62 @@ describe('one answer per curb', () => {
     const roads = [street(UNCHECKED, [0, 0], [200, 0]), street(UNCHECKED, [200, 0], [400, 0])];
     const curbs = [street({ kind: 'noParking', basis: 'osm', curb: 1 }, [0, 0], [200, 0])];
     expect(describeAll(onePerCurb(curbs, roads, []))).toEqual([UNCHECKED, curbs[0].properties]);
+  });
+});
+
+describe('streets closed to cars', () => {
+  const mall = street({ road: 'Sparks Street' }, [0, 0], [200, 0]);
+
+  it('leaves out a street that is a pedestrian mall or private road today', () => {
+    const open = openToCars([
+      street({ ...DEFAULT, road: 'rue Sparks St.' }, [0, 3], [200, 3]),
+      // The same street goes on for cars
+      street({ ...DEFAULT, road: 'rue Sparks St.' }, [200, 3], [500, 3]),
+    ], [mall]);
+    expect(open).toHaveLength(1);
+    expect(open[0].geometry).toEqual(street({}, [200, 3], [500, 3]).geometry);
+  });
+
+  it('keeps a street that only runs beside a closed one, or has no name', () => {
+    const roads = [street({ ...DEFAULT, road: 'rue Queen St.' }, [0, 8], [200, 8]), street(DEFAULT, [0, 2], [200, 2])];
+    expect(openToCars(roads, [mall])).toEqual(roads);
+  });
+
+  it('keeps the no-parking line of a bus road', () => {
+    const lyon = street({ kind: 'noParking', city: 'Ottawa', road: 'rue Lyon St. N.' }, [0, 3], [200, 3]);
+    expect(openToCars([lyon], [street({ road: 'Lyon Street North' }, [0, 0], [200, 0])])).toEqual([lyon]);
+  });
+});
+
+describe('blocks without meters', () => {
+  const queen = { ...DEFAULT, road: 'rue Queen St.' };
+  const meters = street({ kind: 'paid', curb: 1, road: 'rue Queen St.' }, [10, 6], [60, 6]);
+  const answer = (road: GeoJSON.Feature, ...paid: GeoJSON.Feature[]) => describeAll(onePerCurb([], [road], paid))[0];
+  const unchecked = { kind: 'unknown', city: 'Ottawa', road: 'rue Queen St.' };
+
+  it('are not free by default beside meters of their own street', () => {
+    expect(answer(street(queen, [80, 0], [230, 0]), meters)).toEqual(unchecked);
+    // Meters on a part of the block itself
+    expect(answer(street(queen, [0, 0], [250, 0]), meters)).toEqual(unchecked);
+  });
+
+  it('are not free by default with meters on two other streets around them', () => {
+    const block = street({ ...DEFAULT, road: 'rue Metcalfe St.' }, [80, 0], [80, 150]);
+    const albert = street({ kind: 'paid', curb: 1, road: 'rue Albert St.' }, [10, 150], [60, 150]);
+    expect(answer(block, meters, albert)?.kind).toBe('unknown');
+    // A side street of one shopping street
+    expect(answer(block, meters)?.kind).toBe('street');
+  });
+
+  it('stay free where most of the block is further away, and where the City gives permits', () => {
+    expect(answer(street(queen, [80, 0], [480, 0]), meters)).toEqual(queen);
+    const permit = { ...queen, permit: 'Centretown' };
+    expect(answer(street(permit, [80, 0], [230, 0]), meters)).toEqual(permit);
+  });
+
+  it('keep the answer of somebody who read the signs', () => {
+    const curb = street({ ...queen, basis: 'osm', curb: 1 }, [80, 0], [230, 0]);
+    expect(describeAll(onePerCurb([curb], [], [meters]))[0]).toEqual(curb.properties);
   });
 });
 
