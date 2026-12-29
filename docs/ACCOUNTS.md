@@ -67,21 +67,20 @@ Review requires a private alternative next to them.
    app uses Microsoft's own sign-in page and hands the result to Firebase. Test
    it on a phone before announcing it.
 
-## 4. Apple (needs the Apple Developer membership)
+## 4. Apple
 
-Done: Apple is on in Firebase and `APPLE_SIGN_IN` is set in EAS.
+Done: Apple is on in Firebase and `APPLE_SIGN_IN` is set in EAS. The `com.parkfree.app`
+App ID has **Sign in with Apple**. The Services ID (`com.parkfree.app.signin`) and a
+key with Sign in with Apple exist since December 29, 2026.
 
-1. Apple Developer → Certificates, IDs & Profiles → the `com.parkfree.app` App
-   ID → enable **Sign in with Apple**.
-2. Same place: create a **Services ID**, and a **key** with Sign in with Apple. The
-   key file can be downloaded only once: keep it out of the repository.
-3. Firebase → Sign-in method → Apple → fill in the Services ID, the Team ID, the
+1. Apple Developer → Certificates, IDs & Profiles → Keys → *ParkFree sign in* →
+   **Download**. Apple gives the file only once: keep it out of the repository.
+2. Firebase → Sign-in method → Apple → fill in the Services ID, the Team ID, the
    key ID and the private key. Signing in works without them, but Apple wants the
    link with its account ended when someone deletes theirs, and Firebase needs the
    key for that (`unlinkApple` in `src/services/auth.ts`).
-4. Build for iPhone and try it on one: sign up with Apple, delete the account, then
-   check that ParkFree is gone from the iPhone's Settings → Apple Account → Sign in
-   with Apple.
+3. Try it on an iPhone: sign up with Apple, delete the account, then check that
+   ParkFree is gone from the iPhone's Settings → Apple Account → Sign in with Apple.
 
 ## 5. Database rules
 
