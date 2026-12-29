@@ -82,7 +82,7 @@ export const StayFinder: React.FC<Props> = ({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable accessibilityRole="button" style={styles.backdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
+      <Pressable accessibilityRole="button" style={cardStyles.sheetBackdrop} onPress={onClose} accessibilityLabel={t('common.close')} />
       <View style={[styles.sheet, stayMinutes === null ? aboveHomeBar : styles.scrolls]}>
         <View style={cardStyles.header}>
           <Text style={[cardStyles.title, cardStyles.grow]} accessibilityRole="header">{t('stay.title')}</Text>
@@ -134,10 +134,6 @@ export const StayFinder: React.FC<Props> = ({
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-  },
   sheet: {
     backgroundColor: COLORS.card,
     borderTopLeftRadius: 24,

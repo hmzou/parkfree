@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DirectionsTarget } from '../types';
 import { t } from '../i18n';
-import { CloseButton, COLORS } from './ui';
+import { cardStyles, CloseButton, COLORS } from './ui';
 
 /** These links open the app when it is installed and its website when it isn't. */
 const NAV_APPS: { name: string; icon: keyof typeof Ionicons.glyphMap; url: (at: string) => string; appleOnly?: boolean }[] = [
@@ -27,7 +27,7 @@ export const DirectionsModal: React.FC<Props> = ({ target, onClose }) => {
   if (!target) return null;
   return (
     <Modal visible animationType="slide" transparent onRequestClose={onClose}>
-      <TouchableOpacity accessibilityRole="button" style={styles.backdrop} activeOpacity={1} onPress={onClose} accessibilityLabel={t('common.close')} />
+      <TouchableOpacity accessibilityRole="button" style={cardStyles.sheetBackdrop} activeOpacity={1} onPress={onClose} accessibilityLabel={t('common.close')} />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]}>
         <View style={styles.header}>
           <View style={styles.titles}>
@@ -59,10 +59,6 @@ export const DirectionsModal: React.FC<Props> = ({ target, onClose }) => {
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
   sheet: {
     backgroundColor: COLORS.card,
     borderTopLeftRadius: 24,

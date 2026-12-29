@@ -156,6 +156,12 @@ export const CardFrame: React.FC<{
 };
 
 export const cardStyles = StyleSheet.create({
+  /** Dims the screen behind a sheet, also where the sheet's corners are round */
+  sheetBackdrop: {
+    flex: 1,
+    marginBottom: -24,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
   card: {
     backgroundColor: COLORS.card,
     borderRadius: 16,
