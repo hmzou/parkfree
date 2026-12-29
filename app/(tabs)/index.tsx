@@ -251,8 +251,8 @@ export default function MapScreen() {
   const fromKey = from && `${from.latitude.toFixed(4)},${from.longitude.toFixed(4)}`;
   const nearest = useMemo(
     () => (from ? nearestFreeStreet(overlays, from, now, rules, filters.confirmedOnly) : null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- ten metres either way change nothing
-    [fromKey, overlays, now, rules, filters.confirmedOnly],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ten metres change nothing, but the name is in the app's language
+    [fromKey, overlays, now, rules, filters.confirmedOnly, locale],
   );
 
   const found = useMemo(() => {
@@ -263,7 +263,8 @@ export default function MapScreen() {
       street: nearestFreeStreet(overlays, searchAt, now, rules),
       spot: distanceMeters <= SEARCH_RADIUS_M ? { spot: closest, distanceMeters } : null,
     };
-  }, [searchAt, spots, overlays, now, rules]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the street's name is in the app's language
+  }, [searchAt, spots, overlays, now, rules, locale]);
 
   // ─── Parking ────────────────────────────────────────────────────────────────
 

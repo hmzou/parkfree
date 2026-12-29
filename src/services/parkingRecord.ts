@@ -16,7 +16,7 @@ export function buildStreetRecord(
   position: PositionInfo,
   now: Date = new Date(),
 ): ParkingRecord {
-  const basis = typeof info.basis === 'string'
+  const basis = verdict.limitOnSign && info.basis !== 'osm' ? 'city' : typeof info.basis === 'string'
     ? info.basis
     : info.kind === 'paid' || info.kind === 'free15' || info.basis === 'permit' ? 'city' : 'default';
   return {
@@ -25,7 +25,7 @@ export function buildStreetRecord(
     kind: info.kind,
     basis,
     verdict: verdictHeadline(verdict, now),
-    leaveBy: verdict.leaveBy?.toISOString() ?? null,
+    leaveBy: verdict.limitOnSign ? null : verdict.leaveBy?.toISOString() ?? null,
     maxstay: typeof info.maxstay === 'string' ? info.maxstay : null,
     ...(typeof info.sign === 'string' ? { sign: info.sign } : {}),
     ...position,

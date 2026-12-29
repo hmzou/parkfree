@@ -14,6 +14,8 @@ export interface NearestStreet {
 
 /** Ignore streets farther than this; a "nearest" 3 km away isn't useful on foot. */
 const MAX_DISTANCE_M = 1500;
+/** A shorter stay isn't worth the walk while another street allows this much */
+const WORTH_WALKING_MINUTES = 60;
 /** A driver's sign photo speaks for the curb this close to it, whatever the line underneath says */
 const SIGN_REACH_M = 12;
 
@@ -140,9 +142,21 @@ function streetsWhere(
   });
 }
 
+/** Whether a car can stay `stayMinutes` for free from now on. */
+function freeFor(stayMinutes: number, now: Date, context: RuleContext): (props: StreetProps) => boolean {
+  const until = now.getTime() + stayMinutes * 60_000;
+  return props => {
+    if (!isFreeNow(props, now, context)) return false;
+    const { leaveBy } = streetVerdict(props, now, context);
+    // The clock moves on while people read the answer
+    return !leaveBy || leaveBy.getTime() >= until - 60_000;
+  };
+}
+
 /**
  * The closest street where a car can be left for free right now: paid blocks
  * count while their meters are off, and streets under a winter ban don't.
+ * A block for a few minutes only counts when no street allows an hour.
  * `confirmedOnly` leaves out streets known only by the city's default rule.
  */
 export function nearestFreeStreet(
@@ -152,8 +166,11 @@ export function nearestFreeStreet(
   context: RuleContext = {},
   confirmedOnly = false,
 ): NearestStreet | null {
-  const test = (props: StreetProps) => isFreeNow(props, now, context) && !(confirmedOnly && restsOnDefault(props));
-  return streetsWhere(overlays, from, 1, test)[0] ?? null;
+  const closest = (free: (props: StreetProps) => boolean) =>
+    streetsWhere(overlays, from, 1, props => free(props) && !(confirmedOnly && restsOnDefault(props)))[0];
+  return closest(freeFor(WORTH_WALKING_MINUTES, now, context))
+    ?? closest(props => isFreeNow(props, now, context))
+    ?? null;
 }
 
 /** The closest streets where a car can stay `stayMinutes` for free. */
@@ -165,11 +182,5 @@ export function streetsForStay(
   context: RuleContext,
   count = 4,
 ): NearestStreet[] {
-  const until = now.getTime() + stayMinutes * 60_000;
-  return streetsWhere(overlays, from, count, props => {
-    if (!isFreeNow(props, now, context)) return false;
-    const { leaveBy } = streetVerdict(props, now, context);
-    // The clock moves on while people read the list
-    return !leaveBy || leaveBy.getTime() >= until - 60_000;
-  });
+  return streetsWhere(overlays, from, count, freeFor(stayMinutes, now, context));
 }

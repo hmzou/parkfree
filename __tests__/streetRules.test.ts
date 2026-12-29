@@ -41,7 +41,23 @@ describe('streetVerdict', () => {
 
   it('warns that signs set the limit in a permit zone', () => {
     const verdict = streetVerdict({ kind: 'street', city: 'Ottawa', permit: 'Centretown West' }, at(2026, 6, 10, 10));
-    expect(verdict.notes[0].key).toBe('rules.permitZone');
+    expect(verdict.notes.map(({ key }) => key)).toEqual(['rules.permitZone']);
+    expect(verdict.limitOnSign).toBe(true);
+    // An hour by day is the careful guess, for reminders and lists
+    expect(verdict.leaveBy).toEqual(at(2026, 6, 10, 11));
+    expect(streetVerdict({ kind: 'street', city: 'Ottawa', permit: 'Centretown West' }, at(2026, 6, 10, 18, 30)).leaveBy)
+      .toEqual(at(2026, 6, 11, 8));
+  });
+
+  it('gives the time once the limit in a permit zone is known, and warns of a ban that comes first', () => {
+    const permit = { kind: 'street', city: 'Ottawa', permit: 'Centretown West' };
+    const known = streetVerdict({ ...permit, maxstay: '2 h' }, at(2026, 6, 10, 10));
+    expect(known.limitOnSign).toBeUndefined();
+    expect(known.leaveBy).toEqual(at(2026, 6, 10, 12));
+    const ban = { start: at(2026, 1, 13, 10, 30), end: null };
+    const beforeBan = streetVerdict(permit, at(2026, 1, 13, 10), { ottawaBan: ban });
+    expect(beforeBan.leaveBy).toEqual(ban.start);
+    expect(beforeBan.notes.map(({ key }) => key)).toEqual(['rules.permitZone', 'rules.ottawaBanSoon']);
   });
 
   it('never offers a no-parking or unchecked road', () => {

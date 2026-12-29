@@ -73,6 +73,15 @@ describe('what counts as free', () => {
     expect(Math.abs(hit.lng + 75.7)).toBeGreaterThan(0.0003);
   });
 
+  it('passes a block for a few minutes while another street allows an hour', () => {
+    const brief = line('street', 'BRIEF ST', [[-75.701, 45.401], [-75.699, 45.401]]);
+    brief.properties = { ...brief.properties, basis: 'osm', city: 'Ottawa', maxstay: '15 min' };
+    const nearest = (...features: GeoJSON.Feature[]) =>
+      nearestFreeStreet({ type: 'FeatureCollection', features }, origin, at(12))?.road;
+    expect(nearest(brief, quiet)).toBe('Quiet St');
+    expect(nearest(brief)).toBe('Brief St');
+  });
+
   it('finds streets that allow the whole stay', () => {
     const short = line('street', 'SHORT ST', [[-75.701, 45.401], [-75.699, 45.401]]);
     short.properties = { ...short.properties, basis: 'osm', city: 'Ottawa', maxstay: '1 h' };

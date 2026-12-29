@@ -16,7 +16,7 @@ import { t } from '../i18n';
 import { submitUserSpot } from '../services/firebase';
 import { detectCity } from '../services/geo';
 import { Coordinate, SpotType } from '../types';
-import { CloseButton, COLORS, KeyboardSafe } from './ui';
+import { cardStyles, CloseButton, COLORS, KeyboardSafe } from './ui';
 
 interface Props {
   /** Where the spot is; null keeps the form closed */
@@ -73,7 +73,7 @@ export const AddSpotModal: React.FC<Props> = ({ coordinate, onClose }) => {
       onRequestClose={close}
     >
       <KeyboardSafe>
-        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={close} accessible={false} />
+        <TouchableOpacity style={cardStyles.sheetBackdrop} activeOpacity={1} onPress={close} accessible={false} />
 
         <View style={styles.sheet}>
           <View style={styles.handle} />
@@ -170,10 +170,6 @@ export const AddSpotModal: React.FC<Props> = ({ coordinate, onClose }) => {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  backdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-  },
   sheet: {
     backgroundColor: '#1A1A1A',
     borderTopLeftRadius: 24,

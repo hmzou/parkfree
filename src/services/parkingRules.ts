@@ -220,7 +220,14 @@ export interface StreetProps {
 export interface StreetVerdict extends RuleVerdict {
   /** Paid blocks with known hours: what the meters are doing now */
   meter?: MeterStatus;
+  /** Only the sign knows the limit. `leaveBy` is then a careful guess: never show it as the rule */
+  limitOnSign?: boolean;
 }
+
+/** What to count on by day until somebody reads the sign in a permit area. */
+const UNREAD_SIGN_MINUTES = 60;
+/** The by-law's own limit is for streets without signs, and permit areas have them */
+const UNSIGNED_NOTES = new Set(['rules.ottawaDefault', 'rules.ottawaHoliday']);
 
 /** For blocks whose meter hours are unknown: is this a day they charge at all? */
 function chargesOn(daysInEffect: unknown, day: Date): boolean {
@@ -310,7 +317,13 @@ export function streetVerdict(
     ctx,
   );
   if (props.permit && !maxstay && verdict.level !== 'banned') {
-    return { ...verdict, notes: [{ key: 'rules.permitZone' }, ...verdict.notes] };
+    const careful = ottawaDefaultLeaveBy(now, () => UNREAD_SIGN_MINUTES);
+    return {
+      ...verdict,
+      leaveBy: earliest([careful, ...(verdict.leaveBy ? [verdict.leaveBy] : [])]),
+      limitOnSign: true,
+      notes: [{ key: 'rules.permitZone' }, ...verdict.notes.filter(({ key }) => !UNSIGNED_NOTES.has(key))],
+    };
   }
   return verdict;
 }

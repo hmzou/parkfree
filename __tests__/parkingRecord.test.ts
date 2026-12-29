@@ -44,6 +44,14 @@ describe('parking record', () => {
     expect(record!.verdict).toMatch(/^Free now · until 1:00/);
   });
 
+  it('records no time where only the sign knows the limit', () => {
+    const permit = { kind: 'street', city: 'Ottawa', basis: 'default', permit: 'Glebe' };
+    const record = buildStreetRecord(
+      permit, streetVerdict(permit, start), { positionSource: 'map', accuracyMeters: null, dataAsOf: null }, start,
+    );
+    expect(record).toMatchObject({ basis: 'city', leaveBy: null, verdict: 'Free now · the sign sets the limit' });
+  });
+
   it('snapshots a pin with its own rule', () => {
     const lot: ParkingSpot = {
       id: 'osm_way_1', source: 'osm', lat: 45.4, lng: -75.7, type: 'lot', feeRequired: false,
