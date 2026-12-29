@@ -16,7 +16,7 @@ import type { DatasetSpot, ParkFreeDataset, Place } from '../src/services/datase
 import { packDataset, unpackDataset } from '../src/services/datasetCodec';
 import { curbFeatures, isClosedToCars, OsmWay, OTHER_SIDE } from './curbs';
 import { fetchJson, fetchLayer, LayerQuery } from './lib/arcgis';
-import { coveringSource, lineParts, segmentIndex, toLineGeometry } from './lib/geometry';
+import { lineParts, samplePoints, segmentIndex, toLineGeometry } from './lib/geometry';
 import { bigDrops, summarize } from './lib/guard';
 import { hoursForLine, Machine, readMachines } from './lib/meterHours';
 import { neverParking, RoadFinder, roadFinder, roadKey, signName } from './lib/roadNames';
@@ -155,6 +155,13 @@ function paidBlocks(lines: Feature[], machines: Machine[], findRoad: RoadFinder)
   return blocks;
 }
 
+/**
+ * From Parliament to Laurier and in the ByWard Market every block has signs, so
+ * a street without any data is grey there rather than free by default.
+ * [west, south, east, north]
+ */
+const OTTAWA_CORE = [-75.7110, 45.4165, -75.6890, 45.4320];
+
 // ─── Ville de Gatineau ────────────────────────────────────────────────────────
 
 const GATINEAU_ROADS =
@@ -165,8 +172,8 @@ const GATINEAU_ROADS =
  * its streets are left grey rather than guessed. [west, south, east, north]
  */
 const HULL_PAID_CORE = [-75.7400, 45.4180, -75.7080, 45.4420];
-const inHullCore = (line: number[][]) => line.some(([lng, lat]) => (
-  lng >= HULL_PAID_CORE[0] && lng <= HULL_PAID_CORE[2] && lat >= HULL_PAID_CORE[1] && lat <= HULL_PAID_CORE[3]
+const touches = ([west, south, east, north]: number[]) => (line: number[][]) => line.some(([lng, lat]) => (
+  lng >= west && lng <= east && lat >= south && lat <= north
 ));
 
 const GATINEAU_LOCAL = new Set(['Standard', 'Cul-de-sac carré', 'Cul-de-sac circulaire', 'Jointure']);
@@ -185,7 +192,7 @@ async function fetchGatineau(): Promise<Feature[]> {
     const local = HIERARCHI === 'Rue locale' && GATINEAU_LOCAL.has(TYPE)
       // A car left in a back lane blocks it
       && !/^Ruelle /.test(NOM_TOPO ?? '')
-      && !lineParts(feature.geometry).some(inHullCore);
+      && !lineParts(feature.geometry).some(touches(HULL_PAID_CORE));
     const answer: Properties = highway ? { kind: 'noParking' } : local ? { kind: 'street', basis: 'default' } : { kind: 'unknown' };
     const name = NOM_TOPO ? signName(NOM_TOPO) : null;
     return {
@@ -259,13 +266,23 @@ async function fetchClosedRoads(): Promise<Feature[]> {
   });
 }
 
-/** Without OpenStreetMap: the roads the last map has. */
+/** Without OpenStreetMap: the roads that the last map has under the same name. */
 function previouslyOpen(previous: ParkFreeDataset, roads: Feature[]): Feature[] {
-  const near = segmentIndex(previous.overlays.features);
+  const byRoad = (paid: boolean) => {
+    const lines = new Map<string, Feature[]>();
+    for (const line of previous.overlays.features) {
+      const key = roadKey(line.properties?.road);
+      if ((line.properties?.kind === 'paid') === paid) lines.set(key, [...(lines.get(key) ?? []), line]);
+    }
+    return new Map([...lines].map(([key, features]) => [key, segmentIndex(features)]));
+  };
+  const [streets, meters] = [byRoad(false), byRoad(true)];
   return roads.filter(road => {
+    const key = roadKey(road.properties?.road);
+    const points = lineParts(road.geometry).flatMap(samplePoints);
     // Meters stand at the curb, up to 20 m from the middle of a wide road
-    const line = coveringSource(road, near, 20, 0.5);
-    return line && roadKey(line.properties?.road) === roadKey(road.properties?.road);
+    const kept = points.filter(point => streets.get(key)?.(point, 12) || meters.get(key)?.(point, 20));
+    return kept.length >= points.length / 2;
   });
 }
 
@@ -359,7 +376,7 @@ async function main() {
     ...label(ottawa.free15, { kind: 'free15' }),
   ], roads);
   const streets = markBanExempt(
-    onePerCurb(markPermitAreas(curbs, ottawa.permitRoads), markPermitAreas(openRoads, ottawa.permitRoads), city),
+    onePerCurb(markPermitAreas(curbs, ottawa.permitRoads), markPermitAreas(openRoads, ottawa.permitRoads), city, touches(OTTAWA_CORE)),
     ottawa.banExempt,
   );
 

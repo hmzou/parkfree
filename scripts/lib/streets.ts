@@ -5,7 +5,8 @@
  */
 import { OTHER_SIDE } from '../curbs';
 import {
-  compactLine, coveredShare, coveringSource, lineParts, NearestSource, samplePoints, segmentIndex, toLineGeometry,
+  compactLine, coveredShare, coveringSource, lineParts, metresBetween, NearestSource, samplePoints, segmentIndex,
+  toLineGeometry,
 } from './geometry';
 import { roadKey, sameRoad } from './roadNames';
 
@@ -129,9 +130,10 @@ const AMONG_METERS_METRES = 120;
  * Among meters, a block without any has signs against parking rather than no
  * signs at all. Grey until somebody checks, instead of free by default. Meters
  * of its own street are enough; one other street with meters is not, because
- * most side streets of a shopping street are homes.
+ * most side streets of a shopping street are homes. `signed` tells where every
+ * block has signs, meters or not.
  */
-function uncheckedAmongMeters(streets: Street[]): Street[] {
+function uncheckedAmongMeters(streets: Street[], signed: (line: number[][]) => boolean): Street[] {
   const meters = new Map<string, Street[]>();
   for (const street of streets) {
     const { kind, road } = props(street);
@@ -148,18 +150,57 @@ function uncheckedAmongMeters(streets: Street[]): Street[] {
     const { basis, ...own } = props(street);
     // Where the City gives permits, the signs do allow parking for a while
     if (own.kind !== 'street' || basis !== 'default' || own.permit) return street;
-    const points = lineParts(street.geometry).flatMap(samplePoints);
+    const lines = lineParts(street.geometry);
+    const points = lines.flatMap(samplePoints);
     const among = points.filter(point => amongMeters(point, roadKey(own.road))).length;
-    return among < points.length * HALF ? street : withProps(street, { ...own, kind: 'unknown' });
+    return among < points.length * HALF && !lines.some(signed) ? street : withProps(street, { ...own, kind: 'unknown' });
   });
 }
 
-/** `curbs` come from people who read the signs, `roads` from a city-wide default. */
-export function onePerCurb(curbs: Street[], roads: Street[], city: Street[]): Street[] {
+/** Longer pieces have room for a few cars between the corners */
+const CROSSOVER_METRES = 30;
+
+/**
+ * Between the two halves of a divided road, or two corners of the same cross
+ * street, a short piece of a side street is the inside of a junction. It isn't
+ * offered as free parking.
+ */
+export function withoutCrossovers(roads: Street[]): Street[] {
+  const node = ([lng, lat]: number[]) => `${lng.toFixed(5)},${lat.toFixed(5)}`;
+  const roadsAt = new Map<string, Set<string>>();
+  for (const road of roads) {
+    const key = roadKey(props(road).road);
+    if (!key) continue;
+    for (const line of lineParts(road.geometry)) {
+      for (const end of [line[0], line[line.length - 1]]) roadsAt.set(node(end), (roadsAt.get(node(end)) ?? new Set()).add(key));
+    }
+  }
+  const isCrossover = (line: number[][], own: string) => {
+    const metres = line.slice(1).reduce((sum, point, i) => sum + metresBetween(line[i], point), 0);
+    const across = roadsAt.get(node(line[line.length - 1]));
+    return metres < CROSSOVER_METRES && [...roadsAt.get(node(line[0])) ?? []].some(key => key !== own && across?.has(key));
+  };
+  return roads.filter(road => {
+    const { kind, basis, permit, road: name } = props(road);
+    return kind !== 'street' || basis !== 'default' || permit
+      || !lineParts(road.geometry).every(line => isCrossover(line, roadKey(name)));
+  });
+}
+
+/**
+ * `curbs` come from people who read the signs, `roads` from a city-wide default.
+ * `signed` tells where every block has signs, so that the default says nothing.
+ */
+export function onePerCurb(
+  curbs: Street[],
+  roads: Street[],
+  city: Street[],
+  signed: (line: number[][]) => boolean = () => false,
+): Street[] {
   const isCurb = ({ curb }: Properties) => curb !== undefined;
   // Mapped curbs replace the default rule of the road they belong to
   let streets = withoutCovered(
-    [...roads, ...curbs],
+    [...withoutCrossovers(roads), ...curbs],
     own => own.kind === 'street' && !isCurb(own),
     isCurb,
     SAME_ROAD_METRES,
@@ -173,7 +214,7 @@ export function onePerCurb(curbs: Street[], roads: Street[], city: Street[]): St
   );
   // A road nobody checked stays out of the way of any answer
   return withoutCovered(
-    uncheckedAmongMeters(streets),
+    uncheckedAmongMeters(streets, signed),
     own => own.kind === 'unknown' && !isCurb(own),
     own => own.kind !== 'unknown' || isCurb(own),
     SAME_ROAD_METRES,
