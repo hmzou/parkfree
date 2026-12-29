@@ -3,6 +3,7 @@ import { ActivityIndicator, Keyboard, Platform, StyleSheet, Text, TextInput, Tou
 import { Ionicons } from '@expo/vector-icons';
 import { Coordinate } from '../types';
 import { useLocale } from '../contexts/LocaleContext';
+import { useBackCloses } from '../hooks/useBackCloses';
 import { useDataset } from '../hooks/useDataset';
 import { useLatest } from '../hooks/useLatest';
 import { t } from '../i18n';
@@ -29,6 +30,8 @@ const PLACE_ICONS: Record<PlaceKind, keyof typeof Ionicons.glyphMap> = {
 interface Props {
   /** Results around here come first */
   near: Coordinate;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onSelectResult: (result: GeocodingResult) => void;
   onClear?: () => void;
 }
@@ -38,13 +41,12 @@ type Addresses =
   | { name: 'idle' | 'loading' | 'failed' }
   | { name: 'done'; results: GeocodingResult[] };
 
-export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onClear }) => {
+export const LocationSearchBar: React.FC<Props> = ({ near, open, onOpenChange, onSelectResult, onClear }) => {
   useLocale();
   const { places } = useDataset();
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<GeocodingResult[]>([]);
   const [addresses, setAddresses] = useState<Addresses>({ name: 'idle' });
-  const [open, setOpen] = useState(false);
   const inputRef = useRef<TextInput>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestRef = useRef<AbortController | null>(null);
@@ -86,7 +88,7 @@ export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onCle
 
   const handleChange = (text: string) => {
     setQuery(text);
-    setOpen(true);
+    onOpenChange(true);
     stop();
     setFound(placeSuggestions(places, text, near));
     if (text.trim().length < MIN_QUERY_LENGTH) setAddresses({ name: 'idle' });
@@ -96,7 +98,7 @@ export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onCle
   const select = (result: GeocodingResult) => {
     reset();
     setQuery(result.shortName);
-    setOpen(false);
+    onOpenChange(false);
     Keyboard.dismiss();
     onSelectResult(result);
   };
@@ -120,6 +122,8 @@ export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onCle
   const message = results.length > 0 ? null
     : addresses.name === 'failed' ? t('search.failed')
       : addresses.name === 'done' ? t('search.noMatch') : null;
+  // The first press only hides the keyboard, the field stays active
+  useBackCloses(open, useCallback(() => inputRef.current?.blur(), []));
 
   return (
     <View>
@@ -130,10 +134,10 @@ export const LocationSearchBar: React.FC<Props> = ({ near, onSelectResult, onCle
           style={styles.input}
           value={query}
           onChangeText={handleChange}
-          onFocus={() => setOpen(true)}
+          onFocus={() => onOpenChange(true)}
           onSubmitEditing={() => void submit()}
           // Late enough for a tap on a suggestion to land first
-          onBlur={() => setTimeout(() => setOpen(false), 200)}
+          onBlur={() => setTimeout(() => onOpenChange(false), 200)}
           placeholder={t('search.placeholder')}
           placeholderTextColor={COLORS.textDim}
           accessibilityLabel={t('search.placeholder')}
