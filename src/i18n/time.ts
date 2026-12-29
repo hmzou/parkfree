@@ -15,13 +15,24 @@ function sameDay(a: Date, b: Date): boolean {
     && a.getDate() === b.getDate();
 }
 
-/** "3:00 p.m.", "tomorrow 10:00 a.m." or "Sat 1:00 p.m." relative to `now`. */
+/** "7:30 a.m."; in French "7 h 30", and "7 h" on the hour, as on the signs. */
+function clock(date: Date): string {
+  if (getLocale() !== 'fr') return unbroken(date.toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit' }));
+  const minutes = date.getMinutes();
+  return unbroken(minutes === 0 ? `${date.getHours()} h` : `${date.getHours()} h ${String(minutes).padStart(2, '0')}`);
+}
+
+/** "3:00 p.m.", "midnight", "tomorrow 10:00 a.m." or "Sat 1:00 p.m." relative to `now`. */
 export function formatWhen(date: Date, now: Date = new Date()): string {
-  const time = unbroken(date.toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit' }));
+  const time = clock(date);
   if (sameDay(date, now)) return time;
   const tomorrow = new Date(now);
   tomorrow.setDate(tomorrow.getDate() + 1);
-  if (sameDay(date, tomorrow)) return t('time.tomorrowAt', { time });
+  if (sameDay(date, tomorrow)) {
+    // "Tomorrow 12:00 a.m." sounds like a whole day later than it is
+    const isMidnight = date.getHours() === 0 && date.getMinutes() === 0;
+    return isMidnight ? t('time.midnight') : t('time.tomorrowAt', { time });
+  }
   const weekday = date.toLocaleDateString(intlLocale(), { weekday: 'short' });
   return `${weekday} ${time}`;
 }
@@ -39,7 +50,7 @@ export function formatDuration(minutes: number): string {
 export function formatClock(minutes: number): string {
   if (minutes % 1440 === 0) return t('time.midnight');
   if (minutes === 720) return t('time.noon');
-  return unbroken(new Date(2026, 0, 1, 0, minutes % 1440).toLocaleTimeString(intlLocale(), { hour: 'numeric', minute: '2-digit' }));
+  return clock(new Date(2026, 0, 1, 0, minutes % 1440));
 }
 
 /** "April 1" from month × 100 + day */
