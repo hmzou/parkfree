@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { initializeApp } from 'firebase/app';
 import {
-  collection, connectFirestoreEmulator, deleteDoc, doc, getCountFromServer, getDoc, getDocs, getFirestore, query,
+  collection, connectFirestoreEmulator, deleteDoc, doc, getCountFromServer, getDoc, getDocs, getFirestore, increment, query,
   serverTimestamp, setDoc, setLogLevel, Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 
@@ -119,6 +119,39 @@ await refused('endless feedback', setDoc(doc(alice, 'feedback', id('f4')), feedb
 await refused('feedback as someone else', setDoc(doc(bob, 'feedback', id('f5')), feedback()));
 await refused('feedback with a user id in it', setDoc(doc(alice, 'feedback', id('f6')), feedback({ userId: 'alice' })));
 await refused('reading feedback', getDoc(doc(alice, 'feedback', id('f1'))));
+
+const dayAfter = days => new Date(Date.now() + days * 86_400_000).toLocaleDateString('en-CA');
+/** As a phone sends them: sums on top of what is there already */
+function count(db, day, sums, extra = {}) {
+  const added = Object.fromEntries(Object.entries(sums).map(([name, n]) => [name, increment(n)]));
+  return setDoc(doc(db, 'stats', day), { day, ...added, ...extra }, { merge: true });
+}
+const phone = { day_ios: 1, week_ios: 1, month_ios: 1, first_ios: 1 };
+const taps = { street_free: 3, street_unclear: 1, sign_banned: 1, parked_paid: 1 };
+await allowed('the first counts of a day, without signing in', count(nobody, dayAfter(0), { ...phone, ...taps }));
+await allowed('another phone on the same day', count(nobody, dayAfter(0), { day_android: 1, street_free: 200, parked_banned: 2 }));
+await allowed('every count there is at once', count(nobody, dayAfter(0), Object.fromEntries([
+  ...['day', 'week', 'month', 'first'].flatMap(name => [[`${name}_android`, 1], [`${name}_ios`, 1]]),
+  ...['street', 'sign', 'parked'].flatMap(name => ['free', 'paid', 'banned', 'unclear'].map(answer => [`${name}_${answer}`, 200])),
+])));
+const today = (await getDoc(doc(admin, 'stats', dayAfter(0)))).data();
+await check('allowed', `the sums: ${today.day_ios} iPhones, ${today.street_free} free streets`,
+  today.day_ios === 2 && today.day_android === 2 && today.street_free === 403 && today.parked_paid === 201 ? Promise.resolve() : Promise.reject(new Error(JSON.stringify(today))));
+await allowed('counts of last week from a phone that was offline', count(nobody, dayAfter(-7), taps));
+await refused('counts of two months ago', count(nobody, dayAfter(-60), taps));
+await refused('counts of next week', count(nobody, dayAfter(7), taps));
+await refused('counts of a day that does not exist', count(nobody, '2026-13-45', taps));
+await refused('counts under another day', count(nobody, dayAfter(-1), taps, { day: dayAfter(0) }));
+await refused('two people from one phone', count(nobody, dayAfter(0), { day_ios: 2 }));
+await refused('a thousand streets at once', count(nobody, dayAfter(0), { street_free: 1000 }));
+await refused('taking counts away', count(nobody, dayAfter(0), { street_free: -1 }));
+await refused('starting the day over', setDoc(doc(nobody, 'stats', dayAfter(0)), { day: dayAfter(0), street_free: 1 }));
+await refused('half a street', count(nobody, dayAfter(0), { street_free: 0.5 }));
+await refused('counting something else', count(nobody, dayAfter(0), { plate_ABC123: 1 }));
+await refused('a name among the counts', count(alice, dayAfter(0), taps, { userId: 'alice' }));
+await refused('reading the counts', getDoc(doc(nobody, 'stats', dayAfter(0))));
+await refused('listing the counts', getDocs(collection(alice, 'stats')));
+await refused('deleting the counts', deleteDoc(doc(alice, 'stats', dayAfter(0))));
 
 const photo = (userId, extra = {}) => ({
   userId, image: 'x'.repeat(1000), ...at, accuracyMeters: 8, headingDeg: null, sideMethod: 'position',

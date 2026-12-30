@@ -43,6 +43,12 @@ export interface SnappedStreet {
   road: string | null;
 }
 
+/** The map has no more than the city's usual rule for it, or not even that */
+export function isUnchecked({ feature }: SnappedStreet): boolean {
+  const { kind, basis } = feature.properties ?? {};
+  return basis === 'default' || basis === 'permit' || (kind === 'unknown' && !basis);
+}
+
 /** Lines drawn for one street can lie this far apart */
 const SAME_STREET_METRES = 8;
 const SAME_STREET_DEGREES = 25;

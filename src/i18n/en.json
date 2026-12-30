@@ -213,6 +213,8 @@
     "sessionsParked": "Sessions parked",
     "reminder": "Parking reminder",
     "reminderHint": "How long before the limit should we warn you?",
+    "counting": "Anonymous counts",
+    "countingHint": "Only totals, such as how many streets are looked up and how many cars are parked. Never who you are or where.",
     "privacy": "Privacy policy"
   },
   "feedback": {
@@ -493,6 +495,7 @@
     "byHand": "Describe the sign without a photo",
     "again": "New photo",
     "reading": "Reading the sign…",
+    "locating": "Finding the street you're on…",
     "showPhoto": "Show the whole photo",
     "showSign": "Show the sign",
     "nothingFound": "No parking sign found on this photo. Get closer, so it fills most of the photo, and try again.",
@@ -551,6 +554,7 @@
     "map": {
       "title": "Add this sign to the map",
       "blurb": "This side of the street gets the right colour for every driver.",
+      "unsure": "The map isn't sure about this street yet. Add this sign below, and everyone sees the right colour.",
       "account": "Help other drivers: with an account, you can colour this side of the street for everyone.",
       "signIn": "Sign in or create an account",
       "side": "The %{direction} side",
@@ -569,6 +573,7 @@
       "send": "Add to the map",
       "failed": "The sign wasn't sent. Check your connection and try again.",
       "privacy": "The photo and your position are kept privately so the sign can be checked. Your name is never shown.",
+      "show": "See it on the map",
       "thanks": "Thank you!",
       "thanksDetail": "This side of %{road} is now coloured for every ParkFree driver."
     },

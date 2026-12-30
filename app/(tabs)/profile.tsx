@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View,
+  Switch,
   Text,
   StyleSheet,
   TouchableOpacity,
@@ -21,7 +22,8 @@ import { formatDuration } from '../../src/i18n/time';
 import { PRIVACY_URL } from '../../src/links';
 import { ambassadorLevel, countMySignReports } from '../../src/services/signs/reports';
 import { countUserSessions } from '../../src/services/firebase';
-import { setWarnMinutes, useWarnMinutes, WARN_CHOICES } from '../../src/services/preferences';
+import { setWarnMinutes, useCounting, useWarnMinutes, WARN_CHOICES } from '../../src/services/preferences';
+import { allowCounting } from '../../src/services/usage';
 
 interface Choice<T> {
   value: T;
@@ -59,6 +61,7 @@ export default function ProfileScreen() {
   const { userId, session } = useSessionContext();
   const { locale, setLocale } = useLocale();
   const warnMinutes = useWarnMinutes();
+  const counting = useCounting();
   const [writing, setWriting] = useState(false);
 
   const { account } = useAuth();
@@ -217,6 +220,18 @@ export default function ProfileScreen() {
           <Text style={styles.rowValue}>{Constants.expoConfig?.version ?? '—'}</Text>
         </View>
 
+        <View style={styles.row}>
+          <Text style={[styles.rowLabel, styles.switchLabel]}>{t('profile.counting')}</Text>
+          <Switch
+            value={counting}
+            onValueChange={on => void allowCounting(on)}
+            accessibilityLabel={t('profile.counting')}
+            trackColor={{ false: '#333', true: '#00C853' }}
+            thumbColor="#fff"
+          />
+        </View>
+        <Text style={styles.openSource}>{t('profile.countingHint')}</Text>
+
         <Text style={styles.openSource}>{t('profile.openSource')}</Text>
         <Button
           label={t('profile.privacy')}
@@ -271,6 +286,10 @@ const styles = StyleSheet.create({
   rowLabel: {
     color: '#AAA',
     fontSize: 14,
+  },
+  switchLabel: {
+    flex: 1,
+    paddingRight: 12,
   },
   rowValue: {
     color: '#fff',

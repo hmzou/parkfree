@@ -1,5 +1,6 @@
 import {
   guessSignSide,
+  isUnchecked,
   signStretch,
   snapToStreet,
   streetBearing,
@@ -7,13 +8,35 @@ import {
 import { blankPlate, encodeSign } from '../src/services/signs/plate';
 import {
   ambassadorLevel,
+  collectAddedSign,
+  isConfirmedAt,
   reportFromData,
   SignReport,
   signReportFeatures,
+  submitSignReport,
+  subscribeToSignReports,
 } from '../src/services/signs/reports';
 
-jest.mock('../src/services/firebase', () => ({ db: {} }));
-jest.mock('firebase/firestore', () => ({ Timestamp: class Timestamp {} }));
+const mockCommit = jest.fn();
+/** What the server tells everyone who listens */
+let mockTell: (snap: { docs: { id: string; data: () => object }[] }) => void = () => {};
+
+jest.mock('../src/services/firebase', () => ({
+  db: {},
+  reporterNear: async () => 'me',
+  withTimeout: (promise: Promise<unknown>) => promise,
+}));
+jest.mock('firebase/firestore', () => ({
+  Timestamp: class Timestamp {},
+  collection: jest.fn(),
+  doc: () => ({ id: 'new' }),
+  limit: jest.fn(),
+  orderBy: jest.fn(),
+  query: jest.fn(),
+  serverTimestamp: jest.fn(),
+  writeBatch: () => ({ set: jest.fn(), commit: () => mockCommit() }),
+  onSnapshot: (_query: unknown, listener: typeof mockTell) => { mockTell = listener; },
+}));
 
 // A straight east–west street drawn west → east along latitude 45.42
 const LAT = 45.42;
@@ -61,6 +84,23 @@ describe('snapToStreet', () => {
     const at = { lat: LAT - 0.00002, lng: -75.69903 };
     expect(snapToStreet(lines(unnamed, alongside), at)).toMatchObject({ road: 'THIRD AVE', feature: { properties: { kind: 'free15' } } });
     expect(snapToStreet(lines(unnamed, across), at)?.road ?? null).toBeNull();
+  });
+});
+
+describe('isUnchecked', () => {
+  const like = (properties: object) => ({ feature: { properties } }) as unknown as Parameters<typeof isUnchecked>[0];
+
+  it('is a street where the map only has the usual rule, or none', () => {
+    expect(isUnchecked(like({ kind: 'unknown' }))).toBe(true);
+    expect(isUnchecked(like({ kind: 'street', basis: 'default' }))).toBe(true);
+    expect(isUnchecked(like({ kind: 'street', basis: 'permit' }))).toBe(true);
+  });
+
+  it('is not one with a sign, a meter or a record of the city', () => {
+    expect(isUnchecked(like({ kind: 'sign', basis: 'ambassador' }))).toBe(false);
+    expect(isUnchecked(like({ kind: 'paid' }))).toBe(false);
+    expect(isUnchecked(like({ kind: 'noParking' }))).toBe(false);
+    expect(isUnchecked(like({ kind: 'street', basis: 'osm' }))).toBe(false);
   });
 });
 
@@ -157,6 +197,46 @@ describe('signReportFeatures', () => {
     expect(reportFromData('a', data)?.sign).toBe(noParking);
     expect(reportFromData('a', { ...data, sign: 'Z|9' })).toBeNull();
     expect(reportFromData('a', { ...data, stretch: [] })).toBeNull();
+  });
+});
+
+describe('after a driver has added a sign', () => {
+  const sign = encodeSign([blankPlate('noParking')]);
+  const report = {
+    sign, lat: LAT, lng: -75.699, side: 'left' as const, road: 'Bank St', city: 'Ottawa', stretch: [[-75.6993, LAT], [-75.6987, LAT]],
+    evidence: { image: '', lat: LAT, lng: -75.699, accuracyMeters: 5, headingDeg: null, sideMethod: 'position' as const },
+  };
+
+  it('hands the new sign to the map, once', async () => {
+    mockCommit.mockResolvedValue(undefined);
+    await submitSignReport('user', report);
+    const added = collectAddedSign()!;
+    expect(signReportFeatures([added])[0]).toMatchObject({
+      geometry: { coordinates: report.stretch },
+      properties: { kind: 'sign', sign, road: 'Bank St', curb: -1, oneReport: 1 },
+    });
+    expect(added).not.toHaveProperty('evidence');
+    expect(collectAddedSign()).toBeNull();
+  });
+
+  it('shows nothing when the sign was not saved', async () => {
+    mockCommit.mockRejectedValue(new Error('offline'));
+    await expect(submitSignReport('user', report)).rejects.toThrow('offline');
+    expect(collectAddedSign()).toBeNull();
+  });
+
+  it('knows a place as confirmed once two drivers agree there', () => {
+    const { evidence: _evidence, ...data } = report;
+    const told = (...by: string[]) => mockTell({
+      docs: by.map((who, i) => ({ id: `${i}`, data: () => ({ ...data, by: who, stretch: data.stretch.map(([lng, lat]) => ({ lng, lat })) }) })),
+    });
+    subscribeToSignReports(() => {});
+    told('one', 'one');
+    expect(isConfirmedAt('Bank St', LAT, -75.699)).toBe(false);
+    told('one', 'two');
+    expect(isConfirmedAt('Bank St', LAT, -75.699)).toBe(true);
+    expect(isConfirmedAt('Third Ave', LAT, -75.699)).toBe(false);
+    expect(isConfirmedAt('Bank St', LAT, -75.698)).toBe(false);
   });
 });
 

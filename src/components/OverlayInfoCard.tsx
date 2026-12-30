@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocale, t } from '../i18n';
@@ -9,6 +9,7 @@ import { verdictHeadline, verdictNotes } from '../services/verdictText';
 import { StreetColor, submitMapCorrection } from '../services/firebase';
 import { describePlate } from '../services/signs/describe';
 import { decodeSign } from '../services/signs/plate';
+import { countStreet } from '../services/usage';
 import { RULE_TONE } from './RulePanel';
 import { MAP_COLORS, OverlayInfo } from './mapStyle';
 import { Button, ButtonRow, cardStyles, CloseButton } from './ui';
@@ -191,6 +192,10 @@ export const OverlayInfoCard: React.FC<Props> = ({
   const { title, color, headline, icon, lines } = isStreet
     ? describeStreet(signLimit === null ? info : asRead, verdict, now)
     : describeOther(info, now);
+  useEffect(() => {
+    if (isStreet) countStreet(`${info.road} ${Number(info.tapLat).toFixed(3)} ${Number(info.tapLng).toFixed(3)}`, verdict.level);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per card, with its first answer
+  }, []);
   const canPark = !!onParkHere && verdict.level !== 'banned'
     && (PARKING_KINDS.has(info.kind) || (info.kind === 'unknown' && signLimit !== null));
   const canPickLimit = !!onParkHere && verdict.level !== 'banned' && info.kind !== 'sign'

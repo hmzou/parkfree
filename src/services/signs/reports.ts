@@ -54,6 +54,8 @@ export interface SignReport extends Omit<SignReportInput, 'evidence'> {
 /** A photo takes a while to upload on a phone connection. */
 const UPLOAD_TIMEOUT_MS = 30_000;
 
+let justAdded: SignReport | null = null;
+
 export async function submitSignReport(userId: string, report: SignReportInput): Promise<void> {
   const { evidence, stretch, ...rest } = report;
   const { id } = doc(collection(db, 'signReports'));
@@ -69,6 +71,14 @@ export async function submitSignReport(userId: string, report: SignReportInput):
     createdAt: serverTimestamp(),
   });
   await withTimeout(batch.commit(), 'Sign report', UPLOAD_TIMEOUT_MS);
+  justAdded = { id, by, stretch, ...rest, createdAt: new Date() };
+}
+
+/** The sign this driver has just added, once: the map opens it when they come back. */
+export function collectAddedSign(): SignReport | null {
+  const added = justAdded;
+  justAdded = null;
+  return added;
 }
 
 export function reportFromData(id: string, data: Record<string, unknown>): SignReport | null {
@@ -95,13 +105,19 @@ export function reportFromData(id: string, data: Record<string, unknown>): SignR
 
 const REPORT_LIMIT = 1000;
 
+/** What the map shows right now */
+let onTheMap: SignReport[] = [];
+
 /** The most recent sign reports, newest first. */
 export function subscribeToSignReports(onUpdate: (reports: SignReport[]) => void): () => void {
   return onSnapshot(
     query(collection(db, 'signReports'), orderBy('createdAt', 'desc'), limit(REPORT_LIMIT)),
-    snap => onUpdate(snap.docs
-      .map(d => reportFromData(d.id, d.data({ serverTimestamps: 'estimate' })))
-      .filter((report): report is SignReport => report !== null)),
+    snap => {
+      onTheMap = snap.docs
+        .map(d => reportFromData(d.id, d.data({ serverTimestamps: 'estimate' })))
+        .filter((report): report is SignReport => report !== null);
+      onUpdate(onTheMap);
+    },
     err => { console.warn('Sign reports unavailable:', err); onUpdate([]); },
   );
 }
@@ -128,6 +144,14 @@ const cellOf = ({ lat, lng }: SignReport) => `${Math.floor(lat * 100)}:${Math.fl
 /** Two people who read the same thing. Across a cell border the ids can't be compared, so that doesn't count. */
 function agrees(a: SignReport, b: SignReport): boolean {
   return a.sign === b.sign && a.by !== b.by && cellOf(a) === cellOf(b);
+}
+
+/** Whether two drivers already agree on a sign at this point of the street */
+export function isConfirmedAt(road: string | null, lat: number, lng: number): boolean {
+  const here = onTheMap.filter(report => (
+    report.road === road && haversineMeters(report.lat, report.lng, lat, lng) < SAME_SIGN_METRES
+  ));
+  return here.some(a => here.some(b => agrees(a, b)));
 }
 
 /**

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -19,17 +19,19 @@ import { useParkHere } from '../src/hooks/useParkHere';
 import { useWinter } from '../src/hooks/useWinter';
 import { t } from '../src/i18n';
 import { detectCity } from '../src/services/geo';
-import { PhonePosition, readPosition } from '../src/services/position';
+import { orAskAgain, PhonePosition, readPosition } from '../src/services/position';
 import { cityRecordNotes, RecordNote } from '../src/services/signs/cityRecord';
 import { readPhoto } from '../src/services/signs/photo';
-import { pointOnStreet, snapToStreet } from '../src/services/signs/placement';
+import { isUnchecked, pointOnStreet, snapToStreet } from '../src/services/signs/placement';
 import { encodeSign } from '../src/services/signs/plate';
+import { collectAddedSign, isConfirmedAt } from '../src/services/signs/reports';
 import { signVerdict } from '../src/services/signs/rules';
 import { isTooFar, needsCheck, newPlate, provinceOf, ruleOf, rulesHere, ScannedPlate, scanPlates } from '../src/services/signs/scan';
+import { collectPhotoFromBefore, Photo, takePhoto } from '../src/services/signs/takePhoto';
 import type { CutOut } from '../src/services/signs/view';
 import { streetParking } from '../src/services/streetParking';
+import { countSign } from '../src/services/usage';
 
-type Photo = { uri: string; source: 'camera' | 'gallery' };
 type Notice = 'nothingFound' | 'noReader' | 'photoFailed' | 'cameraDenied';
 
 const RECORD_ICON: Record<RecordNote['match'], { name: 'checkmark-circle' | 'alert-circle' | 'information-circle'; color: string }> = {
@@ -48,6 +50,12 @@ function useTappedStreet(): PhonePosition | null {
   );
 }
 
+/** Null outside the two cities whose rules the app knows */
+function cityAt(at: PhonePosition | null): 'Ottawa' | 'Gatineau' | null {
+  const city = at ? detectCity(at.lat, at.lng) : 'Unknown';
+  return city === 'Ottawa' || city === 'Gatineau' ? city : null;
+}
+
 export default function ScanScreen() {
   const { locale } = useLocale();
   const insets = useSafeAreaInsets();
@@ -62,6 +70,7 @@ export default function ScanScreen() {
   const [cutOut, setCutOut] = useState<CutOut | null>(null);
   const [plates, setPlates] = useState<ScannedPlate[] | null>(null);
   const [phone, setPhone] = useState<PhonePosition | null>(null);
+  const [locating, setLocating] = useState(false);
   const [reading, setReading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -71,8 +80,7 @@ export default function ScanScreen() {
   // ─── Where the sign is ──────────────────────────────────────────────────────
 
   const at = phone ?? tapped;
-  const detected = at ? detectCity(at.lat, at.lng) : 'Unknown';
-  const city = detected === 'Ottawa' || detected === 'Gatineau' ? detected : null;
+  const city = cityAt(at);
   const street = useMemo(() => (at && city ? snapToStreet(overlays, at) : null), [overlays, at, city]);
   const province = provinceOf(city ?? '', plates ?? []);
 
@@ -96,23 +104,32 @@ export default function ScanScreen() {
         if (!granted) return setNotice('cameraDenied');
       }
       // The sign is where the photo is taken, so ask for the position while the camera is open
-      const position = source === 'camera' ? readPosition() : null;
-      // The photo as it is: a small red ring doesn't survive being compressed again. An iPhone's camera gives no file to keep
-      const quality = Platform.OS === 'ios' && source === 'camera' ? 0.9 : 1;
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality, exif: false };
-      const { canceled, assets } = source === 'camera'
-        ? await ImagePicker.launchCameraAsync(options)
-        : await ImagePicker.launchImageLibraryAsync(options);
-      if (canceled || !assets[0]) return;
+      const asked = source === 'camera' ? readPosition() : null;
+      const taken = await takePhoto(source, tapped);
+      if (taken) await read(taken, asked ? orAskAgain(asked) : readPosition());
+    } catch (err) {
+      console.warn('Taking a photo failed:', err);
+      setNotice('photoFailed');
+    }
+  };
 
-      const { uri } = assets[0];
-      setPhoto({ uri, source });
-      setCutOut(null);
-      setPlates(null);
-      setReading(true);
-      void (position ?? readPosition()).then(setPhone);
-      const seen = await readPhoto(uri);
+  const read = async (taken: Photo, position: Promise<PhonePosition | null>) => {
+    setPhoto(taken);
+    setCutOut(null);
+    setPlates(null);
+    setReading(true);
+    setLocating(true);
+    void position.then(found => {
+      setPhone(found);
+      setLocating(false);
+    });
+    try {
+      const seen = await readPhoto(taken.uri);
       const found = scanPlates(seen);
+      if (seen.lines) {
+        const here = found.length > 0 ? rulesHere(found) : null;
+        void position.then(where => countSign(here ? signVerdict(here, cityAt(where ?? tapped) ?? '', now, context).level : 'unclear'));
+      }
       if (!seen.lines) setNotice('noReader');
       else if (found.length === 0) return setNotice('nothingFound');
       setCutOut(seen.cutOut);
@@ -125,6 +142,13 @@ export default function ScanScreen() {
       setReading(false);
     }
   };
+
+  // The app was ended while the camera was open: go on with that photo
+  useEffect(() => {
+    const before = collectPhotoFromBefore();
+    if (before) void read(before, readPosition());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the screen opens
+  }, []);
 
   const describeByHand = () => {
     setNotice(null);
@@ -148,7 +172,9 @@ export default function ScanScreen() {
       at: { lat, lng },
       phone: { coordinate: { latitude: phone.lat, longitude: phone.lng }, accuracyMeters: phone.accuracyMeters },
       dataAsOf: generatedAt,
-    }, now));
+    }, now), verdict.level);
+    // The map shows the parked car then, not the sign
+    collectAddedSign();
     close();
   };
 
@@ -158,6 +184,12 @@ export default function ScanScreen() {
   const unclear = plates?.filter(plate => plate.here && needsCheck(plate)) ?? [];
   // Another photo comes first: reading the sign is the app's job, not the driver's
   const question = unclear.some(isTooFar) ? 'closer' : unclear.some(plate => ruleOf(plate) === null) ? 'pick' : 'check';
+  const canAdd = photo?.source === 'camera' && rules !== null && rules.length > 0;
+  const forMap = canAdd && !locating && at && city && street
+    ? { photo: photo.uri, position: at, street, city, sign: encodeSign(rules) }
+    : null;
+  const [lng, lat] = forMap ? pointOnStreet(forMap.street) : [0, 0];
+  const isNew = forMap !== null && isUnchecked(forMap.street) && !isConfirmedAt(forMap.street.road, lat, lng);
   return (
     <>
       <ScrollScreen sheet contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
@@ -205,6 +237,7 @@ export default function ScanScreen() {
               <RulePanel verdict={verdict} now={now}>
                 {!city && <Text style={cardStyles.line}>{t('scan.noCity')}</Text>}
                 {rules?.length === 0 && <Text style={cardStyles.line}>{t('scan.noneHere')}</Text>}
+                {isNew && <Text style={cardStyles.line}>{t('scan.map.unsure')}</Text>}
               </RulePanel>
             ) : (
               <View style={styles.check}>
@@ -237,22 +270,18 @@ export default function ScanScreen() {
             ))}
 
             {canPark && <Button label={t('actions.parkHere')} icon="car" kind="solid" onPress={park} />}
+            {forMap && <AddToMap key={forMap.photo} {...forMap} fromPhone={phone !== null} onShow={close} />}
+            {canAdd && locating && (
+              <View style={styles.reading}>
+                <ActivityIndicator color={COLORS.accent} />
+                <Text style={styles.body}>{t('scan.locating')}</Text>
+              </View>
+            )}
             <View style={styles.actions}>
               <Button label={t('scan.addPlate')} icon="add" onPress={() => setPlates([...plates, newPlate()])} style={cardStyles.share} />
               <Button label={t('scan.again')} icon="camera" onPress={() => void scan('camera')} style={cardStyles.share} />
             </View>
 
-            {photo?.source === 'camera' && at && city && street && rules && rules.length > 0 && (
-              <AddToMap
-                key={photo.uri}
-                photo={photo.uri}
-                position={at}
-                fromPhone={phone !== null}
-                street={street}
-                city={city}
-                sign={encodeSign(rules)}
-              />
-            )}
             <Text style={cardStyles.subtitle}>{t(photo ? 'scan.photoPrivacy' : 'scan.signWins')}</Text>
           </>
         )}

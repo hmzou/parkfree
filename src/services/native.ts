@@ -11,6 +11,7 @@ interface ParkFreeNative {
   /** Android only */
   canScheduleExactAlarms?(): boolean;
   openExactAlarmSettings?(): void;
+  isTestDevice(): boolean;
   readText(photo: string, longSide: number, part: number[] | null): Promise<PhotoLine[]>;
   readPicture(grey: Uint8Array, width: number): Promise<PhotoLine[]>;
   readPixels(photo: string, longSide: number, part: number[] | null): Promise<Uint8Array>;
@@ -26,6 +27,11 @@ export function canScheduleExactAlarms(): boolean {
 
 export function openExactAlarmSettings(): void {
   native?.openExactAlarmSettings?.();
+}
+
+/** A simulator, or one of the phones on which Google tries out every new version */
+export function isTestDevice(): boolean {
+  return native?.isTestDevice?.() ?? false;
 }
 
 const toNumbers = ({ x, y, across, down, ratio }: Part) => [x, y, ...across, ...down, ratio];

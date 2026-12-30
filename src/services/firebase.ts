@@ -102,6 +102,7 @@ export const db: Firestore = getFirestore(app);
 // Set this to `localhost` (or `localhost:8085` for another database port) while the
 // Firebase emulators run on this computer, so trying things out never touches real drivers' data
 const emulator = __DEV__ ? process.env.EXPO_PUBLIC_FIREBASE_EMULATOR : undefined;
+export const usesEmulator = !!emulator;
 if (emulator) {
   const [host, port = '8080'] = emulator.split(':');
   connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
@@ -531,7 +532,7 @@ export type FeedbackKind = 'idea' | 'problem' | 'other';
 /** firestore.rules refuses anything longer */
 export const FEEDBACK_MAX_LENGTH = 1000;
 
-/** A message to the makers of the app. Only they can read it, in the Firebase console. */
+/** A message to the makers of the app. Only they can read it. */
 export async function submitFeedback(feedback: {
   kind: FeedbackKind;
   message: string;

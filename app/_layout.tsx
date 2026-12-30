@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -10,6 +11,7 @@ import { AuthProvider } from '../src/contexts/AuthContext';
 import { LocaleProvider, useLocale } from '../src/contexts/LocaleContext';
 import { SessionProvider } from '../src/contexts/SessionContext';
 import { ToastProvider } from '../src/contexts/ToastContext';
+import { countOpening, sendCounts } from '../src/services/usage';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -31,6 +33,15 @@ function Screens() {
   useEffect(() => {
     if (ready && icons) void SplashScreen.hideAsync();
   }, [ready, icons]);
+
+  useEffect(() => {
+    void countOpening();
+    const appState = AppState.addEventListener('change', state => {
+      if (state === 'active') void countOpening();
+      else if (state === 'background') void sendCounts();
+    });
+    return () => appState.remove();
+  }, []);
 
   return (
     <>
