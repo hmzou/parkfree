@@ -79,6 +79,18 @@ export function markPermitAreas(streets: Street[], permitRoads: Street[]): Stree
   });
 }
 
+/**
+ * Where signs ban stopping at rush hour, neither a permit area nor the default
+ * rule says enough. Grey until somebody checks; meters and curbs mapped from
+ * the signs keep their answer.
+ */
+export function uncheckedAtRushHour(streets: Street[], hasRushHour: (street: Street) => boolean): Street[] {
+  return streets.map(street => {
+    const { basis, permit, permitFr, ...own } = props(street);
+    return own.kind === 'street' && basis !== 'osm' && hasRushHour(street) ? withProps(street, { ...own, kind: 'unknown' }) : street;
+  });
+}
+
 /** Commercial blocks where a car may stay during a winter parking ban. */
 export function markBanExempt(streets: Street[], exemptRoads: Street[]): Street[] {
   const near = segmentIndex(exemptRoads);

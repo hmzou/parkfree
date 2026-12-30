@@ -1,7 +1,7 @@
 import { OTHER_SIDE } from '../scripts/curbs';
 import {
   fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets, openToCars,
-  withoutCrossovers,
+  uncheckedAtRushHour, withoutCrossovers,
 } from '../scripts/lib/streets';
 import { street } from './support/lines';
 
@@ -54,6 +54,27 @@ describe('permit areas', () => {
     expect(road).toEqual({ kind: 'street', basis: 'permit', city: 'Ottawa', permit: 'Glebe' });
     expect(sign).toEqual({ ...UNCHECKED, basis: 'osm', curb: 1 });
     expect(banned?.permit).toBeUndefined();
+  });
+});
+
+describe('streets with rush-hour signs', () => {
+  const onBank = ({ properties }: GeoJSON.Feature) => properties?.road === 'rue Bank St.';
+  const permit = { kind: 'street', basis: 'permit', city: 'Ottawa', permit: 'Glebe East', permitFr: 'Glebe-Est' };
+  const bank = { road: 'rue Bank St.' };
+
+  it('are not free because of a permit area or the default rule', () => {
+    const streets = [street({ ...permit, ...bank }, [0, 0], [200, 0]), street({ ...DEFAULT, ...bank, curb: 1 }, [0, 0], [200, 0])];
+    expect(describeAll(uncheckedAtRushHour(streets, onBank))).toEqual([{ ...UNCHECKED, ...bank }, { ...UNCHECKED, ...bank, curb: 1 }]);
+  });
+
+  it('keep what the signs, the meters and other streets say', () => {
+    const streets = [
+      street({ ...DEFAULT, ...bank, basis: 'osm', permit: 'Glebe East' }, [0, 0], [200, 0]),
+      street({ kind: 'paid', ...bank }, [0, 0], [200, 0]),
+      street({ kind: 'noParking', ...bank }, [0, 0], [200, 0]),
+      street({ ...permit, road: 'av. Third Ave.' }, [0, 0], [200, 0]),
+    ];
+    expect(uncheckedAtRushHour(streets, onBank)).toEqual(streets);
   });
 });
 
