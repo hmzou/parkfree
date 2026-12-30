@@ -24,6 +24,7 @@ import { parseOverpassElements, REGION_BBOX, runOverpassQuery } from './lib/over
 import { buildPlacesQuery, parsePlaces } from './lib/places';
 import {
   fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets, openToCars,
+  uncheckedAtRushHour,
 } from './lib/streets';
 import { contains, fetchParkingTiles } from './lib/tiles';
 
@@ -161,6 +162,43 @@ function paidBlocks(lines: Feature[], machines: Machine[], findRoad: RoadFinder)
  * [west, south, east, north]
  */
 const OTTAWA_CORE = [-75.7110, 45.4165, -75.6890, 45.4320];
+
+/**
+ * The City's downtown corridors, where no-stopping signs apply at rush hour:
+ * since September 2026 until 9:30 and until 18:00, with a fine of $195.
+ * https://www.ctvnews.ca/ottawa/article/hundreds-of-tickets-issued-for-no-stopping-no-parking-violations-in-downtown-ottawa-since-sept-1/
+ * Road key and the part it is about: [west, south, east, north]
+ */
+const RUSH_HOUR_STREETS: Record<string, number[]> = {
+  ALBERT: [-75.7245, 45.4075, -75.6915, 45.4240], // Bayview Station to Mackenzie King Bridge
+  BANK: [-75.7030, 45.3880, -75.6760, 45.4230], // Wellington to Riverside
+  BRONSON: [-75.7100, 45.3898, -75.6930, 45.4180], // Wellington to Sunnyside
+  CATHERINE: [-75.7030, 45.4050, -75.6830, 45.4130], // Bronson to Elgin
+  DALHOUSIE: [-75.6965, 45.4260, -75.6885, 45.4350], // Boteler to Besserer
+  ELGIN: [-75.6970, 45.4110, -75.6840, 45.4250], // Wellington to Queen Elizabeth
+  GLADSTONE: [-75.7285, 45.3990, -75.6876, 45.4160], // Parkdale to Elgin
+  ISABELLA: [-75.6920, 45.4080, -75.6840, 45.4116], // Bank to Elgin
+  KENT: [-75.7050, 45.4087, -75.6930, 45.4220], // Wellington to Catherine
+  KINGEDWARD: [-75.6970, 45.4190, -75.6770, 45.4352], // Cathcart to Mann
+  LAURIER: [-75.7080, 45.4145, -75.6735, 45.4295], // Bronson to Charlotte
+  LYON: [-75.7065, 45.4079, -75.6950, 45.4202], // Wellington to Catherine
+  MAIN: [-75.6820, 45.4027, -75.6740, 45.4155], // Colonel By to Riverdale
+  METCALFE: [-75.6985, 45.4106, -75.6860, 45.4240], // Wellington to Isabella
+  RIDEAU: [-75.6950, 45.4247, -75.6745, 45.4335], // Elgin to Wurtemburg
+  SCOTT: [-75.7556, 45.3945, -75.7240, 45.4082], // Churchill to Bayview
+  SLATER: [-75.7090, 45.4150, -75.6920, 45.4232], // Bronson to Mackenzie King Bridge
+  SOMERSET: [-75.6986, 45.4144, -75.6903, 45.4180], // Kent to Elgin
+  STPATRICK: [-75.6968, 45.4290, -75.6777, 45.4385], // Sussex to Vanier Parkway
+  SUSSEX: [-75.6970, 45.4254, -75.6920, 45.4386], // Rideau to King Edward
+  WELLINGTON: [-75.7093, 45.4186, -75.6945, 45.4250], // Commissioner to Elgin
+};
+
+function hasRushHour({ geometry, properties }: Feature): boolean {
+  const box = properties?.city === 'Ottawa' && RUSH_HOUR_STREETS[roadKey(properties.road)];
+  if (!box) return false;
+  const points = lineParts(geometry).flatMap(samplePoints);
+  return points.filter(point => touches(box)([point])).length > points.length / 2;
+}
 
 // ─── Ville de Gatineau ────────────────────────────────────────────────────────
 
@@ -375,8 +413,9 @@ async function main() {
     ...paidBlocks(ottawa.paid, readMachines(ottawa.machines), findRoad),
     ...label(ottawa.free15, { kind: 'free15' }),
   ], roads);
+  const withPermits = (lines: Feature[]) => uncheckedAtRushHour(markPermitAreas(lines, ottawa.permitRoads), hasRushHour);
   const streets = markBanExempt(
-    onePerCurb(markPermitAreas(curbs, ottawa.permitRoads), markPermitAreas(openRoads, ottawa.permitRoads), city, touches(OTTAWA_CORE)),
+    onePerCurb(withPermits(curbs), withPermits(openRoads), city, touches(OTTAWA_CORE)),
     ottawa.banExempt,
   );
 
