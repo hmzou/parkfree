@@ -42,3 +42,26 @@ export async function readPosition(): Promise<PhonePosition | null> {
   const { latitude, longitude, accuracy } = position.coords;
   return { lat: latitude, lng: longitude, accuracyMeters: accuracy ?? null, headingDeg };
 }
+
+/** The first answer that isn't null, or null when none has one. */
+function firstAnswer<T>(promises: Promise<T | null>[]): Promise<T | null> {
+  return new Promise(resolve => {
+    let open = promises.length;
+    for (const promise of promises) {
+      void promise.then(answer => {
+        open -= 1;
+        if (answer !== null || open === 0) resolve(answer);
+      });
+    }
+  });
+}
+
+/**
+ * The position that was asked for when the camera opened. Android's camera is
+ * another app, and while it's in front Android doesn't tell ours where the phone
+ * is. Then this asks again: the driver is back, and still next to the sign.
+ */
+export async function orAskAgain(asked: Promise<PhonePosition | null>): Promise<PhonePosition | null> {
+  const known = await Promise.race([asked, Promise.resolve(null)]);
+  return known ?? firstAnswer([asked, readPosition()]);
+}

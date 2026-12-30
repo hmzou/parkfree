@@ -79,7 +79,7 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 | Photos | Collected only when a driver adds a sign to the map; app functionality; optional |
 | App activity → Other user-generated content | Collected (reports, corrections, sign reports, feedback); app functionality; optional |
 | App activity → In-app search history | Collected (Mapbox finds the addresses people type); app functionality; optional |
-| App activity → App interactions | Collected by Mapbox's map software; app functionality, analytics; optional |
+| App activity → App interactions | Collected (anonymous totals, see `src/services/usage.ts`, and Mapbox's map software); app functionality, analytics; optional |
 | App info and performance → Diagnostics | Collected by Mapbox's map software; analytics; optional |
 | Device or other IDs | Collected by Mapbox's map software (random identifier); app functionality, analytics, security |
 | Used for ads or tracking? | No |
@@ -145,7 +145,7 @@ Data used to track you: none. Apple shows one list for the app and the software 
 | Other User Content | ParkFree (reports, corrections, feedback) | Yes | App Functionality |
 | Search History | ParkFree (Mapbox finds the addresses people type) | No | App Functionality |
 | Other Usage Data | Mapbox, Google sign-in | Yes | App Functionality, Analytics |
-| Product Interaction | Mapbox | No | App Functionality, Analytics |
+| Product Interaction | ParkFree (anonymous totals), Mapbox | No | App Functionality, Analytics |
 | Performance Data, Other Diagnostic Data | Mapbox | No | App Functionality, Analytics |
 | Other Data Types | Google sign-in | Yes | App Functionality, Analytics |
 
@@ -186,7 +186,7 @@ Use the app's own email address on both, never a personal one.
 4. **Mapbox:** no secret token needed; the SDK downloads without one.
 5. **EAS environment:** done, with the Google and Apple sign-in settings. Update them with `eas env:create --force` if a key changes.
 6. **Sign-in methods:** email/password, Google and Apple are on in Firebase; `docs/ACCOUNTS.md` lists what each still needs. Microsoft needs an Azure app.
-7. **Firestore rules:** live since December 24, 2026. Deploy them again with any version that changes them (`npx firebase-tools deploy --only firestore`). They make the parking record tamper-evident: the server sets the parked and left times, and the location and rule can't be edited afterwards. The record's wording promises this.
+7. **Firestore rules:** live since December 24, 2026, last changed on December 30, 2026 (anonymous totals). Deploy them again with any version that changes them (`npx firebase-tools deploy --only firestore`). They make the parking record tamper-evident: the server sets the parked and left times, and the location and rule can't be edited afterwards. The record's wording promises this.
 
 ## App Store, step by step
 

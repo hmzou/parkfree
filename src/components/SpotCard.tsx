@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Coordinate, ParkingSpot } from '../types';
@@ -9,6 +9,7 @@ import { formatWhen } from '../i18n/time';
 import { submitOccupancyReport } from '../services/firebase';
 import { haversineMeters } from '../services/geo';
 import { nearLimit } from '../services/occupancy';
+import { countStreet } from '../services/usage';
 import { LOT_FULL_RATIO, OccupancyMeter } from './OccupancyMeter';
 import { RULE_TONE, RulePanel } from './RulePanel';
 import { StayPicker } from './StayPicker';
@@ -47,6 +48,11 @@ export const SpotCard: React.FC<Props> = ({
   const { fontScale } = useWindowDimensions();
   const [chosenLeaveBy, setChosenLeaveBy] = useState<Date | null | undefined>(undefined);
   const [report, setReport] = useState<'idle' | 'sending' | 'done' | 'failed'>('idle');
+
+  useEffect(() => {
+    countStreet(spot.id, spot.rule?.level);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per card, with its first answer
+  }, []);
 
   const limit = nearLimit(spot.rule?.leaveBy ?? null, now);
   const leaveBy = chosenLeaveBy === undefined ? limit : chosenLeaveBy;

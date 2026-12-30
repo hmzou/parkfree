@@ -44,10 +44,12 @@ interface Props {
   city: string;
   /** What the sign says, see plate.ts */
   sign: string;
+  /** Leaves for the map, which then opens the new sign */
+  onShow: () => void;
 }
 
 /** Lets a driver with an account colour this curb for everyone. */
-export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, city, sign }) => {
+export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, city, sign, onShow }) => {
   const { account, uid } = useAuth();
   const guess = guessSignSide(street, position, position.headingDeg);
   /** Only when the driver corrects the guess */
@@ -71,6 +73,7 @@ export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, 
       <View style={cardStyles.card}>
         <Text style={cardStyles.title}>{t('scan.map.thanks')}</Text>
         <Text style={cardStyles.line}>{t('scan.map.thanksDetail', { road: prettyRoad(street.road) ?? t('spot.thisStreet') })}</Text>
+        <Button label={t('scan.map.show')} icon="map-outline" onPress={onShow} />
       </View>
     );
   }

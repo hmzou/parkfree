@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, Linking, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddSpotModal } from '../../src/components/AddSpotModal';
@@ -47,9 +47,12 @@ import { detectCity, haversineMeters, inRegion } from '../../src/services/geo';
 import type { GeocodingResult } from '../../src/services/geocoding';
 import { nearestFreeStreet, NearestStreet } from '../../src/services/nearestStreet';
 import { buildSpotRecord } from '../../src/services/parkingRecord';
-import { nearestFreeSpots, StreetVerdict } from '../../src/services/parkingRules';
+import { nearestFreeSpots, RuleLevel, StreetVerdict } from '../../src/services/parkingRules';
 import type { NewParking } from '../../src/services/sessionManager';
+import { collectAddedSign, signReportFeatures } from '../../src/services/signs/reports';
+import { findPhotoFromBefore } from '../../src/services/signs/takePhoto';
 import { streetParking } from '../../src/services/streetParking';
+import { countParked } from '../../src/services/usage';
 import { Coordinate, DirectionsTarget, ParkingSpot } from '../../src/types';
 
 /** Room for a card that hasn't been drawn yet */
@@ -72,6 +75,11 @@ const toCoordinate = ({ lat, lng }: { lat: number; lng: number }): Coordinate =>
 
 function metresApart(a: Coordinate, b: Coordinate): number {
   return haversineMeters(a.latitude, a.longitude, b.latitude, b.longitude);
+}
+
+/** `at` is the street the driver tapped */
+function scanSign(at?: { lat: unknown; lng: unknown } | null): void {
+  router.push({ pathname: '/scan', params: at ? { lat: String(at.lat), lng: String(at.lng) } : {} });
 }
 
 export default function MapScreen() {
@@ -145,6 +153,11 @@ export default function MapScreen() {
     if (located && !card) mapRef.current?.flyTo(coordinate.latitude, coordinate.longitude, 16);
   }, [coordinate, located, card, mapFailed]);
 
+  // The app was ended while the camera was open: on to that photo
+  useEffect(() => {
+    void findPhotoFromBefore().then(found => { if (found) scanSign(found.tapped); });
+  }, []);
+
   const turnOnLocation = useCallback(() => {
     // A phone asks once; after a "no" only its settings can change the answer
     if (Platform.OS !== 'web' && permissionStatus === 'denied') void Linking.openSettings();
@@ -196,7 +209,7 @@ export default function MapScreen() {
     setCard({ type: 'spot', id: target.id });
   }, []);
 
-  const showStreet = useCallback((street: NearestStreet) => {
+  const showStreet = useCallback((street: Pick<NearestStreet, 'kind' | 'lat' | 'lng' | 'properties'>) => {
     setFindingStay(false);
     mapRef.current?.flyTo(street.lat, street.lng, 17, CARD_HEIGHT);
     openOverlay({
@@ -206,6 +219,14 @@ export default function MapScreen() {
       tapLng: street.lng,
     });
   }, [openOverlay]);
+
+  // Back from adding a sign: show what it changed
+  useFocusEffect(useCallback(() => {
+    const added = collectAddedSign();
+    if (!added) return;
+    const [{ properties }] = signReportFeatures([added]);
+    showStreet({ kind: 'sign', lat: added.lat, lng: added.lng, properties: properties ?? {} });
+  }, [showStreet]));
 
   const handleSearch = useCallback((result: GeocodingResult) => {
     setSearch(result);
@@ -264,9 +285,9 @@ export default function MapScreen() {
 
   // ─── Parking ────────────────────────────────────────────────────────────────
 
-  const park = (parking: NewParking) => {
+  const park = (parking: NewParking, level: RuleLevel | undefined) => {
     closeCard();
-    return parkHere(parking);
+    return parkHere(parking, level);
   };
 
   const parkAtSpot = (target: ParkingSpot, leaveBy: Date | null) => park({
@@ -278,9 +299,10 @@ export default function MapScreen() {
     spotCity: target.city,
     label: null,
     record: buildSpotRecord(target, { positionSource: 'map', accuracyMeters: null, dataAsOf }, now),
-  });
+  }, target.rule?.level);
 
-  const parkOnStreet = (verdict: StreetVerdict, info: OverlayInfo) => {
+  /** `info` is the street as the driver read it, `level` what the map said before */
+  const parkOnStreet = (verdict: StreetVerdict, info: OverlayInfo, level: RuleLevel) => {
     const at = { lat: Number(info.tapLat), lng: Number(info.tapLng) };
     const near = coordinate !== null && metresApart(coordinate, toCoordinate(at)) < AT_STREET_M;
     const city = String(info.city ?? (detectCity(at.lat, at.lng) === 'Gatineau' ? 'Gatineau' : 'Ottawa'));
@@ -290,7 +312,7 @@ export default function MapScreen() {
       at,
       phone: near ? { coordinate, accuracyMeters } : null,
       dataAsOf,
-    }, now));
+    }, now), level);
   };
 
   const leave = async () => {
@@ -306,11 +328,8 @@ export default function MapScreen() {
       return;
     }
     await remember({ lat: target.lat, lng: target.lng, spotId: target.id, spotType: target.type, spotCity: target.city });
+    countParked(target.rule?.level);
     toast({ title: t('car.saved'), detail: t('car.savedHint') });
-  };
-
-  const scanSign = (at?: { lat: unknown; lng: unknown }) => {
-    router.push({ pathname: '/scan', params: at ? { lat: String(at.lat), lng: String(at.lng) } : {} });
   };
 
   // ─── Screen ─────────────────────────────────────────────────────────────────
@@ -326,7 +345,7 @@ export default function MapScreen() {
         now={now}
         context={rules}
         onDismiss={closeCard}
-        onParkHere={session ? undefined : (verdict, asRead) => void parkOnStreet(verdict, asRead)}
+        onParkHere={session ? undefined : (verdict, asRead) => void parkOnStreet(verdict, asRead, info.kind === 'unknown' ? 'unclear' : verdict.level)}
         onScanSign={() => scanSign({ lat: info.tapLat, lng: info.tapLng })}
         onDirections={info.kind === 'taken' ? undefined : label => setDirections({
           lat: Number(info.lat ?? info.tapLat), lng: Number(info.lng ?? info.tapLng), label,

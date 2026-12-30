@@ -33,6 +33,12 @@ class ParkFreeNativeModule : Module() {
       }
     }
 
+    // The first is how Google marks the phones of its own test lab
+    Function("isTestDevice") {
+      Settings.System.getString(context.contentResolver, "firebase.test.lab") == "true" ||
+        Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
+    }
+
     AsyncFunction("readText") Coroutine { photo: Uri, longSide: Int, part: List<Float>? ->
       withContext(Dispatchers.Default) { SignReader(context).text(photo, longSide, part?.let(::Part)) }
     }

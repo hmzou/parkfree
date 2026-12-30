@@ -5,6 +5,14 @@ public class ParkFreeNativeModule: Module {
   public func definition() -> ModuleDefinition {
     Name("ParkFreeNative")
 
+    Function("isTestDevice") { () -> Bool in
+      #if targetEnvironment(simulator)
+      return true
+      #else
+      return false
+      #endif
+    }
+
     AsyncFunction("readText") { (photo: URL, longSide: Int, part: [Double]?) -> [[String: Any]] in
       try answer(SignReader.text(at: photo, longSide: longSide, part: part.map(SignReader.Part.init)))
     }

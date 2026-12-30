@@ -213,6 +213,8 @@
     "sessionsParked": "Sessions de stationnement",
     "reminder": "Rappel de stationnement",
     "reminderHint": "Combien de temps avant la limite faut-il vous prévenir?",
+    "counting": "Statistiques anonymes",
+    "countingHint": "Seulement des totaux, comme le nombre de rues consultées et de voitures stationnées. Jamais qui vous êtes ni où.",
     "privacy": "Politique de confidentialité"
   },
   "feedback": {
@@ -493,6 +495,7 @@
     "byHand": "Décrire le panneau sans photo",
     "again": "Nouvelle photo",
     "reading": "Lecture du panneau…",
+    "locating": "Recherche de la rue où vous êtes…",
     "showPhoto": "Voir la photo entière",
     "showSign": "Voir le panneau",
     "nothingFound": "Aucun panneau de stationnement trouvé sur cette photo. Approchez-vous pour qu’il la remplisse presque, et réessayez.",
@@ -551,6 +554,7 @@
     "map": {
       "title": "Ajouter ce panneau à la carte",
       "blurb": "Ce côté de la rue prend la bonne couleur pour tous les conducteurs.",
+      "unsure": "La carte n’est pas encore sûre pour cette rue. Ajoutez ce panneau plus bas, et tout le monde verra la bonne couleur.",
       "account": "Aidez les autres conducteurs : avec un compte, vous pouvez colorer ce côté de la rue pour tout le monde.",
       "signIn": "Se connecter ou créer un compte",
       "side": "Le côté %{direction}",
@@ -569,6 +573,7 @@
       "send": "Ajouter à la carte",
       "failed": "Le panneau n’a pas été envoyé. Vérifiez votre connexion et réessayez.",
       "privacy": "La photo et votre position sont conservées en privé pour vérifier le panneau. Votre nom n’est jamais affiché.",
+      "show": "Voir sur la carte",
       "thanks": "Merci!",
       "thanksDetail": "Ce côté est maintenant coloré pour tous les conducteurs ParkFree : %{road}."
     },

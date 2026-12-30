@@ -39,11 +39,12 @@ const IOS_COLLECTED = [
   { type: 'PhotosorVideos', linked: true },
   { type: 'OtherUserContent', linked: true },
   { type: 'SearchHistory', linked: false },
-].map(({ type, linked }) => ({
+  { type: 'ProductInteraction', linked: false, purpose: 'Analytics' },
+].map(({ type, linked, purpose = 'AppFunctionality' }) => ({
   NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
   NSPrivacyCollectedDataTypeLinked: linked,
   NSPrivacyCollectedDataTypeTracking: false,
-  NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+  NSPrivacyCollectedDataTypePurposes: [`NSPrivacyCollectedDataTypePurpose${purpose}`],
 }));
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
