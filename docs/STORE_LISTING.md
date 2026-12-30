@@ -134,6 +134,8 @@ On the App Store page since December 29, 2026, the same seven in English and Fre
 
 They are real screens of the app on a simulated iPhone 17 (1206 × 2622), taken in Wellington West with the real time in the status bar. The scanned sign is drawn, not photographed. To take them again: build for the simulator with made-up Firebase settings, so nothing reaches the live database, and save them **without transparency**, which App Store Connect refuses.
 
+Google Play has the same seven in the same order since December 29, 2026, taken with the Android app (1080 × 1920, the 9:16 shape Google asks for).
+
 ## Logo and social pages
 
 The images are in `docs/brand/`: `mark.svg` and `logo-on-dark.svg` / `logo-on-light.svg` (originals), `profile.png` (Instagram and Facebook picture), `facebook-cover.png`, `play-icon.png` and `play-feature-en.png` / `play-feature-fr.png`. The app's own icon, splash screen and notification icon are in `assets/`.
