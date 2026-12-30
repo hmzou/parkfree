@@ -90,15 +90,44 @@ Content rating questionnaire, answered on December 24, 2026: category "all other
 
 ## Google Play — precise location declaration
 
-Google asks every app that uses the exact position to explain it, by January 27, 2027 (Play Console offers 60 more days). The form should appear there after the first upload. Prepared here, not sent yet. The app targets Android 16, so Google's one-time location button isn't required.
+Google asks every app that uses the exact position to explain it (Play Console → App content → Location permissions), by January 28, 2027. Filled in on December 29, 2026 with the answers below; it is sent together with the closed test. The app targets Android 16, so Google's one-time location button isn't required. What each choice means: [Google's page](https://support.google.com/googleplay/android-developer/answer/17033915).
 
-| Question | Answer |
+| Ticked | Because |
 |---|---|
-| What needs the exact position? | **Search nearby:** the closest free street parking and how far it is. **Location tagging by user:** where the car is parked, and on which side of the street a scanned sign stands. **Other:** Mapbox's map software sends anonymous usage data while the map is open; people can turn that off with the ⓘ button |
+| Search nearby | The closest free street parking and how far it is |
+| Live tracking | The driver's own position moves on their own map while it is open |
+| One-time location sharing | "I parked here" shows other drivers that a spot is taken, without a name |
+| Location tagging by user | Where a photographed sign stands, and on which side of the street |
+| Other | Mapbox's anonymous usage data, see below |
 
-Why the approximate position or the one-time button is not enough:
+"Other":
 
-> Parking rules change from one side of the street to the other. An approximate position can be about a kilometre off, so the app would show the rules of a different street and the driver could get a ticket. The position is needed for as long as the map is open because the driver is moving: the closest free street changes every few metres, and a position taken once is wrong a minute later. It is only used while the app is open, never in the background. Without it the app still works: drivers can search for an address or move the map.
+> The map is drawn by Mapbox. While the map is open, Mapbox's software sends Mapbox anonymous usage data, including the position. This is not the reason the app asks for the permission, and people can turn it off with the (i) button on the map.
+
+Why the exact position is needed:
+
+> ParkFree is a map of free street parking in Ottawa and Gatineau. It uses the exact position only while the app is open and never asks for the background location permission.
+>
+> Nearby search and live position: the map shows drivers which street next to them is free right now and how far it is, and follows them while they look for a spot. Parking rules change from one side of a street to the other and from one block to the next. An approximate position can be about a kilometre off, so the app would show the rules of a different street and the driver could get a ticket. A position taken once is not enough either: the driver is moving, so the closest free street changes every few metres. Other drivers never see this live position.
+>
+> One-time location sharing: when a driver taps "I parked here", the position of the car is saved in that driver's own history. Other drivers only see that a spot is taken, at a point on the street or lot, without a name.
+>
+> Location tagging: when a driver takes a picture of a parking sign, the app reads where the sign stands and which way the phone points, to put the rule on the right side of the right street. It is stored only if the driver adds the sign to the map.
+>
+> Without this permission the app still works: drivers can search for an address or move the map by hand.
+
+Change these answers when the app starts using the position in another way.
+
+## Google Play — package name registration
+
+Since September 30, 2026 Google wants every app's package name registered under the developer's verified identity (Play Console → Android developer verification). `com.parkfree.app` was added there with the key Google signs the app with (Protected with Play → App signing), and Google confirmed it on December 29, 2026: nothing left to do. How it was proven, in case another app needs it (Google keeps that private key, so the proof has to come from Play itself):
+
+1. Copy the text Google shows under **Validate** into `modules/parkfree-native/android/src/main/assets/adi-registration.properties`. It belongs to the owner's account: never commit it. Don't put it in `.gitignore` either, or the cloud build leaves it out.
+2. Build a store file with it (`npx eas-cli build -p android --profile production`), then remove the file again.
+3. Upload it under **App bundle explorer → Upload new version**, not into a release.
+4. Open that version → **Downloads → Signed, universal APK**, and hand that file to **Validate**.
+
+Version code 17 was built for this proof only (64-bit phones): never put it in a release. The next real version is 18.
 
 ## Apple — App Privacy ("nutrition label")
 
