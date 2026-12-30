@@ -8,7 +8,7 @@ half-configured is ever shown to users.
 | Method | What it needs | Status |
 |---|---|---|
 | Email + password | Firebase switch (step 1) | On in Firebase, code done |
-| Google | Firebase switch + 2 EAS variables (step 2) | On in Firebase, EAS variables set, Android upload key and iPhone app registered. Left: Play's own signing key after the first upload, then test on phones |
+| Google | Firebase switch + 2 EAS variables (step 2) | On in Firebase, EAS variables set, Android upload key, Play's own signing key and iPhone app registered. Left: test on phones |
 | Microsoft | Azure app registration + Firebase switch + 1 EAS variable (step 3) | Code done |
 | Apple | Apple Developer membership (step 4) | Code done, iPhone only. On in Firebase, EAS variable set, membership active, App ID registered. Left: Apple's key in Firebase |
 
@@ -37,7 +37,8 @@ the anonymous user, so parking history made before signing up is kept.
 4. Android needs the app's signing fingerprints registered:
    - Get the upload key SHA-1: `npx eas-cli credentials -p android` → production → Keystore.
    - After the first Play upload, also copy the **App signing key SHA-1** from
-     Play Console → Test and release → App integrity.
+     Play Console → Protected with Play → App signing: Google signs what people
+     install with that key, not with the upload key.
    - Firebase console → Project settings → **Add app → Android**, package
      `com.parkfree.app`, paste the SHA-1s. (This creates the Android OAuth client
      Google sign-in checks against.)
