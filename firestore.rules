@@ -171,20 +171,100 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
     }
 
-    // Messages from the Feedback form — write-only for drivers.
+    // ── Blocked streets, see src/services/blockages.ts ───────────────────────
+    // Road work, snow removal, an event. Public, so without a name, a text or a
+    // photo, and gone after nine days at most. One word per driver, street and
+    // hundred metres or so: saying something else replaces it.
+
+    function blockedId(data) {
+      return sha(request.auth.uid + '_blocked_' + string(int(math.floor(data.lat * 1000)))
+        + ':' + string(int(math.floor(data.lng * 1000))) + '_' + (data.road == null ? '' : data.road));
+    }
+
+    function blockedReason(data) {
+      return data.reason in ['works', 'snow', 'event', 'other'];
+    }
+
+    match /blockages/{id} {
+      allow read: if true;
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['lat', 'lng', 'road', 'reason', 'open', 'until', 'by', 'createdAt'])
+        && hasPoint(request.resource.data)
+        && (request.resource.data.road == null || shortText(request.resource.data.road, 200))
+        && id == blockedId(request.resource.data)
+        && request.resource.data.by == reporterNear(request.resource.data)
+        && blockedReason(request.resource.data)
+        && request.resource.data.open is bool
+        && request.resource.data.until is timestamp
+        && request.resource.data.until > request.time
+        && request.resource.data.until <= request.time + duration.value(9, 'd')
+        && request.resource.data.createdAt == request.time;
+      allow delete: if false;
+    }
+
+    // ── Messages from the Feedback form, see src/services/feedback.ts ────────
+    // For the makers of the app only. The sender can find and delete their own,
+    // which happens when they delete their account.
+
+    function senderCode() {
+      return sha(request.auth.uid + '_feedback');
+    }
+
+    function feedbackPath(id) {
+      return /databases/$(database)/documents/feedback/$(id);
+    }
+
+    function feedbackPhotoPath(id) {
+      return /databases/$(database)/documents/feedbackPhotos/$(id);
+    }
+
+    // Where it is about, or nothing at all
+    function placeOrNone(data) {
+      return !data.keys().hasAny(['lat', 'lng', 'accuracyMeters', 'road'])
+        || (hasPoint(data) && numberOrNull(data.accuracyMeters)
+            && (data.road == null || shortText(data.road, 200)));
+    }
+
+    // A photo says enough by itself, and so does a blocked street
+    function saysSomething(data) {
+      return data.message.size() > 0 || data.get('photo', false) || data.kind == 'blocked';
+    }
+
     match /feedback/{id} {
-      allow read, update, delete: if false;
+      allow read, delete: if signedIn() && resource.data.by == senderCode();
+      allow update: if false;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['kind', 'message', 'appVersion', 'platform', 'locale',
-             'by', 'createdAt'])
-        && request.resource.data.kind in ['idea', 'problem', 'other']
+             'lat', 'lng', 'accuracyMeters', 'road', 'photo', 'reason', 'until', 'by', 'createdAt'])
+        && request.resource.data.kind in ['idea', 'problem', 'blocked', 'other']
         && shortText(request.resource.data.message, 1000)
-        && request.resource.data.message.size() > 0
+        && saysSomething(request.resource.data)
+        && placeOrNone(request.resource.data)
+        && (request.resource.data.kind == 'blocked'
+            ? hasPoint(request.resource.data) && blockedReason(request.resource.data)
+              && request.resource.data.until is timestamp
+            : !request.resource.data.keys().hasAny(['reason', 'until']))
+        && request.resource.data.get('photo', false) is bool
+        && request.resource.data.get('photo', false) == existsAfter(feedbackPhotoPath(id))
         && shortText(request.resource.data.appVersion, 20)
         && request.resource.data.platform in ['android', 'ios', 'web']
         && request.resource.data.locale in ['en', 'fr']
-        && request.resource.data.by == sha(request.auth.uid + '_feedback')
+        && request.resource.data.by == senderCode()
         && request.resource.data.createdAt == request.time;
+    }
+
+    // Written together with its message, which says whose it is. It has to go first.
+    match /feedbackPhotos/{id} {
+      allow read, update: if false;
+      allow delete: if signedIn() && get(feedbackPath(id)).data.by == senderCode();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['image', 'createdAt'])
+        && shortText(request.resource.data.image, 900000)
+        && request.resource.data.image.size() > 0
+        && request.resource.data.createdAt == request.time
+        && !exists(feedbackPath(id))
+        && getAfter(feedbackPath(id)).data.by == senderCode()
+        && getAfter(feedbackPath(id)).data.get('photo', false) == true;
     }
 
     // ── Anonymous totals, see src/services/usage.ts ──────────────────────────

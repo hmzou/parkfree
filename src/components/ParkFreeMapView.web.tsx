@@ -1,9 +1,11 @@
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import Constants from 'expo-constants';
 import { useLatest } from '../hooks/useLatest';
 import {
-  buildTakenGeoJSON,
+  BLOCKED_FONT,
+  BLOCKED_RADIUS,
+  BLOCKED_TEXT_SIZE,
+  buildDotsGeoJSON,
   closestLine,
   LINE_OFFSET,
   LINE_WIDTH,
@@ -13,15 +15,15 @@ import {
   pointGeoJSON,
   STREET_MIN_ZOOM,
 } from './mapStyle';
+import { loadMapbox, MAPBOX_TOKEN } from './mapboxWeb';
 import { openingView, ParkFreeMapViewHandle, ParkFreeMapViewProps, StreetLayer } from './mapTypes';
 
 export type { ParkFreeMapViewHandle } from './mapTypes';
 
-const MAPBOX = 'https://api.mapbox.com/mapbox-gl-js/v3.11.0/mapbox-gl';
 const STREET_LAYERS = ['streets-line', 'signs-line'];
 const PLACE_LAYERS = ['place-area', 'place-lot', 'place-lot-label'];
 const OVERLAY_LAYERS = [...STREET_LAYERS, ...PLACE_LAYERS];
-const PIN_LAYERS = ['taken-dot', 'pin', 'cluster-circle'];
+const PIN_LAYERS = ['taken-dot', 'pin', 'cluster-circle', 'blocked-dot'];
 /** Street lines are a few pixels wide; accept taps this close */
 const TAP_TOLERANCE_PX = 10;
 const LONG_PRESS_MS = 650;
@@ -43,33 +45,6 @@ function userGeoJSON(coord: { latitude: number; longitude: number } | null, accu
   return geoJSON;
 }
 
-let mapboxPromise: Promise<any> | null = null;
-
-function loadMapbox(): Promise<any> {
-  mapboxPromise ??= new Promise((resolve, reject) => {
-    const win = window as Window & { mapboxgl?: any };
-    if (win.mapboxgl) {
-      resolve(win.mapboxgl);
-      return;
-    }
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = `${MAPBOX}.css`;
-    document.head.appendChild(link);
-    const script = document.createElement('script');
-    script.src = `${MAPBOX}.js`;
-    script.async = true;
-    script.onload = () => resolve(win.mapboxgl);
-    script.onerror = () => {
-      script.remove();
-      mapboxPromise = null; // so the next try starts over
-      reject(new Error('Mapbox GL failed to load'));
-    };
-    document.head.appendChild(script);
-  });
-  return mapboxPromise;
-}
-
 const circle = (color: unknown, radius: unknown, strokeWidth: number, stroke: unknown = '#fff') => ({
   'circle-color': color,
   'circle-radius': radius,
@@ -85,7 +60,7 @@ function addLayers(map: any): void {
   source('places');
   source('taken');
   source('spots', { cluster: true, clusterMaxZoom: 15, clusterRadius: 40 });
-  for (const id of ['selected', 'user', 'car', 'search']) source(id);
+  for (const id of ['blocked', 'selected', 'user', 'car', 'search']) source(id);
 
   for (const id of ['streets', 'signs']) {
     map.addLayer({
@@ -150,6 +125,27 @@ function addLayers(map: any): void {
     filter: ['!', ['has', 'point_count']],
     paint: circle(['get', 'pinColor'], 9, 2, ['get', 'pinStroke']),
   });
+  map.addLayer({
+    id: 'blocked-dot',
+    type: 'circle',
+    source: 'blocked',
+    minzoom: STREET_MIN_ZOOM,
+    paint: circle(MAP_COLORS.blocked, BLOCKED_RADIUS, 2, MAP_COLORS.blockedMark),
+  });
+  map.addLayer({
+    id: 'blocked-mark',
+    type: 'symbol',
+    source: 'blocked',
+    minzoom: STREET_MIN_ZOOM,
+    layout: {
+      'text-field': '!',
+      'text-font': BLOCKED_FONT,
+      'text-size': BLOCKED_TEXT_SIZE,
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+    },
+    paint: { 'text-color': MAP_COLORS.blockedMark },
+  });
   map.addLayer({ id: 'selected-pin', type: 'circle', source: 'selected', paint: circle(MAP_COLORS.streetFree, 14, 3) });
   map.addLayer({
     id: 'user-accuracy',
@@ -172,12 +168,10 @@ function addLayers(map: any): void {
   map.addLayer({ id: 'search-dot', type: 'circle', source: 'search', paint: circle(MAP_COLORS.user, 9, 3) });
 }
 
-const MAPBOX_TOKEN = (Constants.expoConfig?.extra?.mapboxAccessToken as string | undefined) ?? '';
-
 const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function ParkFreeMapView(props, ref) {
   const {
     userCoordinate, userAccuracyMeters, spots, selectedSpot, streets, signs, places,
-    showLayers, takenSpots, showTaken, searchMarker, parkedCar, onFailedChange,
+    showLayers, takenSpots, showTaken, blockages, searchMarker, parkedCar, onFailedChange,
   } = props;
   const containerRef = useRef<View>(null);
   const mapRef = useRef<any>(null);
@@ -262,7 +256,7 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
           ? closestLine(hits.filter(({ layer }) => STREET_LAYERS.includes(layer.id)), tap, map.getZoom())
           : hits[0];
         if (!hit) return;
-        const { onSpotPress, onOverlayPress, takenSpots: taken } = latest.current;
+        const { onSpotPress, onOverlayPress, onBlockagePress, takenSpots: taken, blockages: blocked } = latest.current;
         switch (hit.layer.id) {
           case 'pin':
             onSpotPress(String(hit.properties.id));
@@ -275,6 +269,11 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
           case 'taken-dot': {
             const spot = taken.find(item => item.id === hit.properties.id);
             if (spot) onOverlayPress({ kind: 'taken', until: spot.until?.toISOString() ?? null, tapLat: spot.lat, tapLng: spot.lng });
+            break;
+          }
+          case 'blocked-dot': {
+            const blockage = blocked.find(item => item.id === hit.properties.id);
+            if (blockage) onBlockagePress(blockage);
             break;
           }
           default:
@@ -343,8 +342,9 @@ const WebMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(function 
   useEffect(() => { if (ready) setData('places', places); }, [ready, places]);
   useEffect(() => { if (ready) setVisible(OVERLAY_LAYERS, showLayers); }, [ready, showLayers]);
   useEffect(() => { if (ready) setData('spots', spots); }, [ready, spots]);
-  useEffect(() => { if (ready) setData('taken', buildTakenGeoJSON(takenSpots)); }, [ready, takenSpots]);
+  useEffect(() => { if (ready) setData('taken', buildDotsGeoJSON(takenSpots)); }, [ready, takenSpots]);
   useEffect(() => { if (ready) setVisible(['taken-dot'], showTaken); }, [ready, showTaken]);
+  useEffect(() => { if (ready) setData('blocked', buildDotsGeoJSON(blockages)); }, [ready, blockages]);
   useEffect(() => { if (ready) setData('user', userGeoJSON(userCoordinate, userAccuracyMeters)); }, [ready, userCoordinate, userAccuracyMeters]);
   useEffect(() => { if (ready) setData('car', pointGeoJSON(parkedCar)); }, [ready, parkedCar]);
   useEffect(() => { if (ready) setData('search', pointGeoJSON(searchMarker)); }, [ready, searchMarker]);

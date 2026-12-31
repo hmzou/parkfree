@@ -118,7 +118,71 @@ await refused('empty feedback', setDoc(doc(alice, 'feedback', id('f3')), feedbac
 await refused('endless feedback', setDoc(doc(alice, 'feedback', id('f4')), feedback({ message: 'x'.repeat(1001) })));
 await refused('feedback as someone else', setDoc(doc(bob, 'feedback', id('f5')), feedback()));
 await refused('feedback with a user id in it', setDoc(doc(alice, 'feedback', id('f6')), feedback({ userId: 'alice' })));
-await refused('reading feedback', getDoc(doc(alice, 'feedback', id('f1'))));
+await refused("reading someone else's feedback", getDoc(doc(bob, 'feedback', id('f1'))));
+await refused('reading feedback without signing in', getDoc(doc(nobody, 'feedback', id('f1'))));
+await refused('changing feedback afterwards', updateDoc(doc(alice, 'feedback', id('f1')), { message: 'Something else' }));
+await refused('listing all feedback', getDocs(collection(alice, 'feedback')));
+
+/** As src/services/feedback.ts sends it: the message, its photo and the blocked street in one go */
+function send(db, name, message, image, blocked) {
+  const batch = writeBatch(db);
+  if (message) batch.set(doc(db, 'feedback', id(name)), message);
+  if (image) batch.set(doc(db, 'feedbackPhotos', id(name)), { image, createdAt: serverTimestamp() });
+  if (blocked) batch.set(doc(db, 'blockages', blocked.id), blocked.data);
+  return batch.commit();
+}
+const place = { ...at, accuracyMeters: 8, road: 'Bank St' };
+const picture = 'x'.repeat(1000);
+await allowed('feedback with a place', send(alice, 'p1', feedback({ kind: 'problem', ...place })));
+await allowed('a place without a street, set by hand', send(alice, 'p2', feedback({ ...at, accuracyMeters: null, road: null })));
+await allowed('feedback with a place and a photo', send(alice, 'p3', feedback({ ...place, photo: true }), picture));
+await allowed('a photo without words', send(alice, 'p4', feedback({ message: '', photo: true }), picture));
+await refused('half a place', send(alice, 'p5', feedback({ lat: 45.4 })));
+await refused('a place that is none', send(alice, 'p6', feedback({ ...place, lat: 'here' })));
+await refused('a photo without its message', send(alice, 'p7', null, picture));
+await refused('a message that hides its photo', send(alice, 'p8', feedback(), picture));
+await refused('a message without the photo it promises', send(alice, 'p9', feedback({ photo: true })));
+await refused('a photo that is too large', send(alice, 'p10', feedback({ photo: true }), 'x'.repeat(900_001)));
+await refused("a photo for someone else's message", send(bob, 'p1', null, picture));
+await refused('a photo added later', send(alice, 'p1', null, picture));
+await refused("another driver's photo", getDoc(doc(bob, 'feedbackPhotos', id('p3'))));
+
+const cell = `${Math.floor(at.lat * 1000)}:${Math.floor(at.lng * 1000)}`;
+const blocked = (uid, extra = {}) => {
+  const data = {
+    ...at, road: 'Bank St', reason: 'works', open: false, until: inHours(5), by: near(uid), createdAt: serverTimestamp(), ...extra,
+  };
+  return { id: sha(`${uid}_blocked_${cell}_${data.road ?? ''}`), data };
+};
+const say = (db, { id: name, data }) => setDoc(doc(db, 'blockages', name), data);
+const about = extra => feedback({ kind: 'blocked', message: '', ...place, reason: 'works', until: inHours(5), ...extra });
+await allowed('a blocked street, without words', send(alice, 'b1', about(), null, blocked('alice')));
+await allowed('the same with a message and a photo', send(alice, 'b2', about({ message: 'Crane', photo: true }), picture, blocked('alice', { until: inHours(200) })));
+await refused('a blocked street without a place', send(alice, 'b3', feedback({ kind: 'blocked', reason: 'works', until: inHours(5) })));
+await refused('a blocked street without a reason', send(alice, 'b4', about({ reason: 'because' })));
+await refused('an idea with an end', send(alice, 'b5', feedback({ until: inHours(5) })));
+await allowed('seeing blocked streets without signing in', getDocs(query(collection(nobody, 'blockages'), where('until', '>', Timestamp.now()))));
+await allowed('another driver says it is clear', say(bob, blocked('bob', { open: true })));
+await allowed('and changes their mind', say(bob, blocked('bob')));
+await allowed('a blocked street without a name', say(bob, blocked('bob', { road: null })));
+await refused('a blocked street without signing in', say(nobody, blocked('alice')));
+await refused('blocking a street for two weeks', say(alice, blocked('alice', { until: inHours(24 * 14) })));
+await refused('blocking a street in the past', say(alice, blocked('alice', { until: inHours(-1) })));
+await refused('text on the public map', say(alice, blocked('alice', { note: 'Call me' })));
+await refused('a reason of your own', say(alice, blocked('alice', { reason: 'Call me' })));
+await refused('a second word on the same place', say(alice, { ...blocked('alice'), id: id('b6') }));
+await refused("changing another driver's word", say(alice, { ...blocked('bob', { by: near('alice') }) }));
+await refused('blocking a street as another driver', say(alice, blocked('alice', { by: near('bob') })));
+await refused('removing a blocked street', deleteDoc(doc(alice, 'blockages', blocked('alice').id)));
+
+// What deleteFeedback() does when an account is deleted
+const own = (db, uid) => getDocs(query(collection(db, 'feedback'), where('by', '==', sha(`${uid}_feedback`))));
+await allowed('finding your own feedback', own(alice, 'alice'));
+await refused("finding someone else's feedback", own(bob, 'alice'));
+await refused("deleting someone else's photo", deleteDoc(doc(bob, 'feedbackPhotos', id('p3'))));
+await refused("deleting someone else's feedback", deleteDoc(doc(bob, 'feedback', id('p3'))));
+await allowed('deleting your photo', deleteDoc(doc(alice, 'feedbackPhotos', id('p3'))));
+await allowed('and then its message', deleteDoc(doc(alice, 'feedback', id('p3'))));
 
 const dayAfter = days => new Date(Date.now() + days * 86_400_000).toLocaleDateString('en-CA');
 /** As a phone sends them: sums on top of what is there already */

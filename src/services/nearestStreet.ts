@@ -1,5 +1,6 @@
 import { Coordinate } from '../types';
 import { prettyRoad } from '../i18n/roads';
+import { Blockage, mayBeBlocked } from './blockages';
 import { isFreeNow, restsOnDefault, RuleContext, ruleKey, StreetProps, streetVerdict } from './parkingRules';
 
 export interface NearestStreet {
@@ -16,8 +17,12 @@ export interface NearestStreet {
 const MAX_DISTANCE_M = 1500;
 /** A shorter stay isn't worth the walk while another street allows this much */
 const WORTH_WALKING_MINUTES = 60;
+/** How many streets to offer for a stay */
+const STAY_STREETS = 4;
 /** A driver's sign photo speaks for the curb this close to it, whatever the line underneath says */
 const SIGN_REACH_M = 12;
+
+interface Point { lat: number; lng: number }
 
 function lineParts(geometry: GeoJSON.Geometry): number[][][] {
   if (geometry.type === 'LineString') return [geometry.coordinates];
@@ -30,7 +35,7 @@ interface Search {
   maxMeters: number;
   /** Called at most once per line */
   accept: (properties: Record<string, unknown>) => boolean;
-  acceptPoint?: (lat: number, lng: number) => boolean;
+  acceptPoint?: (point: Point, properties: Record<string, unknown>) => boolean;
 }
 
 /**
@@ -75,7 +80,7 @@ export function closestStreets(
         if (point.d >= reach) continue;
         accepted ??= accept(properties);
         if (!accepted) break;
-        if (!acceptPoint || acceptPoint(point.lat, point.lng)) {
+        if (!acceptPoint || acceptPoint(point, properties)) {
           best = point;
           continue;
         }
@@ -87,7 +92,7 @@ export function closestStreets(
             .filter(p => p.d < reach)
             .sort((a, b) => a.d - b.d);
           if (beside.length === 0) break;
-          best = beside.find(p => acceptPoint(p.lat, p.lng)) ?? best;
+          best = beside.find(p => acceptPoint(p, properties)) ?? best;
         }
       }
       if (accepted === false) break;
@@ -121,11 +126,12 @@ function perRule(test: (props: StreetProps) => boolean): (properties: Record<str
   };
 }
 
-/** Streets that pass `test`, leaving out curbs where a sign photo says otherwise. */
+/** Streets that pass `test`, leaving out curbs where a sign photo says otherwise and places that are blocked. */
 function streetsWhere(
   overlays: GeoJSON.FeatureCollection,
   from: Coordinate,
   count: number,
+  blockages: Blockage[],
   test: (props: StreetProps) => boolean,
 ): NearestStreet[] {
   const accept = perRule(test);
@@ -133,12 +139,15 @@ function streetsWhere(
     type: 'FeatureCollection',
     features: overlays.features.filter(({ properties }) => properties?.basis === 'ambassador' && !accept(properties)),
   };
+  const signForbids = ({ lat, lng }: Point) => refused.features.length > 0 && closestStreets(
+    refused, { latitude: lat, longitude: lng }, { count: 1, maxMeters: SIGN_REACH_M, accept: () => true },
+  ).length > 0;
   return closestStreets(overlays, from, {
     count,
     maxMeters: MAX_DISTANCE_M,
     accept,
-    acceptPoint: refused.features.length === 0 ? undefined : (latitude, longitude) =>
-      closestStreets(refused, { latitude, longitude }, { count: 1, maxMeters: SIGN_REACH_M, accept: () => true }).length === 0,
+    acceptPoint: (point, { road }) =>
+      !mayBeBlocked(blockages, { ...point, road: typeof road === 'string' ? road : null }) && !signForbids(point),
   });
 }
 
@@ -165,9 +174,10 @@ export function nearestFreeStreet(
   now: Date = new Date(),
   context: RuleContext = {},
   confirmedOnly = false,
+  blockages: Blockage[] = [],
 ): NearestStreet | null {
   const closest = (free: (props: StreetProps) => boolean) =>
-    streetsWhere(overlays, from, 1, props => free(props) && !(confirmedOnly && restsOnDefault(props)))[0];
+    streetsWhere(overlays, from, 1, blockages, props => free(props) && !(confirmedOnly && restsOnDefault(props)))[0];
   return closest(freeFor(WORTH_WALKING_MINUTES, now, context))
     ?? closest(props => isFreeNow(props, now, context))
     ?? null;
@@ -180,7 +190,7 @@ export function streetsForStay(
   stayMinutes: number,
   now: Date,
   context: RuleContext,
-  count = 4,
+  blockages: Blockage[] = [],
 ): NearestStreet[] {
-  return streetsWhere(overlays, from, count, freeFor(stayMinutes, now, context));
+  return streetsWhere(overlays, from, STAY_STREETS, blockages, freeFor(stayMinutes, now, context));
 }

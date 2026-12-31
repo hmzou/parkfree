@@ -8,6 +8,8 @@ import {
   subscribeToUserSpots,
   TakenReport,
 } from '../services/firebase';
+import { subscribeToBlockages } from '../services/blockageReports';
+import { Blockage, blockagesNow, BlockedReport } from '../services/blockages';
 import { isOccupiedNow } from '../services/occupancy';
 import { SignReport, signReportFeatures, subscribeToSignReports } from '../services/signs/reports';
 import { evaluateSpot, RuleContext, RuleVerdict } from '../services/parkingRules';
@@ -76,19 +78,22 @@ interface UseSpotsResult {
   signs: RuledLines;
   /** Street spots someone is parked in right now */
   takenSpots: TakenSpot[];
+  /** Streets drivers reported as blocked for a while */
+  blockages: Blockage[];
   /** Recent "this spot is full" reports per spot */
   reportCounts: Record<string, number>;
   /** When the map data in use was built (ISO 8601) */
   dataAsOf: string;
 }
 
-/** `now` moves the rules along and drops holds that expired, which Firestore doesn't announce. */
+/** `now` moves the rules along and drops holds and blocked streets that expired, which Firestore doesn't announce. */
 export function useSpots(now: Date, context: RuleContext): UseSpotsResult {
   const dataset = useDataset();
   const [remoteSpots, setRemoteSpots] = useState<ParkingSpot[]>([]);
   const [userSpots, setUserSpots] = useState<ParkingSpot[]>([]);
   const [reports, setReports] = useState<TakenReport[]>([]);
   const [signReports, setSignReports] = useState<SignReport[]>([]);
+  const [blockedReports, setBlockedReports] = useState<BlockedReport[]>([]);
 
   useEffect(() => {
     const unsubscribe = [
@@ -96,6 +101,7 @@ export function useSpots(now: Date, context: RuleContext): UseSpotsResult {
       subscribeToUserSpots(setUserSpots),
       subscribeToRecentReports(setReports),
       subscribeToSignReports(setSignReports),
+      subscribeToBlockages(setBlockedReports),
     ];
     return () => unsubscribe.forEach(stop => stop());
   }, []);
@@ -119,7 +125,8 @@ export function useSpots(now: Date, context: RuleContext): UseSpotsResult {
   ), [dataset, signFeatures]);
 
   const takenSpots = useMemo(() => takenStreetSpots(remoteSpots, now), [remoteSpots, now]);
+  const blockages = useMemo(() => blockagesNow(blockedReports, now), [blockedReports, now]);
   const reportCounts = useMemo(() => countReports(reports, now), [reports, now]);
 
-  return { spots, overlays, streets, signs, takenSpots, reportCounts, dataAsOf: dataset.generatedAt };
+  return { spots, overlays, streets, signs, takenSpots, blockages, reportCounts, dataAsOf: dataset.generatedAt };
 }

@@ -9,7 +9,7 @@ function unbroken(text: string): string {
   return text.replace(/\s/g, '\u00a0');
 }
 
-function sameDay(a: Date, b: Date): boolean {
+export function sameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear()
     && a.getMonth() === b.getMonth()
     && a.getDate() === b.getDate();
@@ -59,6 +59,11 @@ export function formatDate(monthDay: number): string {
   const date = new Date(2028, Math.floor(monthDay / 100) - 1, monthDay % 100)
     .toLocaleDateString(intlLocale(), { month: 'long', day: 'numeric' });
   return getLocale() === 'fr' ? date.replace(/^1(?=\s)/, '1er') : date;
+}
+
+/** The same from a date: "January 7", or in French "7 janvier" */
+export function formatDay(date: Date): string {
+  return formatDate((date.getMonth() + 1) * 100 + date.getDate());
 }
 
 export function joinList(items: string[]): string {

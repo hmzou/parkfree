@@ -14,8 +14,11 @@ export const LegendRow: React.FC<{ item: LegendItem }> = ({ item }) => (
         item.shape === 'ring'
           ? { backgroundColor: MAP_COLORS.unclearFill, borderColor: item.color, borderWidth: 2 }
           : { backgroundColor: item.color },
+        item.shape === 'mark' && styles.mark,
       ]}
-    />
+    >
+      {item.shape === 'mark' && <Text style={styles.markText} allowFontScaling={false}>!</Text>}
+    </View>
     <Text style={styles.label}>{t(item.key)}</Text>
   </View>
 );
@@ -114,6 +117,20 @@ const styles = StyleSheet.create({
     width: 12,
     height: 12,
     borderRadius: 6,
+  },
+  mark: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    marginHorizontal: -2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  markText: {
+    color: MAP_COLORS.blockedMark,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '900',
   },
   line: {
     width: 14,

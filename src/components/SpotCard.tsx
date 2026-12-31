@@ -10,6 +10,7 @@ import { submitOccupancyReport } from '../services/firebase';
 import { haversineMeters } from '../services/geo';
 import { nearLimit } from '../services/occupancy';
 import { countStreet } from '../services/usage';
+import { BlockedNotice, BlockedProps } from './Blocked';
 import { LOT_FULL_RATIO, OccupancyMeter } from './OccupancyMeter';
 import { RULE_TONE, RulePanel } from './RulePanel';
 import { StayPicker } from './StayPicker';
@@ -21,7 +22,7 @@ const PARK_WITHIN_M = 150;
 /** Longer explanations scroll, so the buttons below stay in view */
 const BODY_HEIGHT = 230;
 
-interface Props {
+interface Props extends BlockedProps {
   spot: ParkingSpot;
   now: Date;
   /** Null without a real position: distances would be fiction */
@@ -42,8 +43,8 @@ interface Props {
 
 /** What a tapped pin means and what you can do there. Give it a `key` per spot. */
 export const SpotCard: React.FC<Props> = ({
-  spot, now, userCoordinate, reportCount, nearby, businessLot,
-  onPark, carRemembered, onToggleCar, onDirections, onSelectSpot, onDismiss,
+  spot, now, userCoordinate, reportCount, nearby, businessLot, blockage,
+  onPark, carRemembered, onToggleCar, onDirections, onSelectSpot, onShowBlockage, onReportBlocked, onDismiss,
 }) => {
   const { fontScale } = useWindowDimensions();
   const [chosenLeaveBy, setChosenLeaveBy] = useState<Date | null | undefined>(undefined);
@@ -92,6 +93,7 @@ export const SpotCard: React.FC<Props> = ({
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled
       >
+        {blockage && <BlockedNotice blockage={blockage} now={now} onPress={() => onShowBlockage(blockage)} />}
         {spot.occupied && (
           <View style={styles.notice}>
             <Ionicons name="car" size={17} color="#FF9100" />
@@ -165,18 +167,25 @@ export const SpotCard: React.FC<Props> = ({
         )}
       </ButtonRow>
 
-      {!spot.occupied && (
-        <TouchableOpacity
-          onPress={() => void sendReport()}
-          disabled={report === 'sending' || report === 'done'}
-          accessibilityRole="button"
-          hitSlop={6}
-        >
-          <Text style={[styles.report, report === 'done' && styles.reportDone, report === 'failed' && styles.reportFailed]}>
-            {t(report === 'done' ? 'reports.thanks' : report === 'failed' ? 'reports.failed' : 'reports.reportTaken')}
-          </Text>
-        </TouchableOpacity>
-      )}
+      <View style={styles.reports}>
+        {!spot.occupied && (
+          <TouchableOpacity
+            onPress={() => void sendReport()}
+            disabled={report === 'sending' || report === 'done'}
+            accessibilityRole="button"
+            hitSlop={6}
+          >
+            <Text style={[styles.report, report === 'done' && styles.reportDone, report === 'failed' && styles.reportFailed]}>
+              {t(report === 'done' ? 'reports.thanks' : report === 'failed' ? 'reports.failed' : 'reports.reportTaken')}
+            </Text>
+          </TouchableOpacity>
+        )}
+        {!blockage && (
+          <TouchableOpacity onPress={onReportBlocked} accessibilityRole="button" hitSlop={6}>
+            <Text style={styles.report}>{t('blocked.ask')}</Text>
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
   );
 };
@@ -213,6 +222,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     minHeight: 36,
+  },
+  reports: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: 20,
+    rowGap: 8,
   },
   report: {
     color: COLORS.textDim,

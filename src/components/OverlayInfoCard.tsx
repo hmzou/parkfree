@@ -10,6 +10,7 @@ import { StreetColor, submitMapCorrection } from '../services/firebase';
 import { describePlate } from '../services/signs/describe';
 import { decodeSign } from '../services/signs/plate';
 import { countStreet } from '../services/usage';
+import { BlockedNotice, BlockedProps } from './Blocked';
 import { RULE_TONE } from './RulePanel';
 import { MAP_COLORS, OverlayInfo } from './mapStyle';
 import { Button, ButtonRow, cardStyles, CloseButton } from './ui';
@@ -153,7 +154,7 @@ function sourceKey(info: OverlayInfo): string {
   return 'overlay.source';
 }
 
-interface Props {
+interface Props extends BlockedProps {
   info: OverlayInfo;
   /** Shared clock and city-wide bans, so the card agrees with the map colours */
   now: Date;
@@ -167,7 +168,7 @@ interface Props {
 
 /** What a tapped street, lot or marker means. Give it a `key` per tap: its small state must not carry over. */
 export const OverlayInfoCard: React.FC<Props> = ({
-  info, now, context, onDismiss, onParkHere, onScanSign, onDirections,
+  info, now, context, blockage, onDismiss, onParkHere, onScanSign, onDirections, onShowBlockage, onReportBlocked,
 }) => {
   const { fontScale } = useWindowDimensions();
   const isStreet = STREET_KINDS.has(info.kind);
@@ -225,6 +226,7 @@ export const OverlayInfoCard: React.FC<Props> = ({
         <Text style={styles.title} accessibilityRole="header">{title}</Text>
         <CloseButton onPress={onDismiss} />
       </View>
+      {isStreet && blockage && <BlockedNotice blockage={blockage} now={now} onPress={() => onShowBlockage(blockage)} />}
       {headline && (
         <View style={styles.headline}>
           {icon && <Ionicons name={icon} size={17} color={RULE_TONE[verdict.level].color} />}
@@ -300,6 +302,11 @@ export const OverlayInfoCard: React.FC<Props> = ({
         {canCorrect && sent !== 'done' && !correcting && (
           <TouchableOpacity onPress={() => setCorrecting(true)} hitSlop={8} accessibilityRole="button">
             <Text style={styles.link}>{t('overlay.wrongColour')}</Text>
+          </TouchableOpacity>
+        )}
+        {canCorrect && !blockage && (
+          <TouchableOpacity onPress={onReportBlocked} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.link}>{t('blocked.ask')}</Text>
           </TouchableOpacity>
         )}
       </View>
