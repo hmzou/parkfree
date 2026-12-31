@@ -1,3 +1,4 @@
+import type { Blockage } from '../src/services/blockages';
 import { closestStreets, nearestFreeStreet, streetsForStay } from '../src/services/nearestStreet';
 
 const line = (kind: string, road: string, coords: number[][]): GeoJSON.Feature => ({
@@ -71,6 +72,25 @@ describe('what counts as free', () => {
     expect(hit.road).toBe('Quiet St');
     // Not the closest point, which the sign forbids, but farther along the street
     expect(Math.abs(hit.lng + 75.7)).toBeGreaterThan(0.0003);
+  });
+
+  it('sends nobody to where a street is blocked', () => {
+    const near = line('street', 'NEAR ST', [[-75.702, 45.401], [-75.698, 45.401]]);
+    const streets: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [near, quiet] };
+    const blocked = (road: string): Blockage[] => [{
+      id: 'b', lat: 45.401, lng: -75.7, road, reason: 'works', until: at(23), reportedAt: at(11), drivers: 1, lastUntil: at(23),
+    }];
+    const hit = nearestFreeStreet(streets, origin, at(12), {}, false, blocked('NEAR ST'))!;
+    // Farther along the same street, out of the way of the work
+    expect(hit.road).toBe('Near St');
+    expect(Math.abs(hit.lng + 75.7) * 78_000).toBeGreaterThan(115);
+    expect(streetsForStay(streets, origin, 60, at(12), {}, blocked('NEAR ST'))[0].lng).toBeCloseTo(hit.lng, 6);
+    // A cross street has its own reports
+    expect(nearestFreeStreet(streets, origin, at(12), {}, false, blocked('SIDE ST'))!.lng).toBeCloseTo(-75.7, 5);
+    // A block that is blocked from end to end is left out
+    const short = line('street', 'NEAR ST', [[-75.7003, 45.401], [-75.6997, 45.401]]);
+    expect(nearestFreeStreet({ ...streets, features: [short, quiet] }, origin, at(12), {}, false, blocked('NEAR ST'))?.road)
+      .toBe('Quiet St');
   });
 
   it('passes a block for a few minutes while another street allows an hour', () => {

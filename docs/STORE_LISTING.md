@@ -76,8 +76,8 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 | Location → Approximate and precise location | Collected (the app, and Mapbox's map software); app functionality, analytics; optional; not shared |
 | Personal info → Name, Email address | Collected if you make an account; account management; optional |
 | Personal info → User IDs | Collected (Firebase user ID); app functionality, account management |
-| Photos | Collected only when a driver adds a sign to the map; app functionality; optional |
-| App activity → Other user-generated content | Collected (reports, corrections, sign reports, feedback); app functionality; optional |
+| Photos | Collected only when a driver adds a sign to the map or a photo to a message; app functionality; optional |
+| App activity → Other user-generated content | Collected (reports, corrections, sign reports, blocked streets, feedback); app functionality; optional |
 | App activity → In-app search history | Collected (Mapbox finds the addresses people type); app functionality; optional |
 | App activity → App interactions | Collected (anonymous totals, see `src/services/usage.ts`, and Mapbox's map software); app functionality, analytics; optional |
 | App info and performance → Diagnostics | Collected by Mapbox's map software; analytics; optional |
@@ -86,7 +86,7 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 
 The Mapbox lines follow its own guidance for this form (App Store Privacy FAQ, linked from https://www.mapbox.com/telemetry). People can turn it off with the ⓘ button on the map.
 
-Content rating questionnaire, answered on December 24, 2026: category "all other app types"; online content: yes (the map and parking data are downloaded); shares the user's location with others: yes (a taken spot shows where someone just parked, without a name); everything else: no. Other drivers never see typed text or photos: a sign is stored as a code, and new spots are checked first. Result: everyone, 3+. Answer it again if any of this changes. Target audience: 18+.
+Content rating questionnaire, answered on December 24, 2026: category "all other app types"; online content: yes (the map and parking data are downloaded); shares the user's location with others: yes (a taken spot shows where someone just parked, without a name); everything else: no. Other drivers never see typed text or photos: a sign is stored as a code, a blocked street shows one of four fixed reasons, and new spots are checked first. Result: everyone, 3+. Answer it again if any of this changes. Target audience: 18+.
 
 ## Google Play — precise location declaration
 
@@ -97,7 +97,7 @@ Google asks every app that uses the exact position to explain it (Play Console �
 | Search nearby | The closest free street parking and how far it is |
 | Live tracking | The driver's own position moves on their own map while it is open |
 | One-time location sharing | "I parked here" shows other drivers that a spot is taken, without a name |
-| Location tagging by user | Where a photographed sign stands, and on which side of the street |
+| Location tagging by user | Where a photographed sign stands, and on which side of the street; the place a driver adds to a message or a blocked street |
 | Other | Mapbox's anonymous usage data, see below |
 
 "Other":
@@ -112,7 +112,7 @@ Why the exact position is needed:
 >
 > One-time location sharing: when a driver taps "I parked here", the position of the car is saved in that driver's own history. Other drivers only see that a spot is taken, at a point on the street or lot, without a name.
 >
-> Location tagging: when a driver takes a picture of a parking sign, the app reads where the sign stands and which way the phone points, to put the rule on the right side of the right street. It is stored only if the driver adds the sign to the map.
+> Location tagging: when a driver takes a picture of a parking sign, the app reads where the sign stands and which way the phone points, to put the rule on the right side of the right street. It is stored only if the driver adds the sign to the map. A driver can also add the place to a message for us, or mark a street as temporarily blocked: the map opens at the driver's position, and the driver can move the pin before sending.
 >
 > Without this permission the app still works: drivers can search for an address or move the map by hand.
 
@@ -141,8 +141,8 @@ Data used to track you: none. Apple shows one list for the app and the software 
 | Phone Number | Google sign-in | Yes | App Functionality |
 | User ID | ParkFree, Mapbox, Google sign-in | Yes | App Functionality, Analytics |
 | Device ID | Google sign-in | Yes | Analytics |
-| Photos or Videos | ParkFree (sign photos added to the map) | Yes | App Functionality |
-| Other User Content | ParkFree (reports, corrections, feedback) | Yes | App Functionality |
+| Photos or Videos | ParkFree (sign photos added to the map, photos added to a message) | Yes | App Functionality |
+| Other User Content | ParkFree (reports, corrections, blocked streets, feedback) | Yes | App Functionality |
 | Search History | ParkFree (Mapbox finds the addresses people type) | No | App Functionality |
 | Other Usage Data | Mapbox, Google sign-in | Yes | App Functionality, Analytics |
 | Product Interaction | ParkFree (anonymous totals), Mapbox | No | App Functionality, Analytics |

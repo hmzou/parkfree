@@ -7,6 +7,7 @@ import { t } from '../i18n';
 import { formatDistance } from '../i18n/distance';
 import { spotTypeName } from '../i18n/places';
 import { formatDuration } from '../i18n/time';
+import type { Blockage } from '../services/blockages';
 import { NearestStreet, streetsForStay } from '../services/nearestStreet';
 import { findSpotsForStay, restsOnDefault, RuleContext, StreetProps, streetVerdict, StreetVerdict } from '../services/parkingRules';
 import { verdictShort } from '../services/verdictText';
@@ -36,6 +37,8 @@ interface Props {
   visible: boolean;
   spots: ParkingSpot[];
   streets: GeoJSON.FeatureCollection;
+  /** Places to leave out */
+  blockages: Blockage[];
   /** Where the user is looking, which is where they want to park */
   origin: Coordinate;
   now: Date;
@@ -47,14 +50,14 @@ interface Props {
 
 /** "How long are you staying?" and the closest places that allow it. */
 export const StayFinder: React.FC<Props> = ({
-  visible, spots, streets, origin, now, context, onSelectSpot, onSelectStreet, onClose,
+  visible, spots, streets, blockages, origin, now, context, onSelectSpot, onSelectStreet, onClose,
 }) => {
   const insets = useSafeAreaInsets();
   const [stayMinutes, setStayMinutes] = useState<number | null>(null);
 
   const choices = useMemo((): Choice[] => {
     if (!visible || stayMinutes === null) return [];
-    const fromStreets = streetsForStay(streets, origin, stayMinutes, now, context).map((street, i): Choice => {
+    const fromStreets = streetsForStay(streets, origin, stayMinutes, now, context, blockages).map((street, i): Choice => {
       const checked = !restsOnDefault(street.properties);
       return {
         key: `street-${i}`,
@@ -76,7 +79,7 @@ export const StayFinder: React.FC<Props> = ({
     return [...fromStreets, ...fromSpots]
       .sort((a, b) => a.distanceMeters - b.distanceMeters)
       .slice(0, RESULTS);
-  }, [visible, spots, streets, origin, stayMinutes, now, context, onSelectSpot, onSelectStreet]);
+  }, [visible, spots, streets, blockages, origin, stayMinutes, now, context, onSelectSpot, onSelectStreet]);
 
   const aboveHomeBar = { paddingBottom: insets.bottom + 20 };
 

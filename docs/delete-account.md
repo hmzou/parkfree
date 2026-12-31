@@ -19,8 +19,9 @@ Write to [parkfree.app@gmail.com](mailto:parkfree.app@gmail.com) from the addres
 - Your account: name, email address and sign-in method.
 - Your parking history and parking records.
 - Your sign photos and the signs you added to the map.
+- Your feedback messages, with their place and photo.
 
-"Spot is full", "Wrong colour?" and new-spot reports stay. They hold a place and a scrambled code, not your name or email. Feedback messages stay too, with a scrambled code and whatever you wrote. A "taken" mark on a spot expires by itself.
+"Spot is full", "Wrong colour?" and new-spot reports stay. They hold a place and a scrambled code, not your name or email. A "taken" mark on a spot expires by itself, and a "temporarily blocked" mark after nine days at most.
 
 ---
 
@@ -43,5 +44,6 @@ La suppression est immédiate et irréversible.
 - Votre compte : nom, courriel et mode de connexion.
 - Votre historique et vos preuves de stationnement.
 - Vos photos de panneaux et les panneaux ajoutés à la carte.
+- Vos commentaires, avec leur lieu et leur photo.
 
-Les signalements « place pleine », « mauvaise couleur » et « nouvelle place » restent. Ils contiennent un endroit et un code brouillé, ni votre nom ni votre courriel. Les commentaires envoyés restent aussi, avec un code brouillé et ce que vous avez écrit. La marque « prise » d'une place expire d'elle-même.
+Les signalements « place pleine », « mauvaise couleur » et « nouvelle place » restent. Ils contiennent un endroit et un code brouillé, ni votre nom ni votre courriel. La marque « prise » d'une place expire d'elle-même, et la marque « bloqué temporairement » après neuf jours au plus.

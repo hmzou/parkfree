@@ -1,5 +1,6 @@
 import type { Coordinate, ParkingSpot } from '../types';
 import type { TakenSpot } from '../hooks/useSpots';
+import type { Blockage } from '../services/blockages';
 import { inRegion } from '../services/geo';
 import type { LineStyle, OverlayInfo } from './mapStyle';
 
@@ -43,10 +44,13 @@ export interface ParkFreeMapViewProps {
   /** Street spots someone is parked in */
   takenSpots: TakenSpot[];
   showTaken: boolean;
+  /** Streets drivers reported as blocked for a while. No filter hides them. */
+  blockages: Blockage[];
   searchMarker?: Coordinate | null;
   parkedCar?: Coordinate | null;
   onSpotPress: (spotId: string) => void;
   onOverlayPress: (info: OverlayInfo) => void;
+  onBlockagePress: (blockage: Blockage) => void;
   onMapMoved: (coord: Coordinate) => void;
   onLongPress: (coord: Coordinate) => void;
   /** The map can't be drawn, not even our own lines (true), or it can again (false) */

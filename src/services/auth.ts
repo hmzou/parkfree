@@ -39,6 +39,7 @@ import {
 } from 'firebase/auth';
 import { collection, deleteDoc, doc, getDocsFromServer, query, where } from 'firebase/firestore';
 import * as Crypto from 'expo-crypto';
+import { deleteFeedback } from './feedback';
 import { auth, db, firestoreSessions, withTimeout } from './firebase';
 import { clearPastSessions } from './localSession';
 import { getLocale } from '../i18n';
@@ -450,6 +451,7 @@ export async function deleteAccount(password = ''): Promise<void> {
     await remove('signPhotos', id);
   }
   await Promise.all((await mine('sessions')).map(({ id }) => remove('sessions', id)));
+  await deleteFeedback(user.uid);
   await clearPastSessions();
   if (appleCode) {
     // The account goes either way; the person can also remove the link in their iPhone's settings

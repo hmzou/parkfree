@@ -18,10 +18,18 @@ export const MAP_COLORS = {
   cityLot: '#1E88E5',
   /** Someone is parked here right now */
   taken: '#FF9100',
+  /** Can't be used for a while, says a driver. With a "!" on it, as on a warning sign. */
+  blocked: '#FFD600',
+  blockedMark: '#212121',
   clusterFill: '#14261C',
   car: '#FF6D00',
   user: '#2196F3',
 } as const;
+
+/** The mark on a blocked street grows with the map, like the dot of a parked car */
+export const BLOCKED_RADIUS = ['interpolate', ['linear'], ['zoom'], 13, 6, 17, 11] as const;
+export const BLOCKED_TEXT_SIZE = ['interpolate', ['linear'], ['zoom'], 13, 10, 17, 18] as const;
+export const BLOCKED_FONT = ['DIN Pro Bold', 'Arial Unicode MS Bold'];
 
 export type OverlayInfo = Record<string, string | number | null | undefined> & { kind: string };
 
@@ -288,13 +296,13 @@ export function buildPlacesGeoJSON(
   return { type: 'FeatureCollection', features };
 }
 
-/** Orange dots where someone is parked on a street line right now. */
-export function buildTakenGeoJSON(
-  taken: { id: string; lat: number; lng: number }[],
+/** One dot for each place where someone is parked, or where a street is blocked. */
+export function buildDotsGeoJSON(
+  places: { id: string; lat: number; lng: number }[],
 ): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return {
     type: 'FeatureCollection',
-    features: taken.map(spot => ({
+    features: places.map(spot => ({
       type: 'Feature' as const,
       id: spot.id,
       geometry: { type: 'Point' as const, coordinates: [spot.lng, spot.lat] },
@@ -319,7 +327,7 @@ export function pointGeoJSON(point: { latitude: number; longitude: number } | nu
 export interface LegendItem {
   color: string;
   key: string;
-  shape: 'dot' | 'ring' | 'line';
+  shape: 'dot' | 'ring' | 'line' | 'mark';
 }
 
 export function legendItems(showLayers: boolean, showWinterParking: boolean): LegendItem[] {
@@ -331,6 +339,7 @@ export function legendItems(showLayers: boolean, showWinterParking: boolean): Le
     { color: MAP_COLORS.streetNo, key: 'map.legendStreetNo', shape: 'line' },
     { color: MAP_COLORS.streetUnknown, key: 'map.legendStreetUnknown', shape: 'line' },
     { color: MAP_COLORS.taken, key: 'map.legendTaken', shape: 'dot' },
+    { color: MAP_COLORS.blocked, key: 'map.legendBlocked', shape: 'mark' },
     { color: MAP_COLORS.streetFree, key: 'map.legendUnclear', shape: 'ring' },
   ];
   if (showLayers) {

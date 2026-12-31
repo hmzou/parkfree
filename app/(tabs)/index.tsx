@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddSpotModal } from '../../src/components/AddSpotModal';
 import { Banner } from '../../src/components/Banner';
+import { BlockedCard, BlockedProps } from '../../src/components/Blocked';
 import { DirectionsModal } from '../../src/components/DirectionsModal';
+import { FeedbackModal } from '../../src/components/FeedbackModal';
 import { LanguageToggle } from '../../src/components/LanguagePicker';
 import { LocationSearchBar } from '../../src/components/LocationSearchBar';
 import { FilterChips, MapButtons } from '../../src/components/MapControls';
@@ -43,6 +45,8 @@ import { useStreetLayer } from '../../src/hooks/useStreetLayer';
 import { useWinter } from '../../src/hooks/useWinter';
 import { t } from '../../src/i18n';
 import { sessionPlace, spotTypeName } from '../../src/i18n/places';
+import { Blockage, blockageAt, mayBeBlocked, StreetPoint } from '../../src/services/blockages';
+import type { FeedbackPlace } from '../../src/services/feedback';
 import { detectCity, haversineMeters, inRegion } from '../../src/services/geo';
 import type { GeocodingResult } from '../../src/services/geocoding';
 import { nearestFreeStreet, NearestStreet } from '../../src/services/nearestStreet';
@@ -69,6 +73,7 @@ const SEARCH_RADIUS_M = 1500;
 type OpenCard =
   | { type: 'spot'; id: string }
   | { type: 'overlay'; tap: number; info: OverlayInfo }
+  | { type: 'blockage'; at: StreetPoint }
   | { type: 'search' };
 
 const toCoordinate = ({ lat, lng }: { lat: number; lng: number }): Coordinate => ({ latitude: lat, longitude: lng });
@@ -91,7 +96,7 @@ export default function MapScreen() {
 
   const { coordinate, accuracyMeters, permissionStatus, locating, locate } = useLocation(hasChosen);
   const { status: winter, context: rules, checked: winterChecked } = useWinter(now);
-  const { spots, overlays, streets, signs, takenSpots, reportCounts, dataAsOf } = useSpots(now, rules);
+  const { spots, overlays, streets, signs, takenSpots, blockages, reportCounts, dataAsOf } = useSpots(now, rules);
   const { session, stopParking } = useSessionContext();
   const parkHere = useParkHere();
   const { car: savedCar, remember, forget } = useParkedCar();
@@ -107,6 +112,7 @@ export default function MapScreen() {
   const [search, setSearch] = useState<GeocodingResult | null>(null);
   const [directions, setDirections] = useState<DirectionsTarget | null>(null);
   const [addSpotAt, setAddSpotAt] = useState<Coordinate | null>(null);
+  const [blocking, setBlocking] = useState<{ place: FeedbackPlace; open: boolean } | null>(null);
   const [findingStay, setFindingStay] = useState(false);
   const [searching, setSearching] = useState(false);
   const closeCard = useCallback(() => setCard(null), []);
@@ -203,6 +209,23 @@ export default function MapScreen() {
     setCard({ type: 'spot', id });
   }, [spotsRef]);
 
+  const handleBlockagePress = useCallback((blockage: Blockage) => {
+    revealRef.current = toCoordinate(blockage);
+    setCard({ type: 'blockage', at: blockage });
+  }, []);
+
+  const showBlockage = useCallback((blockage: Blockage) => {
+    mapRef.current?.flyTo(blockage.lat, blockage.lng, 17, CARD_HEIGHT);
+    setCard({ type: 'blockage', at: blockage });
+  }, []);
+
+  /** For the card of a street or a pin */
+  const blockedHere = (at: StreetPoint): BlockedProps => ({
+    blockage: blockageAt(blockages, at),
+    onShowBlockage: showBlockage,
+    onReportBlocked: () => setBlocking({ place: { ...at, accuracyMeters: null }, open: true }),
+  });
+
   const showSpot = useCallback((target: ParkingSpot) => {
     setFindingStay(false);
     mapRef.current?.flyTo(target.lat, target.lng, 16, CARD_HEIGHT);
@@ -246,10 +269,17 @@ export default function MapScreen() {
   const spotId = card?.type === 'spot' ? card.id : null;
   // Looked up again as the rules and other drivers change it
   const spot = useMemo(() => spots.find(item => item.id === spotId) ?? null, [spots, spotId]);
-  const nearby = useMemo(
-    () => (spot ? nearestFreeSpots(spots, spot.lat, spot.lng, 3, spot.id) : []),
-    [spots, spot],
+  // Nobody is sent to a pin that is blocked
+  const openSpots = useMemo(
+    () => (blockages.length === 0 ? spots : spots.filter(({ lat, lng }) => !mayBeBlocked(blockages, { lat, lng, road: null }))),
+    [spots, blockages],
   );
+  const nearby = useMemo(
+    () => (spot ? nearestFreeSpots(openSpots, spot.lat, spot.lng, 3, spot.id) : []),
+    [openSpots, spot],
+  );
+  // Looked up again as other drivers report it, or say it's clear
+  const blockage = useMemo(() => (card?.type === 'blockage' ? blockageAt(blockages, card.at) : null), [blockages, card]);
 
   // A searched business may share its own lot: go straight to it
   const businessLot = useBusinessLot(search);
@@ -267,21 +297,21 @@ export default function MapScreen() {
   const from = aroundUser ? coordinate : center ?? (locating ? null : DEFAULT_CENTER);
   const fromKey = from && `${from.latitude.toFixed(4)},${from.longitude.toFixed(4)}`;
   const nearest = useMemo(
-    () => (from ? nearestFreeStreet(overlays, from, now, rules, filters.confirmedOnly) : null),
+    () => (from ? nearestFreeStreet(overlays, from, now, rules, filters.confirmedOnly, blockages) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ten metres change nothing, but the name is in the app's language
-    [fromKey, overlays, now, rules, filters.confirmedOnly, locale],
+    [fromKey, overlays, now, rules, filters.confirmedOnly, blockages, locale],
   );
 
   const found = useMemo(() => {
     if (!searchAt) return null;
-    const [closest] = nearestFreeSpots(spots, searchAt.latitude, searchAt.longitude, 1);
+    const [closest] = nearestFreeSpots(openSpots, searchAt.latitude, searchAt.longitude, 1);
     const distanceMeters = closest ? metresApart(searchAt, toCoordinate(closest)) : Infinity;
     return {
-      street: nearestFreeStreet(overlays, searchAt, now, rules),
+      street: nearestFreeStreet(overlays, searchAt, now, rules, false, blockages),
       spot: distanceMeters <= SEARCH_RADIUS_M ? { spot: closest, distanceMeters } : null,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the street's name is in the app's language
-  }, [searchAt, spots, overlays, now, rules, locale]);
+  }, [searchAt, openSpots, blockages, overlays, now, rules, locale]);
 
   // ─── Parking ────────────────────────────────────────────────────────────────
 
@@ -350,8 +380,14 @@ export default function MapScreen() {
         onDirections={info.kind === 'taken' ? undefined : label => setDirections({
           lat: Number(info.lat ?? info.tapLat), lng: Number(info.lng ?? info.tapLng), label,
         })}
+        {...blockedHere({
+          lat: Number(info.tapLat), lng: Number(info.tapLng), road: typeof info.road === 'string' ? info.road : null,
+        })}
       />
     );
+  } else if (blockage) {
+    cardKey = `blocked-${blockage.id}`;
+    cardView = <BlockedCard blockage={blockage} now={now} onDismiss={closeCard} />;
   } else if (spot) {
     cardKey = spot.id;
     cardView = (
@@ -370,6 +406,7 @@ export default function MapScreen() {
         onDirections={() => setDirections({ lat: spot.lat, lng: spot.lng, label: spotTypeName(spot.type) })}
         onSelectSpot={showSpot}
         onDismiss={closeCard}
+        {...blockedHere({ lat: spot.lat, lng: spot.lng, road: null })}
       />
     );
   } else if (card?.type === 'search' && search && found) {
@@ -404,10 +441,12 @@ export default function MapScreen() {
           showLayers={showLayers}
           takenSpots={othersParked}
           showTaken={filters.showTaken && !filters.freeNow}
+          blockages={blockages}
           searchMarker={searchAt}
           parkedCar={carAt}
           onSpotPress={handleSpotPress}
           onOverlayPress={handleOverlayPress}
+          onBlockagePress={handleBlockagePress}
           onMapMoved={setCenter}
           onLongPress={setAddSpotAt}
           onFailedChange={setMapFailed}
@@ -519,8 +558,9 @@ export default function MapScreen() {
 
       <StayFinder
         visible={findingStay}
-        spots={spots}
+        spots={openSpots}
         streets={overlays}
+        blockages={blockages}
         origin={from ?? lookingAt}
         now={now}
         context={rules}
@@ -530,6 +570,14 @@ export default function MapScreen() {
       />
       <DirectionsModal target={directions} onClose={() => setDirections(null)} />
       <AddSpotModal coordinate={addSpotAt} onClose={() => setAddSpotAt(null)} />
+      {blocking && (
+        <FeedbackModal
+          key={`${blocking.place.lat},${blocking.place.lng}`}
+          visible={blocking.open}
+          blockedAt={blocking.place}
+          onClose={() => setBlocking({ ...blocking, open: false })}
+        />
+      )}
     </View>
   );
 }

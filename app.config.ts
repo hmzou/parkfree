@@ -15,13 +15,13 @@ function googleIosUrlScheme(): string | null {
 /** What an iPhone says when the app asks for a permission, in the phone's language */
 const IOS_PERMISSIONS = {
   en: {
-    NSCameraUsageDescription: 'ParkFree uses the camera to read the parking signs you photograph.',
+    NSCameraUsageDescription: 'ParkFree uses the camera to read the parking signs you photograph, and to add a photo to your feedback.',
     NSLocationWhenInUseUsageDescription: 'ParkFree needs your location to find free parking near you.',
     // Never asked for. Apple wants a text because the location library could.
     NSMotionUsageDescription: 'ParkFree does not use motion data.',
   },
   fr: {
-    NSCameraUsageDescription: 'ParkFree utilise l’appareil photo pour lire les panneaux de stationnement que vous photographiez.',
+    NSCameraUsageDescription: 'ParkFree utilise l’appareil photo pour lire les panneaux de stationnement que vous photographiez et pour joindre une photo à vos commentaires.',
     NSLocationWhenInUseUsageDescription: 'ParkFree a besoin de votre position pour trouver du stationnement gratuit près de vous.',
     NSMotionUsageDescription: 'ParkFree n’utilise pas les données de mouvement.',
   },

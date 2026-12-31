@@ -16,6 +16,7 @@ jest.mock('../src/services/firebase', () => ({
   },
 }));
 jest.mock('../src/services/localSession', () => ({ clearPastSessions: async () => mockStep('this phone') }));
+jest.mock('../src/services/feedback', () => ({ deleteFeedback: async (uid: string) => mockStep(`feedback of ${uid}`) }));
 jest.mock('firebase/firestore', () => ({
   collection: (_db: unknown, name: string) => name,
   query: (name: string) => name,
@@ -62,7 +63,9 @@ function signIn(providerIds: string | string[], minutesAgo: number) {
   });
 }
 
-const EVERYTHING = ['spot of a', 'signReports/sign1', 'signPhotos/sign1', 'sessions/a', 'sessions/b', 'this phone', 'account'];
+const EVERYTHING = [
+  'spot of a', 'signReports/sign1', 'signPhotos/sign1', 'sessions/a', 'sessions/b', 'feedback of u1', 'this phone', 'account',
+];
 
 beforeEach(() => { mockSteps.length = 0; });
 

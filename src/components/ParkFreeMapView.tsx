@@ -1,10 +1,12 @@
 import React, { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import MapboxGL from '@rnmapbox/maps';
 import type { MapState, ShapeSource as ShapeSourceType } from '@rnmapbox/maps';
-import Constants from 'expo-constants';
+import MapboxGL from './mapboxNative';
 import {
-  buildTakenGeoJSON,
+  BLOCKED_FONT,
+  BLOCKED_RADIUS,
+  BLOCKED_TEXT_SIZE,
+  buildDotsGeoJSON,
   closestLine,
   LINE_OFFSET,
   LINE_WIDTH,
@@ -17,12 +19,6 @@ import {
 import { openingView, ParkFreeMapViewHandle, ParkFreeMapViewProps, StreetLayer } from './mapTypes';
 
 export type { ParkFreeMapViewHandle } from './mapTypes';
-
-// Expo Router evaluates every file under app/ on web too, where Metro resolves
-// @rnmapbox/maps to an empty module.
-MapboxGL?.setAccessToken?.(
-  (Constants.expoConfig?.extra?.mapboxAccessToken as string) ?? '',
-);
 
 /** Below the search bar, filters and a banner */
 const COMPASS_POSITION = { top: 230, right: 14 };
@@ -66,10 +62,12 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
   showLayers,
   takenSpots,
   showTaken,
+  blockages,
   searchMarker,
   parkedCar,
   onSpotPress,
   onOverlayPress,
+  onBlockagePress,
   onMapMoved,
   onLongPress,
   onFailedChange,
@@ -113,7 +111,8 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only where the map opens
   }, [attempt]);
 
-  const taken = useMemo(() => buildTakenGeoJSON(takenSpots), [takenSpots]);
+  const taken = useMemo(() => buildDotsGeoJSON(takenSpots), [takenSpots]);
+  const blocked = useMemo(() => buildDotsGeoJSON(blockages), [blockages]);
   const car = useMemo(() => pointGeoJSON(parkedCar), [parkedCar]);
   const search = useMemo(() => pointGeoJSON(searchMarker), [searchMarker]);
   const selected = useMemo(
@@ -163,6 +162,11 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
     const spot = takenSpots.find(item => item.id === event.features?.[0]?.properties?.id);
     if (spot) onOverlayPress({ kind: 'taken', until: spot.until?.toISOString() ?? null, tapLat: spot.lat, tapLng: spot.lng });
   }, [takenSpots, onOverlayPress]);
+
+  const handleBlockedPress = useCallback((event: PressEvent) => {
+    const blockage = blockages.find(item => item.id === event.features?.[0]?.properties?.id);
+    if (blockage) onBlockagePress(blockage);
+  }, [blockages, onBlockagePress]);
 
   const handlePinPress = useCallback(async (event: PressEvent) => {
     const feature = event.features?.[0];
@@ -294,6 +298,31 @@ const NativeMap = forwardRef<ParkFreeMapViewHandle, ParkFreeMapViewProps>(functi
               circleRadius: 9,
               circleStrokeColor: ['get', 'pinStroke'],
               circleStrokeWidth: 2,
+            }}
+          />
+        </MapboxGL.ShapeSource>
+
+        <MapboxGL.ShapeSource id="blocked-source" shape={blocked} onPress={handleBlockedPress} hitbox={HITBOX}>
+          <MapboxGL.CircleLayer
+            id="blocked-dot"
+            minZoomLevel={STREET_MIN_ZOOM}
+            style={{
+              circleColor: MAP_COLORS.blocked,
+              circleRadius: BLOCKED_RADIUS as any,
+              circleStrokeColor: MAP_COLORS.blockedMark,
+              circleStrokeWidth: 2,
+            }}
+          />
+          <MapboxGL.SymbolLayer
+            id="blocked-mark"
+            minZoomLevel={STREET_MIN_ZOOM}
+            style={{
+              textField: '!',
+              textFont: BLOCKED_FONT,
+              textSize: BLOCKED_TEXT_SIZE as any,
+              textColor: MAP_COLORS.blockedMark,
+              textAllowOverlap: true,
+              textIgnorePlacement: true,
             }}
           />
         </MapboxGL.ShapeSource>
