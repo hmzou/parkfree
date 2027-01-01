@@ -28,7 +28,7 @@ npx eas-cli build --profile development --platform android
 
 ## New versions
 
-Small changes don't need the stores. Once they are on master and GitHub has checked them, this sends them to every Android phone and iPhone that has the app:
+Small changes don't need the stores. Once they are on master, this checks them again and sends them to every Android phone and iPhone that has the app:
 
 ```bash
 npm run publish:update

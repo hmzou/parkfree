@@ -3,7 +3,7 @@
  * stores: npm run publish:update. Refuses what would break the app on those phones.
  * npm run native:save notes what the next store versions contain (see SETUP.md).
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getConfig } from '@expo/config';
@@ -20,7 +20,7 @@ const runtimeVersion = String(exp.runtimeVersion);
 const run = (command: string, ...args: string[]) => execFileSync(command, args, { cwd: ROOT, encoding: 'utf8' }).trim();
 
 function stop(reason: string): never {
-  console.error(`Not sent. ${reason}`);
+  console.error(`Stopped. ${reason}`);
   process.exit(1);
 }
 
@@ -45,17 +45,15 @@ function saved(): NativeParts | null {
   return existsSync(SAVED) ? JSON.parse(readFileSync(SAVED, 'utf8')) : null;
 }
 
-/** Only what everybody can see on GitHub and what passed the checks there */
-async function checkSource(): Promise<void> {
+/** Only what is on GitHub, and only if it works */
+function checkSource(): void {
   if (run('git', 'status', '--porcelain')) stop('There are changes that are not committed.');
   run('git', 'fetch', '--quiet', 'origin', 'master');
-  const commit = run('git', 'rev-parse', 'HEAD');
-  if (commit !== run('git', 'rev-parse', 'origin/master')) stop('This is not the latest master.');
-  const repo = run('git', 'remote', 'get-url', 'origin').replace(/^.*github\.com[:/]/, '').replace(/\.git$/, '');
-  const answer = await fetch(`https://api.github.com/repos/${repo}/commits/${commit}/check-runs`);
-  const { check_runs: checks = [] } = await answer.json() as { check_runs?: { name: string; conclusion: string | null }[] };
-  if (!checks.some(check => check.name === 'check' && check.conclusion === 'success')) {
-    stop('GitHub has not finished checking this version, or found a mistake.');
+  if (run('git', 'rev-parse', 'HEAD') !== run('git', 'rev-parse', 'origin/master')) stop('This is not the latest master.');
+  for (const check of ['typecheck', 'test', 'check:start']) {
+    const { status, stdout, stderr } = spawnSync('npm', ['run', '-s', check], { cwd: ROOT, encoding: 'utf8' });
+    if (status !== 0) stop(`npm run ${check} found a mistake.\n${stdout}${stderr}`);
+    console.log(`ok   ${check}`);
   }
 }
 
@@ -107,7 +105,7 @@ async function publish(): Promise<void> {
   const reason = before ? needsStoreVersion(before, await nativeParts()) : 'native-parts.json is missing.';
   if (reason) stop(reason);
   if (process.argv.includes('--check')) return console.log('This version could go out as an update.');
-  await checkSource();
+  checkSource();
 
   const title = updateTitle(run('git', 'log', '-1', '--pretty=%s'), run('git', 'log', '-1', '--pretty=%b'));
   const updates = JSON.parse(run(

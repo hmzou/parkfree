@@ -41,6 +41,9 @@ const IOS_COLLECTED = [
   { type: 'OtherUserContent', linked: true },
   { type: 'SearchHistory', linked: false },
   { type: 'ProductInteraction', linked: false, purpose: 'Analytics' },
+  // Expo, when it delivers small updates
+  { type: 'DeviceID', linked: false },
+  { type: 'CrashData', linked: false },
 ].map(({ type, linked, purpose = 'AppFunctionality' }) => ({
   NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
   NSPrivacyCollectedDataTypeLinked: linked,
