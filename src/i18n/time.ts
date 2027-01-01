@@ -66,6 +66,11 @@ export function formatDay(date: Date): string {
   return formatDate((date.getMonth() + 1) * 100 + date.getDate());
 }
 
+/** "January 7, 6:33 p.m.", or in French "7 janvier, 18 h 33" */
+export function formatMoment(date: Date): string {
+  return `${formatDay(date)}, ${clock(date)}`;
+}
+
 export function joinList(items: string[]): string {
   if (items.length < 2) return items[0] ?? '';
   return t('time.and', { first: items.slice(0, -1).join(', '), last: items[items.length - 1] });

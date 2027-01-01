@@ -210,6 +210,7 @@
     "language": "Langue",
     "about": "À propos",
     "version": "Version",
+    "updated": "Dernière mise à jour",
     "openSource": "Données des contributeurs d’OpenStreetMap et données ouvertes de la Ville d’Ottawa (Licence du gouvernement ouvert – Ottawa) et de la Ville de Gatineau (CC BY 4.0). Prévisions de neige par Open-Meteo (CC BY 4.0).",
     "sessionsParked": "Sessions de stationnement",
     "reminder": "Rappel de stationnement",

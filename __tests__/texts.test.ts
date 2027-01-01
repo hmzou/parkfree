@@ -5,7 +5,7 @@ import { formatDistance } from '../src/i18n/distance';
 import en from '../src/i18n/en.json';
 import fr from '../src/i18n/fr.json';
 import { sessionPlace } from '../src/i18n/places';
-import { formatClock, formatWhen } from '../src/i18n/time';
+import { formatClock, formatMoment, formatWhen } from '../src/i18n/time';
 import { streetVerdict } from '../src/services/parkingRules';
 import { verdictHeadline, verdictNotes, verdictShort } from '../src/services/verdictText';
 
@@ -95,6 +95,13 @@ describe('wording', () => {
     setLocale('fr');
     expect([at(10, 17, 30), at(10, 13, 5), at(11, 8), at(11, 0), at(12, 0)]).toEqual(['17 h 30', '13 h 05', 'demain 8 h', 'minuit', 'ven. 0 h']);
     expect([420, 570, 720, 1440].map(minutes => formatClock(minutes).replace(/\s/g, ' '))).toEqual(['7 h', '9 h 30', 'midi', 'minuit']);
+  });
+
+  it('tells when something was made', () => {
+    const moment = () => formatMoment(new Date(2027, 0, 1, 18, 33)).replace(/\s/g, ' ');
+    expect(moment()).toMatch(/^January 1, 6:33 /);
+    setLocale('fr');
+    expect(moment()).toBe('1er janvier, 18 h 33');
   });
 
   it('names a place without its street', () => {

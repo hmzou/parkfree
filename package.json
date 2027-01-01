@@ -11,7 +11,9 @@
     "lint": "eslint . --max-warnings 0",
     "test": "jest",
     "check:rules": "npx --yes firebase-tools@15 emulators:exec --only firestore --project demo-parkfree \"node scripts/check-rules.mjs\"",
-    "build:data": "tsx scripts/build-dataset.ts"
+    "build:data": "tsx scripts/build-dataset.ts",
+    "publish:update": "npx --yes eas-cli env:exec production \"npx tsx scripts/publish-update.ts\" --non-interactive",
+    "native:save": "npx --yes eas-cli env:exec production \"npx tsx scripts/publish-update.ts --save\" --non-interactive"
   },
   "jest": {
     "preset": "jest-expo",
@@ -30,6 +32,7 @@
     "eslint-config-expo": "~57.0.2",
     "expo": "~57.0.34",
     "expo-apple-authentication": "~57.0.2",
+    "expo-application": "~57.0.3",
     "expo-auth-session": "~57.0.17",
     "expo-build-properties": "~57.0.24",
     "expo-constants": "~57.0.25",
@@ -46,6 +49,7 @@
     "expo-router": "~57.0.32",
     "expo-splash-screen": "~57.0.12",
     "expo-status-bar": "~57.0.1",
+    "expo-updates": "~57.0.29",
     "expo-web-browser": "~57.0.3",
     "firebase": "^13.5.1",
     "i18n-js": "^4.4.3",

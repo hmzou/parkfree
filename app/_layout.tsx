@@ -11,6 +11,7 @@ import { AuthProvider } from '../src/contexts/AuthContext';
 import { LocaleProvider, useLocale } from '../src/contexts/LocaleContext';
 import { SessionProvider } from '../src/contexts/SessionContext';
 import { ToastProvider } from '../src/contexts/ToastContext';
+import { useAppUpdates } from '../src/hooks/useAppUpdates';
 import { countOpening, sendCounts } from '../src/services/usage';
 
 void SplashScreen.preventAutoHideAsync();
@@ -24,6 +25,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 function Screens() {
   const { ready } = useLocale();
   const [icons, setIcons] = useState(false);
+  useAppUpdates();
 
   useEffect(() => {
     void Ionicons.loadFont().catch(() => null).then(() => setIcons(true));
