@@ -1,4 +1,4 @@
-import { exactVersion, fetchUpdate, lastUpdate, onReturn, storeVersion } from '../src/services/appUpdates';
+import { exactVersion, fetchUpdate, lastUpdate, storeVersion } from '../src/services/appUpdates';
 
 jest.mock('expo-updates', () => ({
   __esModule: true,
@@ -12,24 +12,10 @@ jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: { 
 
 const updates = jest.requireMock('expo-updates');
 const store = jest.requireMock('expo-application');
-const minutes = (count: number) => count * 60_000;
-
 beforeEach(() => {
   Object.assign(updates, { isEnabled: true, isEmbeddedLaunch: true });
   Object.assign(store, { nativeApplicationVersion: '1.0.0', nativeBuildVersion: '20' });
   updates.fetchUpdateAsync.mockClear();
-});
-
-describe('coming back to the app', () => {
-  it('starts a newer version only after a long break', () => {
-    expect(onReturn({ waiting: true, awayMs: minutes(31), askedMsAgo: minutes(31) })).toBe('restart');
-    expect(onReturn({ waiting: true, awayMs: minutes(5), askedMsAgo: minutes(200) })).toBeNull();
-  });
-
-  it('asks for one now and then, never at every glance', () => {
-    expect(onReturn({ waiting: false, awayMs: minutes(1), askedMsAgo: minutes(16) })).toBe('ask');
-    expect(onReturn({ waiting: false, awayMs: minutes(1), askedMsAgo: minutes(3) })).toBeNull();
-  });
 });
 
 describe('asking for an update', () => {

@@ -4,24 +4,12 @@ import * as Updates from 'expo-updates';
 
 /**
  * Small changes reach the app straight from Expo, without the stores (see SETUP.md).
- * The library asks for them whenever the app starts and uses what it got from the
- * next start on. Phones keep an app open for days, though, so `useAppUpdates` also
- * asks when the driver comes back to it.
+ * The library asks for them whenever the app starts, `useAppUpdates` also when the
+ * driver comes back to it. What came in is used from the next start on.
+ *
+ * The app never restarts by itself: if the newer version crashed right away, the screen
+ * would stay empty. After a normal start the phone goes back to the version before.
  */
-
-/** Nobody is in the middle of something any more after that long */
-const LONG_AWAY_MS = 30 * 60_000;
-const ASK_AGAIN_MS = 15 * 60_000;
-
-/** What to do when the driver comes back: start the newer version that is `waiting`, or ask for one */
-export function onReturn({ waiting, awayMs, askedMsAgo }: {
-  waiting: boolean;
-  awayMs: number;
-  askedMsAgo: number;
-}): 'restart' | 'ask' | null {
-  if (waiting) return awayMs >= LONG_AWAY_MS ? 'restart' : null;
-  return askedMsAgo >= ASK_AGAIN_MS ? 'ask' : null;
-}
 
 /** Gets a newer version ready, or learns that the last one was taken back. */
 export async function fetchUpdate(): Promise<void> {

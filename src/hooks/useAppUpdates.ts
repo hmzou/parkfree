@@ -1,28 +1,21 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { isEnabled, useUpdates } from 'expo-updates';
-import { fetchUpdate, onReturn, restart } from '../services/appUpdates';
-import { useLatest } from './useLatest';
+import { isEnabled } from 'expo-updates';
+import { fetchUpdate } from '../services/appUpdates';
 
-/** Keeps an app that is never closed up to date. */
+const ASK_AGAIN_MS = 15 * 60_000;
+
+/** Phones keep an app open for days, so it also looks for a newer version when the driver comes back to it. */
 export function useAppUpdates(): void {
-  const waiting = useLatest(useUpdates().isUpdatePending);
-  const leftAt = useRef<number | null>(null);
-
   useEffect(() => {
     if (!isEnabled) return;
     // The library asks by itself when the app starts
     let askedAt = Date.now();
     const appState = AppState.addEventListener('change', state => {
-      const now = Date.now();
-      if (state === 'background') leftAt.current = now;
-      if (state !== 'active' || leftAt.current === null) return;
-      const next = onReturn({ waiting: waiting.current, awayMs: now - leftAt.current, askedMsAgo: now - askedAt });
-      leftAt.current = null;
-      if (next === null) return;
-      askedAt = now;
-      (next === 'restart' ? restart() : fetchUpdate()).catch(err => console.warn('Update:', err));
+      if (state !== 'active' || Date.now() - askedAt < ASK_AGAIN_MS) return;
+      askedAt = Date.now();
+      fetchUpdate().catch(err => console.warn('No newer version:', err));
     });
     return () => appState.remove();
-  }, [waiting]);
+  }, []);
 }
