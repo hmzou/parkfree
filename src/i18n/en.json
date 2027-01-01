@@ -121,6 +121,7 @@
     "sourceTaken": "Source: a ParkFree driver parked here",
     "unknown": "Not checked yet",
     "unknownDetail": "We don't know this street's rules yet. Bigger streets often have rush-hour or no-parking signs, so read them before you park.",
+    "disputedDetail": "A driver told us that the signs here don't match our map. Read them before you park.",
     "unknownHelp": "Standing near a sign? Scan it: we'll explain it and you can colour this curb for everyone.",
     "taken": "Someone is parked here",
     "takenUntil": "A ParkFree driver parked here. Likely free again around %{time}",

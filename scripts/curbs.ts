@@ -124,6 +124,22 @@ const SIDE_OFFSET: Record<'left' | 'right', number> = { left: -1, right: 1 };
 export const OTHER_SIDE = 'otherSide';
 
 /**
+ * Streets where a driver on the spot reported other signs than the mapped ones
+ * ("Wrong colour?" in the app). Only the signs can tell who is right, so both
+ * curbs stay grey until somebody photographs one. Next to each stands what was
+ * mapped at the time: once a mapper changes that, the entry no longer counts.
+ */
+const DISPUTED: Record<number, Record<'left' | 'right', CurbStatus>> = {
+  // Clarendon Avenue, northern block, mapped in 2017. Reports of 2026-12-31: it is the other way round.
+  539027576: { left: 'no', right: 'free' },
+};
+
+function isDisputed(way: OsmWay, { left, right }: CurbSides): boolean {
+  const mapped = DISPUTED[way.id];
+  return !!mapped && mapped.left === left.status && mapped.right === right.status;
+}
+
+/**
  * Map features for one OSM way: one line per side, drawn on that curb. Paid
  * sides are left to the city's meter layer (Ottawa), which has rates and hours.
  */
@@ -132,18 +148,20 @@ export function curbFeatures(way: OsmWay, city: string): GeoJSON.Feature[] {
   const sides = parseCurbSides(way.tags);
   if (sides.left.status === 'unknown' && sides.right.status === 'unknown') return [];
   const coordinates = way.geometry.map(p => [Number(p.lon.toFixed(5)), Number(p.lat.toFixed(5))]);
+  const disputed = isDisputed(way, sides);
   const features: GeoJSON.Feature[] = [];
   for (const side of ['left', 'right'] as const) {
     const { status, maxstay } = sides[side];
     if (status === 'paid') continue;
     const properties: Record<string, string | number> = {
-      kind: { free: 'street', no: 'noParking', unclear: 'unknown', unknown: OTHER_SIDE }[status],
+      kind: disputed ? 'unknown' : { free: 'street', no: 'noParking', unclear: 'unknown', unknown: OTHER_SIDE }[status],
       basis: 'osm',
       curb: SIDE_OFFSET[side],
       city,
     };
     if (way.tags.name) properties.road = way.tags.name;
-    if (maxstay) properties.maxstay = maxstay;
+    if (disputed) properties.disputed = 1;
+    else if (maxstay) properties.maxstay = maxstay;
     features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties });
   }
   return features;

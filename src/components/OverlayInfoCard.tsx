@@ -93,11 +93,14 @@ function describeStreet(info: OverlayInfo, verdict: StreetVerdict, now: Date): D
   const { icon } = RULE_TONE[verdict.level];
   if (info.kind === 'unknown') {
     // Mapped from the sign, but its dates or hours can't be read reliably
-    const varies = info.basis === 'osm';
+    const varies = info.basis === 'osm' && !info.disputed;
     return {
       title: streetTitle(info), color, icon,
       headline: t(varies ? 'overlay.varies' : 'overlay.unknown'),
-      lines: [t(varies ? 'overlay.variesDetail' : 'overlay.unknownDetail'), t('overlay.unknownHelp')],
+      lines: [
+        t(info.disputed ? 'overlay.disputedDetail' : varies ? 'overlay.variesDetail' : 'overlay.unknownDetail'),
+        t('overlay.unknownHelp'),
+      ],
     };
   }
   const lines = [...verdictNotes(verdict, now)];

@@ -28,6 +28,11 @@ function start(): Usage {
   return require('../src/services/usage');
 }
 
+/** Hours behind UTC on the phone's clock */
+const clock = (winter: number, summer: number) => jest.spyOn(Date.prototype, 'getTimezoneOffset')
+  .mockImplementation(function (this: Date) { return 60 * (this.getMonth() === 6 ? summer : winter); });
+const OTTAWA = [5, 4] as const;
+
 const settle = () => jest.advanceTimersByTimeAsync(0);
 const at = (day: string, time = '12:00') => jest.setSystemTime(new Date(`${day}T${time}:00`));
 /** What reached the server, in order */
@@ -81,6 +86,7 @@ describe('people', () => {
   });
 
   it("leaves out Google's robots, simulators and developers", async () => {
+    clock(...OTTAWA);
     mockPhone.emulator = false;
     let usage = start();
     await usage.countOpening();
@@ -98,6 +104,31 @@ describe('people', () => {
     await start().countOpening();
     await jest.advanceTimersByTimeAsync(30_000);
     expect(mockSend).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['in California', 8, 7],
+    ['in a data centre', 0, 0],
+    ['in Ireland', 0, -1],
+    ['in Colombia, which shares our winter time', 5, 5],
+  ])('leaves out reviewers %s', async (_where, winter, summer) => {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+    clock(winter, summer);
+    const usage = start();
+    await usage.countOpening();
+    usage.countStreet('a', 'ok');
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(mockKept.size).toBe(0);
+  });
+
+  it.each(['2026-12-30', '2027-07-15'])('counts a phone on Ottawa time on %s', async day => {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+    clock(...OTTAWA);
+    at(day);
+    await start().countOpening();
+    await jest.advanceTimersByTimeAsync(30_000);
+    expect(sent()).toEqual([[day, expect.objectContaining({ first_ios: 1 })]]);
   });
 });
 

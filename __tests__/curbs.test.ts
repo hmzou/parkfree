@@ -54,6 +54,19 @@ describe('curbFeatures', () => {
     expect(right.properties).toMatchObject({ kind: 'street', basis: 'osm' });
   });
 
+  it('shows neither side as checked while a driver and the mapper disagree', () => {
+    const way = { id: 539027576, tags: { name: 'Clarendon Avenue', 'parking:lane:left': 'no_parking', 'parking:lane:right': 'parallel' }, geometry };
+    const features = curbFeatures(way, 'Ottawa');
+    expect(features.map(f => f.properties)).toEqual([-1, 1].map(curb => (
+      { kind: 'unknown', basis: 'osm', disputed: 1, curb, city: 'Ottawa', road: 'Clarendon Avenue' }
+    )));
+
+    // Another street with the same signs, and this one after a mapper has changed it
+    const kinds = (id: number, tags: Record<string, string>) => curbFeatures({ ...way, id, tags }, 'Ottawa').map(f => f.properties?.kind);
+    expect(kinds(1, way.tags)).toEqual(['noParking', 'street']);
+    expect(kinds(way.id, { 'parking:left': 'lane', 'parking:right': 'no' })).toEqual(['street', 'noParking']);
+  });
+
   it('leaves paid sides to the city meter layer', () => {
     const features = curbFeatures(
       { id: 2, tags: { 'parking:both': 'lane', 'parking:both:fee': 'yes' }, geometry },

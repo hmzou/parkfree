@@ -121,6 +121,7 @@
     "sourceTaken": "Source : un conducteur ParkFree est stationné ici",
     "unknown": "Pas encore vérifié",
     "unknownDetail": "Nous ne connaissons pas encore les règles de cette rue. Les grandes rues ont souvent des interdictions aux heures de pointe : lisez les panneaux avant de vous stationner.",
+    "disputedDetail": "Un conducteur nous a signalé que les panneaux d’ici ne correspondent pas à notre carte. Lisez-les avant de vous stationner.",
     "unknownHelp": "Près d’un panneau? Scannez-le : nous l’expliquons et vous pouvez colorer cette bordure pour tout le monde.",
     "taken": "Quelqu’un est stationné ici",
     "takenUntil": "Un conducteur ParkFree est stationné ici. Probablement libre vers %{time}.",
