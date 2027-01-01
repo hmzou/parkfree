@@ -101,8 +101,9 @@ async function publish(): Promise<void> {
 
   const title = updateTitle(run('git', 'log', '-1', '--pretty=%s'), run('git', 'log', '-1', '--pretty=%b'));
   const updates = JSON.parse(run(
-    'npx', '--yes', 'eas-cli', 'update', '--channel', 'production', '--environment', 'production', '--message', title, '--json',
-  )) as { id: string; platform: Platform }[];
+    'npx', '--yes', 'eas-cli', 'update', '--channel', 'production', '--environment', 'production', '--message', title,
+    '--non-interactive', '--json',
+  )) as { id: string; group: string; platform: Platform }[];
 
   for (const platform of PLATFORMS) {
     const manifest = await offered(platform);
@@ -110,7 +111,7 @@ async function publish(): Promise<void> {
     const broken = badSettings(manifest.extra?.expoClient?.extra);
     if (manifest.id !== mine?.id) throw new Error(`Expo still hands out another version for ${platform}.`);
     if (broken.length > 0) {
-      throw new Error(`The update for ${platform} lacks ${broken.join(', ')}. Take it back: npx eas-cli update:rollback`);
+      throw new Error(`The update for ${platform} lacks ${broken.join(', ')}. Take it back: npx eas-cli update:rollback ${mine.group}`);
     }
   }
   console.log(`Sent to Android and iPhone: ${title}`);

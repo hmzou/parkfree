@@ -81,10 +81,11 @@ Compte facultatif, sans publicité. Données de la Ville d'Ottawa, de la Ville d
 | App activity → In-app search history | Collected (Mapbox finds the addresses people type); app functionality; optional |
 | App activity → App interactions | Collected (anonymous totals, see `src/services/usage.ts`, and Mapbox's map software); app functionality, analytics; optional |
 | App info and performance → Diagnostics | Collected by Mapbox's map software; analytics; optional |
-| Device or other IDs | Collected by Mapbox's map software (random identifier); app functionality, analytics, security |
+| App info and performance → Crash logs | Collected by Expo, only if an update could not start; app functionality, analytics; required |
+| Device or other IDs | Collected by Mapbox's map software and by Expo, which delivers small updates (a random identifier each); app functionality, analytics, security; required |
 | Used for ads or tracking? | No |
 
-The Mapbox lines follow its own guidance for this form (App Store Privacy FAQ, linked from https://www.mapbox.com/telemetry). People can turn it off with the ⓘ button on the map.
+The Mapbox lines follow its own guidance for this form (App Store Privacy FAQ, linked from https://www.mapbox.com/telemetry). People can turn it off with the ⓘ button on the map. The Expo lines follow [Expo's guidance](https://docs.expo.dev/eas-update/store-privacy-declarations/).
 
 Content rating questionnaire, answered on December 24, 2026: category "all other app types"; online content: yes (the map and parking data are downloaded); shares the user's location with others: yes (a taken spot shows where someone just parked, without a name); everything else: no. Other drivers never see typed text or photos: a sign is stored as a code, a blocked street shows one of four fixed reasons, and new spots are checked first. Result: everyone, 3+. Answer it again if any of this changes. Target audience: 18+.
 
@@ -127,7 +128,7 @@ Since September 30, 2026 Google wants every app's package name registered under 
 3. Upload it under **App bundle explorer → Upload new version**, not into a release.
 4. Open that version → **Downloads → Signed, universal APK**, and hand that file to **Validate**.
 
-Version code 17 was built for this proof only (64-bit phones): never put it in a release. The next real version is 18.
+Version code 17 was built for this proof only (64-bit phones): never put it in a release.
 
 ## Apple — App Privacy ("nutrition label")
 
@@ -140,13 +141,14 @@ Data used to track you: none. Apple shows one list for the app and the software 
 | Name, Email Address | ParkFree (accounts), Google sign-in | Yes | App Functionality |
 | Phone Number | Google sign-in | Yes | App Functionality |
 | User ID | ParkFree, Mapbox, Google sign-in | Yes | App Functionality, Analytics |
-| Device ID | Google sign-in | Yes | Analytics |
+| Device ID | Google sign-in, Expo (small updates) | Yes | App Functionality, Analytics |
 | Photos or Videos | ParkFree (sign photos added to the map, photos added to a message) | Yes | App Functionality |
 | Other User Content | ParkFree (reports, corrections, blocked streets, feedback) | Yes | App Functionality |
 | Search History | ParkFree (Mapbox finds the addresses people type) | No | App Functionality |
 | Other Usage Data | Mapbox, Google sign-in | Yes | App Functionality, Analytics |
 | Product Interaction | ParkFree (anonymous totals), Mapbox | No | App Functionality, Analytics |
 | Performance Data, Other Diagnostic Data | Mapbox | No | App Functionality, Analytics |
+| Crash Data | Expo (an update that could not start) | No | App Functionality |
 | Other Data Types | Google sign-in | Yes | App Functionality, Analytics |
 
 ParkFree's own part is also declared in the app (`IOS_COLLECTED` in `app.config.ts`). Mapbox and Google declare theirs in their own privacy files (`PrivacyInfo.xcprivacy`, checked in the compiled app on December 24, 2026): read those again when either library is updated.
@@ -186,7 +188,7 @@ Use the app's own email address on both, never a personal one.
 4. **Mapbox:** no secret token needed; the SDK downloads without one.
 5. **EAS environment:** done, with the Google and Apple sign-in settings. Update them with `eas env:create --force` if a key changes.
 6. **Sign-in methods:** email/password, Google and Apple are on in Firebase; `docs/ACCOUNTS.md` lists what each still needs. Microsoft needs an Azure app.
-7. **Firestore rules:** live since December 24, 2026, last changed on December 30, 2026 (anonymous totals). Deploy them again with any version that changes them (`npx firebase-tools deploy --only firestore`). They make the parking record tamper-evident: the server sets the parked and left times, and the location and rule can't be edited afterwards. The record's wording promises this.
+7. **Firestore rules:** live since December 24, 2026, last changed on December 31, 2026 (streets that are blocked for now, and the place and photo of a message). Deploy them again with any version that changes them (`npx firebase-tools deploy --only firestore`). They make the parking record tamper-evident: the server sets the parked and left times, and the location and rule can't be edited afterwards. The record's wording promises this.
 
 ## App Store, step by step
 

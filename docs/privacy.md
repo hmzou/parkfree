@@ -28,6 +28,7 @@ Your saved car, your language and other settings, the day you last opened the ap
 - Mapbox draws the map and finds the addresses you type. It receives the text of the search and the area shown on the map. Names of places are searched on your phone. Mapbox's map software also sends Mapbox anonymous usage data while the map is open: your position (if you allow location), a random identifier, your phone's model and system, and how the map is used. Mapbox uses it to run and improve its maps. To stop it, tap the ⓘ button on the map, then **Mapbox Telemetry → Stop participating**.
 - Open-Meteo provides the snow forecast, and Bluesky the City of Ottawa's public notices about winter parking bans. Neither receives your location.
 - GitHub hosts the map data that the app downloads.
+- Expo delivers small updates of the app. ParkFree asks Expo for a newer version when it starts and when you come back to it. Expo receives a random number made for this installation, whether you use Android or iPhone, the version you have and, if an update could not start, the error message. Expo uses this to send the right version and to count installations.
 
 Like any internet service, they see your IP address. We do not sell your data and we do not use it for advertising.
 
@@ -79,6 +80,7 @@ L'emplacement enregistré de votre voiture, votre langue et vos autres réglages
 - Mapbox dessine la carte et trouve les adresses que vous tapez. Elle reçoit le texte de la recherche et la zone affichée. Les noms de lieux sont cherchés sur votre téléphone. Le logiciel de carte de Mapbox lui envoie aussi des données d'utilisation anonymes pendant que la carte est ouverte : votre position (si vous autorisez la localisation), un identifiant aléatoire, le modèle et le système de votre téléphone, et la façon dont la carte est utilisée. Mapbox s'en sert pour faire fonctionner et améliorer ses cartes. Pour l'arrêter, touchez le bouton ⓘ sur la carte, puis **Télémétrie Mapbox → Arrêter de participer**.
 - Open-Meteo fournit les prévisions de neige, et Bluesky les avis publics de la Ville d'Ottawa sur les interdictions hivernales. Ni l'un ni l'autre ne reçoit votre position.
 - GitHub héberge les données de carte que l'application télécharge.
+- Expo livre les petites mises à jour de l'application. ParkFree demande à Expo s'il existe une version plus récente quand vous l'ouvrez et quand vous y revenez. Expo reçoit un numéro aléatoire créé pour cette installation, votre type de téléphone (Android ou iPhone), la version installée et, si une mise à jour n'a pas pu démarrer, le message d'erreur. Expo s'en sert pour envoyer la bonne version et compter les installations.
 
 Comme tout service Internet, ils voient votre adresse IP. Nous ne vendons pas vos données et ne les utilisons pas à des fins publicitaires.
 
