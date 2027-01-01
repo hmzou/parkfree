@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import {
   ActivityIndicator, Image, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
-import Constants from 'expo-constants';
 import { useLocale } from '../contexts/LocaleContext';
 import { useToast } from '../contexts/ToastContext';
 import { useDataset } from '../hooks/useDataset';
 import { usePlace } from '../hooks/usePlace';
 import { t } from '../i18n';
 import { prettyRoad } from '../i18n/roads';
+import { exactVersion } from '../services/appUpdates';
 import { BLOCKED_LENGTHS, BLOCKED_REASONS, BlockedLength, BlockedReason, blockedUntil } from '../services/blockages';
 import { FEEDBACK_MAX_LENGTH, FeedbackKind, FeedbackPlace, submitFeedback } from '../services/feedback';
 import { PickedPhoto, photoToSend, pickPhoto } from '../services/pickPhoto';
@@ -89,7 +89,7 @@ export const FeedbackModal: React.FC<Props> = ({ visible, onClose, blockedAt = n
         place,
         photo: photo && await photoToSend(photo),
         blocked: isBlocked && place ? { ...markAt(place), reason: reason ?? 'other', until: blockedUntil(length, new Date()) } : null,
-        appVersion: Constants.expoConfig?.version ?? '',
+        appVersion: exactVersion(),
         platform: Platform.OS,
         locale,
       });

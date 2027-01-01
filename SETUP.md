@@ -26,6 +26,25 @@ Both make a development build with the native code, which needs Android Studio o
 npx eas-cli build --profile development --platform android
 ```
 
+## New versions
+
+Small changes don't need the stores. Once they are on master, this checks them again and sends them to every Android phone and iPhone that has the app:
+
+```bash
+npm run publish:update
+```
+
+Phones download the update in the background when ParkFree starts or comes back to the front, and use it from the next start on. In Profile, "Last update" shows the date of the version that runs, and a button switches to one that is waiting. `npx eas-cli update:rollback` takes an update back.
+
+`npm run check:start` opens every screen once. GitHub runs it too, because a mistake at the start would reach everybody: the phone goes back to the version before, but only once people have closed the app and opened it again.
+
+A store version is needed for:
+
+- anything on the phone's side of the app: a library with native code, a permission, a plugin, an icon. Raise `runtimeVersion` in `app.config.ts`, run `npm run native:save`, then build. `publish:update` refuses such changes, because they would crash the app that people have.
+- big new features. Apple and Google let an app update itself for fixes and improvements, not to turn it into something they haven't reviewed.
+
+Expo does this for free for up to 1,000 people a month, and a free account is never charged for more. Its pages don't say what happens to updates above that, so look at the number on expo.dev once the app gets close to it.
+
 ## A local database
 
 To try things without touching the real one, start the Firebase emulators and point the web app at them:

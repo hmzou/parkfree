@@ -210,6 +210,8 @@
     "language": "Language",
     "about": "About",
     "version": "Version",
+    "updated": "Last update",
+    "newVersion": "Switch to the new version",
     "openSource": "Data from OpenStreetMap contributors, City of Ottawa open data (Open Government Licence – Ottawa) and Ville de Gatineau open data (CC BY 4.0). Snow forecast by Open-Meteo (CC BY 4.0).",
     "sessionsParked": "Sessions parked",
     "reminder": "Parking reminder",

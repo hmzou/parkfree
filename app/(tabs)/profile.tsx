@@ -7,8 +7,8 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import { useUpdates } from 'expo-updates';
 import * as WebBrowser from 'expo-web-browser';
 import { FeedbackModal } from '../../src/components/FeedbackModal';
 import { LegendRow } from '../../src/components/MapLegend';
@@ -18,8 +18,9 @@ import { useAuth } from '../../src/contexts/AuthContext';
 import { useLocale } from '../../src/contexts/LocaleContext';
 import { useSessionContext } from '../../src/contexts/SessionContext';
 import { t } from '../../src/i18n';
-import { formatDuration } from '../../src/i18n/time';
+import { formatDuration, formatMoment } from '../../src/i18n/time';
 import { PRIVACY_URL } from '../../src/links';
+import { lastUpdate, restart, storeVersion } from '../../src/services/appUpdates';
 import { ambassadorLevel, countMySignReports } from '../../src/services/signs/reports';
 import { countUserSessions } from '../../src/services/firebase';
 import { setWarnMinutes, useCounting, useWarnMinutes, WARN_CHOICES } from '../../src/services/preferences';
@@ -63,6 +64,8 @@ export default function ProfileScreen() {
   const warnMinutes = useWarnMinutes();
   const counting = useCounting();
   const [writing, setWriting] = useState(false);
+  const updated = lastUpdate();
+  const { isUpdatePending } = useUpdates();
 
   const { account } = useAuth();
   const [signs, setSigns] = useState<{ uid: string; count: number } | null>(null);
@@ -217,8 +220,17 @@ export default function ProfileScreen() {
 
         <View style={styles.row}>
           <Text style={styles.rowLabel}>{t('profile.version')}</Text>
-          <Text style={styles.rowValue}>{Constants.expoConfig?.version ?? '—'}</Text>
+          <Text style={styles.rowValue}>{storeVersion() || '—'}</Text>
         </View>
+        {updated && (
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>{t('profile.updated')}</Text>
+            <Text style={styles.rowValue}>{formatMoment(updated)}</Text>
+          </View>
+        )}
+        {isUpdatePending && (
+          <Button label={t('profile.newVersion')} icon="refresh" kind="solid" onPress={() => void restart()} />
+        )}
 
         <View style={styles.row}>
           <Text style={[styles.rowLabel, styles.switchLabel]}>{t('profile.counting')}</Text>

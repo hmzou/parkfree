@@ -5,6 +5,7 @@ const GOOGLE_WEB_CLIENT_ID = process.env.GOOGLE_WEB_CLIENT_ID ?? '';
 const GOOGLE_IOS_CLIENT_ID = process.env.GOOGLE_IOS_CLIENT_ID ?? '';
 const MICROSOFT_CLIENT_ID = process.env.MICROSOFT_CLIENT_ID ?? '';
 const APPLE_SIGN_IN = process.env.APPLE_SIGN_IN === '1';
+const EAS_PROJECT_ID = process.env.EAS_PROJECT_ID || '0e214edd-8d58-4527-ab7f-88c64f2319e8';
 
 /** com.googleusercontent.apps.<id> — the reversed iOS client id Google sign-in redirects to */
 function googleIosUrlScheme(): string | null {
@@ -40,6 +41,9 @@ const IOS_COLLECTED = [
   { type: 'OtherUserContent', linked: true },
   { type: 'SearchHistory', linked: false },
   { type: 'ProductInteraction', linked: false, purpose: 'Analytics' },
+  // Expo, when it delivers small updates
+  { type: 'DeviceID', linked: false },
+  { type: 'CrashData', linked: false },
 ].map(({ type, linked, purpose = 'AppFunctionality' }) => ({
   NSPrivacyCollectedDataType: `NSPrivacyCollectedDataType${type}`,
   NSPrivacyCollectedDataTypeLinked: linked,
@@ -57,6 +61,17 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   icon: './assets/icon.png',
   userInterfaceStyle: 'dark',
   assetBundlePatterns: ['**/*'],
+  // Small changes reach installed apps without the stores: npm run publish:update, see SETUP.md
+  updates: {
+    url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
+    requestHeaders: { 'expo-channel-name': process.env.UPDATES_CHANNEL || 'production' },
+  },
+  /**
+   * Stands for everything that only a store version can change: libraries with native
+   * code, permissions, plugins, icons. An update only reaches apps with the same number,
+   * so raise it together with any such change, then run npm run native:save.
+   */
+  runtimeVersion: '1',
   ios: {
     supportsTablet: false,
     bundleIdentifier: 'com.parkfree.app',
@@ -161,7 +176,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     microsoftClientId: MICROSOFT_CLIENT_ID,
     appleSignIn: APPLE_SIGN_IN,
     eas: {
-      projectId: process.env.EAS_PROJECT_ID || '0e214edd-8d58-4527-ab7f-88c64f2319e8',
+      projectId: EAS_PROJECT_ID,
     },
   },
   scheme: 'parkfree',
