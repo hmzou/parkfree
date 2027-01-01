@@ -34,7 +34,9 @@ Small changes don't need the stores. Once they are on master and GitHub has chec
 npm run publish:update
 ```
 
-Phones download the update in the background and use it the next time ParkFree starts, or when the driver comes back to it after half an hour. Profile shows the date of the version that runs. `npx eas-cli update:rollback` takes an update back. A phone on which an update can't start goes back to the one before by itself.
+Phones download the update in the background when ParkFree starts or comes back to the front, and use it from the next start on. In Profile, "Last update" shows the date of the version that runs, and a button switches to one that is waiting. `npx eas-cli update:rollback` takes an update back.
+
+`npm run check:start` opens every screen once. GitHub runs it too, because a mistake at the start would reach everybody: the phone goes back to the version before, but only once people have closed the app and opened it again.
 
 A store version is needed for:
 

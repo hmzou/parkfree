@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { badSettings, NativeParts, needsStoreVersion, updateTitle } from '../scripts/lib/updates';
+import { badSettings, manifestIn, NativeParts, needsStoreVersion, updateTitle } from '../scripts/lib/updates';
 
 const saved: NativeParts = { runtimeVersion: '1', android: 'a1', ios: 'i1' };
 
@@ -29,6 +29,12 @@ describe('what may go out as an update', () => {
   it('is named after the pull request', () => {
     expect(updateTitle('Merge pull request #41 from hmzou/x', '\nSmall updates without the stores\n')).toBe('Small updates without the stores');
     expect(updateTitle('Fix the colour of Bank Street', '')).toBe('Fix the colour of Bank Street');
+  });
+
+  it('is read back from what Expo tells a phone', () => {
+    const part = (name: string, body: string) => `--b1\r\nContent-Disposition: form-data; name="${name}"\r\nContent-Type: application/json\r\n\r\n${body}\r\n`;
+    expect(manifestIn(`${part('manifest', '{"id":"a--b"}')}${part('extensions', '{}')}--b1--\r\n`)).toBe('{"id":"a--b"}');
+    expect(manifestIn(`${part('directive', '{"type":"rollBackToEmbedded"}')}--b1--\r\n`)).toBeNull();
   });
 
   it('is compared with the store versions that app.config.ts means', () => {

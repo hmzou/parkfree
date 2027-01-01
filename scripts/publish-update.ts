@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getConfig } from '@expo/config';
 import { createFingerprintAsync, SourceSkips } from '@expo/fingerprint';
-import { badSettings, NativeParts, needsStoreVersion, updateTitle } from './lib/updates';
+import { badSettings, manifestIn, NativeParts, needsStoreVersion, updateTitle } from './lib/updates';
 
 const ROOT = join(__dirname, '..');
 const SAVED = join(ROOT, 'native-parts.json');
@@ -65,18 +65,28 @@ interface Manifest {
 }
 
 /** What a phone gets when it asks now */
-async function offered(platform: Platform): Promise<Manifest> {
+async function offered(platform: Platform): Promise<Manifest | null> {
   const answer = await fetch(String(exp.updates?.url), {
     headers: {
-      accept: 'application/expo+json',
+      accept: 'multipart/mixed',
       'expo-protocol-version': '1',
       'expo-platform': platform,
       'expo-runtime-version': runtimeVersion,
       'expo-channel-name': 'production',
     },
   });
-  if (!answer.ok) throw new Error(`Expo answered ${answer.status} for ${platform}`);
-  return await answer.json() as Manifest;
+  const manifest = answer.ok && manifestIn(await answer.text());
+  return manifest ? JSON.parse(manifest) : null;
+}
+
+/** Expo's servers take a moment to hand out something new */
+async function arrived(platform: Platform, id: string | undefined): Promise<Manifest> {
+  for (let tries = 0; tries < 12; tries++) {
+    const manifest = await offered(platform);
+    if (manifest && manifest.id === id) return manifest;
+    await new Promise(resolve => setTimeout(resolve, 5_000));
+  }
+  throw new Error(`Sent, but Expo doesn't hand it out for ${platform} yet.`);
 }
 
 async function save(): Promise<void> {
@@ -106,12 +116,11 @@ async function publish(): Promise<void> {
   )) as { id: string; group: string; platform: Platform }[];
 
   for (const platform of PLATFORMS) {
-    const manifest = await offered(platform);
     const mine = updates.find(update => update.platform === platform);
+    const manifest = await arrived(platform, mine?.id);
     const broken = badSettings(manifest.extra?.expoClient?.extra);
-    if (manifest.id !== mine?.id) throw new Error(`Expo still hands out another version for ${platform}.`);
     if (broken.length > 0) {
-      throw new Error(`The update for ${platform} lacks ${broken.join(', ')}. Take it back: npx eas-cli update:rollback ${mine.group}`);
+      throw new Error(`The update for ${platform} lacks ${broken.join(', ')}. Take it back: npx eas-cli update:rollback ${mine?.group}`);
     }
   }
   console.log(`Sent to Android and iPhone: ${title}`);

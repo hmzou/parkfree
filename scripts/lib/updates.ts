@@ -34,6 +34,12 @@ export function badSettings(extra: Record<string, unknown> | undefined): string[
   });
 }
 
+/** Expo answers a phone in several parts. This is the one that describes the update, if there is any. */
+export function manifestIn(answer: string): string | null {
+  const part = answer.split('\r\n--').find(text => text.includes('name="manifest"'));
+  return part ? part.slice(part.indexOf('\r\n\r\n')).trim() : null;
+}
+
 /** What the update is called in Expo's list: the title of the merged pull request, or of the last commit */
 export function updateTitle(subject: string, body: string): string {
   const title = /^Merge pull request #\d+/.test(subject) ? body.split('\n').find(line => line.trim()) : subject;
