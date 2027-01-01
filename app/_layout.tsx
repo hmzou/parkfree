@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { ErrorBoundaryProps, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import { useUpdates } from 'expo-updates';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ErrorScreen } from '../src/components/ErrorScreen';
 import { LanguagePicker } from '../src/components/LanguagePicker';
@@ -12,14 +13,20 @@ import { LocaleProvider, useLocale } from '../src/contexts/LocaleContext';
 import { SessionProvider } from '../src/contexts/SessionContext';
 import { ToastProvider } from '../src/contexts/ToastContext';
 import { useAppUpdates } from '../src/hooks/useAppUpdates';
+import { fetchUpdate, restart } from '../src/services/appUpdates';
 import { countOpening, sendCounts } from '../src/services/usage';
 
 void SplashScreen.preventAutoHideAsync();
 
 /** What people see instead of a blank app when a screen crashes. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
-  useEffect(() => { void SplashScreen.hideAsync(); }, []);
-  return <ErrorScreen error={error} onRetry={() => void retry()} />;
+  const { isUpdatePending } = useUpdates();
+  useEffect(() => {
+    void SplashScreen.hideAsync();
+    // A version without the mistake may be there already
+    void fetchUpdate().catch(() => null);
+  }, []);
+  return <ErrorScreen error={error} onRetry={() => void (isUpdatePending ? restart() : retry())} />;
 }
 
 function Screens() {
