@@ -59,5 +59,5 @@ FIREBASE_PROJECT_ID=demo-parkfree FIREBASE_API_KEY=demo-key EXPO_PUBLIC_FIREBASE
 In the Firebase console, under Firestore:
 
 - `user_spots`: a new spot appears on the map once `verified` is `true`.
-- `mapCorrections`: streets that drivers say have the wrong colour.
+- `mapCorrections`: streets that drivers say have the wrong colour. When only the sign can tell who is right, add the street to `DISPUTED` in `scripts/curbs.ts`: it stays grey until somebody photographs the sign.
 - `signReports`: what scanned signs say; the photo is in `signPhotos` under the same id. Delete the report first, then the photo.
