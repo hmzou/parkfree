@@ -52,10 +52,21 @@ function load(): Promise<Kept> {
   return kept;
 }
 
-/** Google's robots, simulators and a developer's own phone are no drivers. */
+/**
+ * People at Google and Apple open every new version before it comes out, and
+ * nothing marks their phones. But their clocks don't run on Ottawa's time: five
+ * hours behind UTC in winter, four in summer. The time zone itself is never sent.
+ */
+function isOnOttawaTime(): boolean {
+  const year = new Date().getFullYear();
+  const behind = (month: number) => new Date(year, month, 1).getTimezoneOffset() / 60;
+  return behind(0) === 5 && behind(6) === 4;
+}
+
+/** Reviewers, Google's robots, simulators and a developer's own phone are no drivers. */
 function isDriver(): boolean {
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') return false;
-  return __DEV__ ? usesEmulator : !isTestDevice();
+  return __DEV__ ? usesEmulator : !isTestDevice() && isOnOttawaTime();
 }
 
 /** The Monday of that week */
