@@ -21,8 +21,7 @@ export function useAppUpdates(): void {
       leftAt.current = null;
       if (next === null) return;
       askedAt = now;
-      // Without a connection there is simply no news
-      void (next === 'restart' ? restart() : fetchUpdate()).catch(() => null);
+      (next === 'restart' ? restart() : fetchUpdate()).catch(err => console.warn('Update:', err));
     });
     return () => appState.remove();
   }, [waiting]);

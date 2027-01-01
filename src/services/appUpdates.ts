@@ -30,9 +30,8 @@ export async function fetchUpdate(): Promise<void> {
 }
 
 export function restart(): Promise<void> {
-  return Updates.reloadAsync({
-    reloadScreenOptions: { backgroundColor: '#0A0A0A', spinner: { enabled: true, color: '#00C853' } },
-  });
+  // With `spinner` or `image` Android's store version refuses to restart: shrinking breaks those options
+  return Updates.reloadAsync({ reloadScreenOptions: { backgroundColor: '#0A0A0A' } });
 }
 
 /** "1.0.0 (20)", as the store knows it. A browser only has the first part. */
