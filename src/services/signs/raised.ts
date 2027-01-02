@@ -1,4 +1,5 @@
 import type { GreyPicture } from './ink';
+import { groupsOf } from './touch';
 
 /**
  * Ottawa prints 3:30 PM as a large 3 with a small 30 and PM on top of each other
@@ -6,7 +7,7 @@ import type { GreyPicture } from './ink';
  * an hour off can cost a ticket. So these pieces are found by their size and put
  * side by side, like a clock time in any text: "3:30 PM".
  */
-interface Piece { left: number; right: number; top: number; bottom: number }
+export interface Piece { left: number; right: number; top: number; bottom: number }
 
 /** One time of day on the picture. `half` is AM or PM. */
 export interface RaisedClock {
@@ -26,54 +27,54 @@ const around = (pieces: Piece[]): Piece => ({
 });
 
 /** Specks of a dark photo hold no letters together */
-function calmed({ width, height, grey }: GreyPicture): GreyPicture {
+export function calmed({ width, height, grey }: GreyPicture): GreyPicture {
   const calm = grey.slice();
+  // Three pixels beside each other, then three such rows
+  const threes = new Uint16Array(grey.length);
+  for (let y = 0; y < height; y++) {
+    const end = (y + 1) * width - 1;
+    for (let i = y * width + 1; i < end; i++) threes[i] = grey[i - 1] + grey[i] + grey[i + 1];
+  }
   for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      const i = y * width + x;
-      calm[i] = (grey[i - width - 1] + grey[i - width] + grey[i - width + 1] + grey[i - 1] + grey[i] + grey[i + 1]
-        + grey[i + width - 1] + grey[i + width] + grey[i + width + 1]) / 9;
-    }
+    const end = (y + 1) * width - 1;
+    for (let i = y * width + 1; i < end; i++) calm[i] = (threes[i - width] + threes[i] + threes[i + width]) / 9;
   }
   return { width, height, grey: calm };
 }
 
 /** Everything darker than `cut` in a rectangle, each shape on its own, from left to right */
-function shapes({ width, height, grey }: GreyPicture, within: Piece, cut: number): Piece[] {
+export function shapes({ width, height, grey }: GreyPicture, within: Piece, cut: number): Piece[] {
   const [left, top] = [Math.max(0, Math.round(within.left)), Math.max(0, Math.round(within.top))];
   const [right, bottom] = [Math.min(width - 1, Math.round(within.right)), Math.min(height - 1, Math.round(within.bottom))];
-  const across = right - left + 1;
-  if (across <= 0 || bottom < top) return [];
-  const seen = new Uint8Array(across * (bottom - top + 1));
-  const found: Piece[] = [];
-  const stack: number[] = [];
-  const visit = (x: number, y: number) => {
-    const at = (y - top) * across + x - left;
-    if (seen[at] || grey[y * width + x] >= cut) return false;
-    seen[at] = 1;
-    stack.push(at);
-    return true;
-  };
-  for (let firstY = top; firstY <= bottom; firstY++) {
-    for (let firstX = left; firstX <= right; firstX++) {
-      if (!visit(firstX, firstY)) continue;
-      const piece: Piece = { left: firstX, right: firstX, top: firstY, bottom: firstY };
-      while (stack.length > 0) {
-        const at = stack.pop()!;
-        const x = left + (at % across);
-        const y = top + Math.floor(at / across);
-        if (x < piece.left) piece.left = x;
-        if (x > piece.right) piece.right = x;
-        if (y < piece.top) piece.top = y;
-        if (y > piece.bottom) piece.bottom = y;
-        for (let ny = Math.max(top, y - 1); ny <= Math.min(bottom, y + 1); ny++) {
-          for (let nx = Math.max(left, x - 1); nx <= Math.min(right, x + 1); nx++) visit(nx, ny);
-        }
+  if (right < left || bottom < top) return [];
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const firstOn = new Int32Array(bottom - top + 2);
+  for (let y = top; y <= bottom; y++) {
+    const row = y * width;
+    const end = row + right;
+    for (let i = row + left; i <= end; i++) {
+      if (grey[i] >= cut) continue;
+      starts.push(i - row);
+      while (i < end && grey[i + 1] < cut) i++;
+      ends.push(i - row);
+    }
+    firstOn[y - top + 1] = starts.length;
+  }
+  const group = groupsOf(starts, ends, firstOn, 1);
+  const pieces = new Map<number, Piece>();
+  for (let y = top; y <= bottom; y++) {
+    for (let run = firstOn[y - top]; run < firstOn[y - top + 1]; run++) {
+      const piece = pieces.get(group[run]);
+      if (!piece) pieces.set(run, { left: starts[run], right: ends[run], top: y, bottom: y });
+      else {
+        if (starts[run] < piece.left) piece.left = starts[run];
+        if (ends[run] > piece.right) piece.right = ends[run];
+        piece.bottom = y;
       }
-      found.push(piece);
     }
   }
-  return found.sort((a, b) => a.left - b.left);
+  return [...pieces.values()].sort((a, b) => a.left - b.left);
 }
 
 /** Without the thin line between the minutes and the AM or PM, which a blurred photo joins to either. */
@@ -246,12 +247,11 @@ function palePrint({ width, height, grey }: GreyPicture, digit: Piece): Pick<Rai
 const DARK = 140;
 const PALE = [DARK, 175, 210];
 
-/** The clock times with small raised minutes. `ring` is the radius of the sign's ring, or what it would be, in pixels. */
-function raisedClocks(picture: GreyPicture, ring: number, pale: boolean): RaisedClock[] {
-  const calm = calmed(picture);
+/** The clock times with small raised minutes, on a calm picture. `ring` is the radius of the sign's ring, or what it would be, in pixels. */
+function raisedClocks(calm: GreyPicture, ring: number, pale: boolean): RaisedClock[] {
   const found: RaisedClock[] = [];
   for (const cut of pale ? PALE : [DARK]) {
-    const large = shapes(calm, { left: 0, right: picture.width, top: 0, bottom: picture.height }, cut).filter(piece => (
+    const large = shapes(calm, { left: 0, right: calm.width, top: 0, bottom: calm.height }, cut).filter(piece => (
       heightOf(piece) >= ring * 0.28 && heightOf(piece) <= ring * 0.8 && piece.right - piece.left < heightOf(piece) * 1.1
     ));
     for (const digit of large) {
@@ -270,16 +270,23 @@ function raisedClocks(picture: GreyPicture, ring: number, pale: boolean): Raised
       found.push({ hour: around([...before.slice(-1), digit]), ...small, pale });
     }
   }
-  return found;
+  // "00" and "30" are about as wide: one that's much narrower than the other on its row lost a digit
+  const wideOf = ({ minutes }: RaisedClock) => minutes.right - minutes.left + 1;
+  return found.flatMap(clock => {
+    const row = found.filter(({ hour }) => Math.abs(hour.top - clock.hour.top) < heightOf(clock.hour) * 0.4);
+    if (wideOf(clock) > Math.max(...row.map(wideOf)) * 0.6) return [clock];
+    const whole = pale ? palePrint(calm, clock.hour) : null;
+    return whole ? [{ ...clock, ...whole }] : [];
+  });
 }
 
 /**
  * The same, row by row. "From" and "to" make two; with any other number, some weren't found.
  * `pale` looks for print that is hardly there as well. It finds words and dirt too, so that only counts once it's read.
  */
-export function raisedRows(picture: GreyPicture, ring: number, pale = false): RaisedClock[][] {
+export function raisedRows(calm: GreyPicture, ring: number, pale = false): RaisedClock[][] {
   const rows: RaisedClock[][] = [];
-  for (const clock of raisedClocks(picture, ring, pale).sort((a, b) => a.hour.top - b.hour.top)) {
+  for (const clock of raisedClocks(calm, ring, pale).sort((a, b) => a.hour.top - b.hour.top)) {
     const row = rows.find(([first]) => Math.abs(first.hour.top - clock.hour.top) < heightOf(first.hour) * 0.4);
     if (row) row.push(clock);
     else rows.push([clock]);
@@ -381,6 +388,25 @@ function likeness(a: Float32Array, b: Float32Array): number {
   return ab / Math.sqrt(aa * bb + 1e-6);
 }
 
+const drawn = (cells: string) => Float32Array.from(cells, Number);
+/**
+ * The small print of Ottawa's signs: the first digit of "00" and "30", and the first letter of AM and PM.
+ * From 0 to 9 for how dark each cell is, on average over sharp photos.
+ */
+const PRINT = {
+  zero: drawn('01456652001477667620378433685159611148726940002782793000179379300017937930001783793000178369410038825862115961377434784125766676211245665311'),
+  three: drawn('13566541002687777510366324882023200278301101148820000367961000036895100002347730321011595055200059715752227960466556873024556663102344443111'),
+  a: drawn('00146410000017871000003898300000598850000179787100028848820003974794000597479500179767971038855688205962226940694000496177200027614410001441'),
+  p: drawn('45555542016876677611795334784179311159517830016961795334794179766786217965555311794222110179300000017930000001783000000168300000014520000001'),
+};
+
+/** Which of two shapes a piece of print starts with. Null unless it's clearly more like one of them. */
+function shapeOf<T>(start: Float32Array, [a, ifA]: [Float32Array, T], [b, ifB]: [Float32Array, T]): T | null {
+  const [likeA, likeB] = [likeness(start, a), likeness(start, b)];
+  if (Math.max(likeA, likeB) < 0.5 || Math.abs(likeA - likeB) < 0.3) return null;
+  return likeA > likeB ? ifA : ifB;
+}
+
 function inkIn(dark: Float32Array, left: number, right: number, top: number, bottom: number): number {
   let sum = 0;
   for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) sum += dark[y * COLUMNS + x];
@@ -391,8 +417,11 @@ const MINUTES = ['00', '15', '30', '45'];
 
 /** The small digits, from what the reader made of them and from their shape. Null when that leaves a choice. */
 function minutesFrom(read: string, picture: GreyPicture, { minutes: piece, pale }: RaisedClock): string | null {
-  // A 0 is closed on both sides, the 3 of "30" is open to the left
   const first = character(picture, piece, 0, 0.46);
+  const shape = shapeOf(first, [PRINT.zero, '00'], [PRINT.three, '30']);
+  // No other minutes start with either of them
+  if (shape) return read === shape || !MINUTES.includes(read) ? shape : null;
+  // A 0 is closed on both sides, the 3 of "30" is open to the left
   const closed = inkIn(first, 0, 4, 4, 10) / (inkIn(first, 6, 10, 4, 10) + 1);
   // "00" is one character twice, which no other minutes are
   let alike = 0;
@@ -412,6 +441,8 @@ function minutesFrom(read: string, picture: GreyPicture, { minutes: piece, pale 
 /** AM or PM, from the letter the reader made of it and from its shape. Null when the two disagree or neither can tell. */
 function halfFrom(read: string | undefined, picture: GreyPicture, piece: Piece): 'A' | 'P' | null {
   const letter = character(picture, piece, 0, 0.44);
+  const shape = shapeOf(letter, [PRINT.a, 'A' as const], [PRINT.p, 'P' as const]);
+  if (shape) return read && /[AP]/.test(read) && read !== shape ? null : shape;
   // An A has a leg at the lower right, where a P has nothing. Measured on blurred signs: always over 0.9 for an A, never over 0.75 for a P
   const leg = inkIn(letter, 5, 10, 8, 14) / (inkIn(letter, 0, 5, 0, 7) + 1);
   if (leg > 0.9) return read === 'P' ? null : 'A';
@@ -431,5 +462,6 @@ export function hoursFrom(read: string, picture: GreyPicture, clocks: RaisedCloc
     const [minutes, half] = [minutesFrom(digits, picture, clock), halfFrom(letter, picture, clock.half)];
     return minutes && half && +hour >= 1 && +hour <= 12 ? `${hour}:${minutes} ${half}M` : null;
   });
-  return said.includes(null) ? null : said.join(' - ');
+  // From 6 AM to 6 AM: one of the two is a PM
+  return said.includes(null) || said[0] === said[1] ? null : said.join(' - ');
 }

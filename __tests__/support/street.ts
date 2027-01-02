@@ -1,6 +1,9 @@
-import type { Eyes } from '../../src/services/signs/closeUp';
+import type { SignArrow } from '../../src/services/signs/arrow';
+import { Eyes, readSigns } from '../../src/services/signs/closeUp';
 import type { GreyPicture } from '../../src/services/signs/ink';
+import { encodeSign } from '../../src/services/signs/plate';
 import { Plane, pointOn } from '../../src/services/signs/ring';
+import { needsCheck, ruleOf, scanPlates } from '../../src/services/signs/scan';
 import { Part, PhotoLine, placeOn } from '../../src/services/signs/sheet';
 import type { SignPicture } from '../../src/services/signs/symbol';
 import { BLACK, Color, colorOf, GREEN, letterP, octagon, RED, Symbol, through, WHITE } from './signPhoto';
@@ -38,6 +41,8 @@ export interface StreetSign {
   plane: Plane;
   symbol: Symbol | null;
   rows?: Row[];
+  /** Ottawa's arrows: short and thick, in one or both corners, this far below the middle of the ring */
+  arrows?: { way: SignArrow; v: number };
   plate?: Color;
   /** How far down it goes, in rings */
   end?: number;
@@ -84,6 +89,15 @@ function isPrinted({ text, v: middle, u: center = 0, height = 0.36, raised, unde
   return letter >= 0 && letter < text.length && text[letter] !== ' ' && isInk(at / LETTER - letter, (v - middle) / height + 0.5);
 }
 
+/** A short thick arrow to the left: its point at 0, its stem from a third on, 1 long and as tall. */
+export const isArrowInk = (along: number, off: number) => along > 0 && along < 1 && Math.abs(off) < (along < 0.55 ? along * 0.9 : 0.2);
+
+function isArrow({ way, v: middle }: NonNullable<StreetSign['arrows']>, u: number, v: number): boolean {
+  const size = 0.55;
+  const inCorner = (side: -1 | 1) => isArrowInk((1.45 - side * u) / size, (v - middle) / size);
+  return (way !== 'right' && inCorner(-1)) || (way !== 'left' && inCorner(1));
+}
+
 export interface Phone extends Eyes {
   /** Every part it read text on, or null for the whole photo */
   looks: (Part | null)[];
@@ -98,10 +112,10 @@ export function phoneOn(signs: StreetSign[], { light = 1, haze = 0, clock = '' }
 
   const colorAt = (x: number, y: number): Color => {
     let color: Color = [96, 100, 104];
-    for (const { plane, symbol, rows = [], plate = WHITE, end = Math.max(1.4, ...rows.map(row => row.v + 0.5)) } of signs) {
+    for (const { plane, symbol, rows = [], arrows, plate = WHITE, end = Math.max(1.4, ...rows.map(row => row.v + 0.5), (arrows?.v ?? 0) + 0.5) } of signs) {
       const [u, v] = placeOn(plane, x, y);
       if (Math.abs(u) > 1.6 || v < -1.4 || v > end) continue;
-      color = (symbol && colorOf(symbol, u, v)) ?? (rows.some(row => isPrinted(row, u, v)) ? BLACK : plate);
+      color = (symbol && colorOf(symbol, u, v)) ?? (rows.some(row => isPrinted(row, u, v)) || (arrows && isArrow(arrows, u, v)) ? BLACK : plate);
     }
     return color;
   };
@@ -144,6 +158,17 @@ export function phoneOn(signs: StreetSign[], { light = 1, haze = 0, clock = '' }
     },
   };
 }
+
+/** The rule on each plate of the photo, with what the app asks about it */
+export async function read(phone: Phone): Promise<string[]> {
+  return scanPlates(await readSigns(phone)).map(plate => {
+    const rule = ruleOf(plate);
+    return `${rule ? encodeSign([rule]) : '?'}${needsCheck(plate) ? ` ${plate.doubts.join('+')}?` : ''}`;
+  });
+}
+
+export const signWith = (rows: StreetSign['rows'], rest: Partial<StreetSign> = {}): StreetSign => ({ plane: ahead(0.5, 0.35, 0.16), symbol: NO_PARKING, rows, ...rest });
+export const WEEKDAYS = { text: 'MON-FRI', v: 1.9 };
 
 /** How far the piece of the photo is turned against the sign, in degrees on the sign itself */
 export function turnBetween(sign: Plane, part: Part): number {

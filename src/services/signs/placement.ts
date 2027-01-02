@@ -1,10 +1,10 @@
+import type { SignArrow } from './arrow';
+
 /**
  * Which street a photographed sign belongs to, which curb, and how much of it.
  * Worked out from the GPS position and the compass heading at the photo.
  */
 export type CurbSide = 'left' | 'right';
-/** Where the arrow on the sign points, seen facing it. Signs without one count both ways. */
-export type SignArrow = 'left' | 'right' | 'both';
 
 /** How far along the street one sign is taken to apply */
 export const SIGN_REACH_METRES = 30;

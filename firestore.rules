@@ -335,21 +335,35 @@ service cloud.firestore {
       return /databases/$(database)/documents/signReports/$(id);
     }
 
+    // The code from src/services/signs/plate.ts, never free text
+    function isSign(code) {
+      return code.matches('[NSTP][0-9A-Za-z$|:;,/-]{0,299}');
+    }
+
+    function isStretch(points) {
+      return points is list && points.size() >= 2 && points.size() <= 60;
+    }
+
     // Colours curbs on the map. Never edited: a newer photo replaces an older one.
     match /signReports/{id} {
       allow read: if true;
       allow create: if hasAccount()
         && request.resource.data.keys().hasOnly(['sign', 'lat', 'lng', 'side', 'road', 'city',
-             'stretch', 'by', 'createdAt'])
+             'stretch', 'way', 'other', 'by', 'createdAt'])
         && hasPoint(request.resource.data)
         && request.resource.data.by == reporterNear(request.resource.data)
-        // The code from src/services/signs/plate.ts, never free text
-        && request.resource.data.sign.matches('[NSTP][0-9A-Za-z$|:;,/-]{0,299}')
+        && isSign(request.resource.data.sign)
         && request.resource.data.side in ['left', 'right']
         && request.resource.data.city in ['Ottawa', 'Gatineau']
         && (request.resource.data.road == null || shortText(request.resource.data.road, 200))
-        && request.resource.data.stretch is list
-        && request.resource.data.stretch.size() >= 2 && request.resource.data.stretch.size() <= 60
+        && isStretch(request.resource.data.stretch)
+        // Which way from the post that counts, and what counts the other way.
+        // Versions before January 2027 send neither.
+        && request.resource.data.get('way', 'both') in ['left', 'right', 'both']
+        && (!('other' in request.resource.data) || (
+             request.resource.data.other.keys().hasOnly(['sign', 'stretch'])
+             && isSign(request.resource.data.other.sign)
+             && isStretch(request.resource.data.other.stretch)))
         && request.resource.data.createdAt == request.time
         && getAfter(photoPath(id)).data.userId == request.auth.uid;
       allow update: if false;

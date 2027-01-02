@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db, reporterNear, withTimeout } from '../firebase';
 import { haversineMeters } from '../geo';
+import type { SignArrow } from './arrow';
 import type { CurbSide } from './placement';
 import { decodeSign } from './plate';
 
@@ -27,6 +28,8 @@ export type SideMethod = 'position' | 'heading' | 'manual';
 export interface SignReportInput {
   /** What the sign says, see plate.ts */
   sign: string;
+  /** Which way from the post that counts, seen facing the signs */
+  way: SignArrow;
   /** Where the sign stands on the street line */
   lat: number;
   lng: number;
@@ -35,6 +38,8 @@ export interface SignReportInput {
   city: string;
   /** The part of the street it covers, in [lng, lat] */
   stretch: number[][];
+  /** What counts the other way, if the signs on the post say something else there */
+  other?: { sign: string; stretch: number[][] };
   /** Only for whoever checks the photo */
   evidence: {
     /** Base64 JPEG, already shrunk */
@@ -47,8 +52,10 @@ export interface SignReportInput {
   };
 }
 
-export interface SignReport extends Omit<SignReportInput, 'evidence'> {
+export interface SignReport extends Omit<SignReportInput, 'evidence' | 'way'> {
   id: string;
+  /** Older versions don't say */
+  way?: SignArrow;
   /** Tells two reporters of the same curb apart without saying who they are */
   by: string;
   createdAt: Date | null;
@@ -59,8 +66,18 @@ const UPLOAD_TIMEOUT_MS = 30_000;
 
 let justAdded: SignReport | null = null;
 
+/** Firestore can't store a list of lists */
+const packStretch = (stretch: number[][]) => stretch.map(([lng, lat]) => ({ lng, lat }));
+
+function unpackStretch(data: unknown): number[][] {
+  if (!Array.isArray(data)) return [];
+  return (data as { lng: number; lat: number }[])
+    .filter(p => typeof p?.lng === 'number' && typeof p?.lat === 'number')
+    .map(p => [p.lng, p.lat]);
+}
+
 export async function submitSignReport(userId: string, report: SignReportInput): Promise<void> {
-  const { evidence, stretch, ...rest } = report;
+  const { evidence, stretch, other, ...rest } = report;
   const { id } = doc(collection(db, 'signReports'));
   const by = await reporterNear(userId, report.lat, report.lng);
   // Both or neither: firestore.rules only accept a report with its photo
@@ -68,13 +85,13 @@ export async function submitSignReport(userId: string, report: SignReportInput):
   batch.set(doc(db, 'signPhotos', id), { userId, ...evidence, createdAt: serverTimestamp() });
   batch.set(doc(db, 'signReports', id), {
     ...rest,
-    // Firestore can't store a list of lists
-    stretch: stretch.map(([lng, lat]) => ({ lng, lat })),
+    stretch: packStretch(stretch),
+    ...(other ? { other: { sign: other.sign, stretch: packStretch(other.stretch) } } : {}),
     by,
     createdAt: serverTimestamp(),
   });
   await withTimeout(batch.commit(), 'Sign report', UPLOAD_TIMEOUT_MS);
-  justAdded = { id, by, stretch, ...rest, createdAt: new Date() };
+  justAdded = { id, by, stretch, ...(other ? { other } : {}), ...rest, createdAt: new Date() };
 }
 
 /** The sign this driver has just added, once: the map opens it when they come back. */
@@ -85,22 +102,24 @@ export function collectAddedSign(): SignReport | null {
 }
 
 export function reportFromData(id: string, data: Record<string, unknown>): SignReport | null {
-  const stretch = Array.isArray(data.stretch)
-    ? (data.stretch as { lng: number; lat: number }[])
-      .filter(p => typeof p?.lng === 'number' && typeof p?.lat === 'number')
-      .map(p => [p.lng, p.lat])
-    : [];
-  // A newer app may write signs this one can't read. Never guess what they allow.
-  if (stretch.length < 2 || !decodeSign(data.sign)) return null;
+  /** A newer app may write signs this one can't read. Never guess what they allow. */
+  const partOf = (part: Record<string, unknown> | null | undefined) => {
+    const stretch = unpackStretch(part?.stretch);
+    return part && stretch.length >= 2 && decodeSign(part.sign) ? { sign: String(part.sign), stretch } : null;
+  };
+  const first = partOf(data);
+  if (!first) return null;
+  const other = partOf(data.other as Record<string, unknown> | undefined);
   return {
     id,
-    sign: String(data.sign),
+    ...first,
+    ...(data.way === 'left' || data.way === 'right' || data.way === 'both' ? { way: data.way } : {}),
+    ...(other ? { other } : {}),
     lat: Number(data.lat),
     lng: Number(data.lng),
     side: data.side === 'left' ? 'left' : 'right',
     road: typeof data.road === 'string' ? data.road : null,
     city: data.city === 'Gatineau' ? 'Gatineau' : 'Ottawa',
-    stretch,
     by: String(data.by ?? ''),
     createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate() : null,
   };
@@ -146,7 +165,7 @@ const cellOf = ({ lat, lng }: SignReport) => `${Math.floor(lat * 100)}:${Math.fl
 
 /** Two people who read the same thing. Across a cell border the ids can't be compared, so that doesn't count. */
 function agrees(a: SignReport, b: SignReport): boolean {
-  return a.sign === b.sign && a.by !== b.by && cellOf(a) === cellOf(b);
+  return a.sign === b.sign && a.way === b.way && a.other?.sign === b.other?.sign && a.by !== b.by && cellOf(a) === cellOf(b);
 }
 
 /** Whether two drivers already agree on a sign at this point of the street */
@@ -158,9 +177,10 @@ export function isConfirmedAt(road: string | null, lat: number, lng: number): bo
 }
 
 /**
- * Sign reports as map lines. For each curb the newest report counts, so a later
- * photo of a changed sign replaces the old answer. One nobody has confirmed yet
- * is marked `oneReport`.
+ * Sign reports as map lines: one for each side of a post whose signs point
+ * different ways. For each curb the newest report counts, so a later photo of a
+ * changed sign replaces the old answer. One nobody has confirmed yet is marked
+ * `oneReport`.
  */
 export function signReportFeatures(reports: SignReport[]): GeoJSON.Feature[] {
   const newestFirst = [...reports].sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
@@ -173,18 +193,18 @@ export function signReportFeatures(reports: SignReport[]): GeoJSON.Feature[] {
     if (!curb) curbs.push({ newest: report, confirmed: false });
     else curb.confirmed ||= agrees(curb.newest, report);
   }
-  return curbs.map(({ newest, confirmed }) => ({
+  return curbs.flatMap(({ newest, confirmed }) => [newest, ...(newest.other ? [newest.other] : [])].map(({ sign, stretch }) => ({
     type: 'Feature',
-    geometry: { type: 'LineString', coordinates: newest.stretch },
+    geometry: { type: 'LineString', coordinates: stretch },
     properties: {
       kind: 'sign',
       basis: 'ambassador',
-      sign: newest.sign,
+      sign,
       curb: newest.side === 'right' ? 1 : -1,
       city: newest.city,
       ...(newest.road ? { road: newest.road } : {}),
       ...(newest.createdAt ? { reportedAt: newest.createdAt.toISOString() } : {}),
       ...(confirmed ? {} : { oneReport: 1 }),
     },
-  }));
+  })));
 }

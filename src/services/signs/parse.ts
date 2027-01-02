@@ -149,11 +149,15 @@ const DAY_SETS: [pattern: RegExp, days: number[]][] = [
   [/\b(?:M ?- ?F|L ?(?:-|A) ?V)\b/g, [1, 2, 3, 4, 5]],
 ];
 
+/** In front of a driveway, a garage or a gate. Who blocks an intersection is waiting in traffic, not parking. */
+const KEEP_CLEAR = /\b(?:NE[ .]+(?:PAS )?(?:BLOQUER|OBSTRUER|ENCOMBRER)(?: PAS)?|DO(?: NOT|N'?T) (?:BLOCK|OBSTRUCT))\b(?!(?: THE| LE| L ?'?)? ?(?:INTERSECTION|CARREFOUR))/g;
+
 const ACTIONS: [pattern: RegExp, action: SignAction][] = [
   [/\\+ ?A(?![A-Z])|\bNO STOPPING\b|\bARRETS? (?:EST )?INTERDITS?\b|\b(?:DEFENSE|INTERDICTION|INTERDIT) D(?:E S)?'? ?ARRETER\b/g, 'noStopping'],
   [/\bNO STANDING\b|\bIMMOBILISATION INTERDITE\b/g, 'noStanding'],
   [/\\+ ?P(?![A-Z])|\bNO PARKING\b|\bPARKING (?:IS )?PROHIBITED\b|\bSTATIONNEMENT (?:EST )?(?:INTERDIT|PROHIBE)\b|\b(?:DEFENSE|INTERDICTION|INTERDIT) DE STATIONNER\b/g, 'noParking'],
   [/\bNE[ .]+(?:PAS )?STATIONNER(?: PAS)?\b|\bDO(?: NOT|N'?T) PARK\b/g, 'noParking'],
+  [KEEP_CLEAR, 'noParking'],
   // Kept clear for fire trucks, by by-law
   [/\bFIRE (?:ROUTE|LANE|ACCESS)\b|\b(?:VOIE|ROUTE|CHEMIN|PARCOURS|ACCES)(?: D'? ?ACCES)?(?: RESERVEE?)?(?: (?:POUR|AUX|DES|LES|D)\b)* ?'? ?(?:INCENDIES?|POMPIERS?)\b/g, 'noParking'],
   [/\bPARKING (?:IS )?(?:PERMITTED|ALLOWED)\b|\bSTATIONNEMENT (?:EST )?(?:PERMIS|AUTORISE)\b(?! AVEC)/g, 'parking'],
@@ -214,7 +218,10 @@ const NOISE = new Set((
   + 'CONSTRUCTION TRAVAUX ROADWORK OTTAWA GATINEAU '
   + 'BYLAW BYLAWS LAW LAWS REGLEMENT REGLEMENTS MUNICIPAL PRIVATE PRIVE PRIVEE PROPERTY PROPRIETE TERRAIN CITY TOWN VILLE '
   + 'MERCI THANK YOU PLEASE SVP '
-  + 'HERE ICI VIOLATORS CONTREVENANTS WILL SERONT TICKETED TAGGED OWNER OWNERS EXPENSE FRAIS DEPENS PROPRIETAIRE PROPRIETAIRES'
+  + 'HERE ICI VIOLATORS CONTREVENANTS WILL SERONT TICKETED TAGGED OWNER OWNERS EXPENSE FRAIS DEPENS PROPRIETAIRE PROPRIETAIRES '
+  + 'DRIVEWAY DRIVEWAYS LANEWAY ENTRANCE ENTRANCES ENTREE ENTREES ALLEE GARAGE GARAGES GATE ACCESS ACCES '
+  // "PAY AT MACHINE" and "STREET FOOD STAND" on Ottawa's signs
+  + 'MACHINE MACHINES DISTRIBUTRICE DISTRIBUTRICES FOOD ETAL ETALS RESTAURATION AMBULANTE'
 ).split(' '));
 
 /** In tiny letters at the bottom of their signs: "OTTANA", "OFTAWA" */
@@ -438,7 +445,7 @@ const SHORT_DAYS = LANGUAGES.map(language => ({ language, names: DAYS[language].
 
 /** "MON-FRT", "CUN-VEN" or "MONKFRE": one of the two is certain, and tells the language of the other */
 function readBlurredDays(reading: Reading): void {
-  const found: number[][] = [];
+  const found: { days: number[]; language: Language }[] = [];
   /** The last day where only the first one was certain */
   const ends: { language: Language; day: number }[] = [];
   const use = (first: string, last: string): string | null => {
@@ -449,7 +456,7 @@ function readBlurredDays(reading: Reading): void {
       };
       if ((names.includes(first) || names.includes(last)) && at(first) >= 0 && at(last) >= 0) {
         const days = daysBetween(at(first), at(last));
-        found.push(days);
+        found.push({ days, language });
         if (!names.includes(last)) ends.push({ language, day: at(last) });
         return reading.mark({ type: 'days', days, language });
       }
@@ -470,7 +477,18 @@ function readBlurredDays(reading: Reading): void {
   if (found.length === 0) return;
   // The other language says the same, so both were read right
   const written = [...reading.text.matchAll(new RegExp(`\\b(${DAY})${TO}(${DAY})`, 'g'))].map(([, first, last]) => daysBetween(dayOf(first), dayOf(last)));
-  const all = [...found, ...written].map(String);
+  // Next to "LUNEN", "WON-FE" can only be MON-FRI: no other day starts with an F
+  for (const { days, language } of [...found]) {
+    const other = SHORT_DAYS.find(names => names.language !== language)!;
+    const [start, end] = [other.names[days[0]], other.names[days[days.length - 1]]];
+    if (other.names.filter(name => name[0] === end[0]).length > 1) continue;
+    reading.take(new RegExp(`\\b([A-Z]{3})\\s?-\\s?${end[0]}[A-Z]{1,3}\\b`, 'g'), ([, first]) => {
+      if (!almostSame(first, start)) return null;
+      found.push({ days, language: other.language });
+      return ' ';
+    });
+  }
+  const all = [...found.map(({ days }) => days), ...written].map(String);
   // Of "MON-FEI" and "DOVEN", one tells how it starts and both how it ends
   const isEnd = ({ language, day }: typeof ends[number]) => SHORT_DAYS.some(other => (
     other.language !== language && new RegExp(`\\b[A-Z]{1,4}${other.names[day]}\\b`).test(reading.text)
@@ -620,6 +638,9 @@ function buildTimes(reading: Reading): SignTimes[] {
     .filter(({ days, hours }) => days.length > 0 && (days.length < 7 || hours.length > 0));
 }
 
+/** True for a sign that keeps one entrance clear. It says nothing about the street next to it. */
+export const isForEntrance = (text: string) => normaliseSign(text).search(KEEP_CLEAR) >= 0;
+
 /** One plate. For everything on a post, see post.ts. */
 export function parsePlate(text: string): ParsedPlate {
   const reading = new Reading(fixMonth(` ${normaliseSign(text)} `));
@@ -683,7 +704,7 @@ export function parsePlate(text: string): ParsedPlate {
   const extra = words.replace(OTHER_NUMBERS, ' ');
   // "- 920" is the end of "8:00 - 9:00"
   if (times.length === 0 && /(?:^|[^\d\s])\s*-\s?\d{1,4}(?!\d)/.test(words)) reading.doubts.add('hours');
-  if ((times.length > 0 || paid || letter ? /\d/ : /\d\s?-|-\s?\d/).test(extra)) reading.doubts.add('hours');
+  if ((times.length > 0 || paid || letter || reading.limit !== null ? /\d/ : /\d\s?-|-\s?\d/).test(extra)) reading.doubts.add('hours');
   // "3 PM - 5 3M" was no distance, and "3 30" was a time
   if (new RegExp(`${MARK}\\s*\\d\\s?M\\b`).test(reading.text) || (reading.limit === null && /(?:^|[^\d:.])\d{1,2}[ :.](?:00|15|30|45)(?!\d)/.test(extra))) reading.doubts.add('hours');
   // "7H" where nobody may park is no time limit, but what's left of "7H-9H"

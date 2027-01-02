@@ -1,5 +1,5 @@
 import { encodeSign, SignAction } from '../src/services/signs/plate';
-import { correctScan, isUnread, newPlate, rulesHere, ruleOf, ScannedPlate, scanPlates } from '../src/services/signs/scan';
+import { correctScan, isUnread, newPlate, ruleOf, ScannedPlate, scanPlates, sidesOf } from '../src/services/signs/scan';
 import type { Province } from '../src/services/signs/catalogue';
 import { USUAL, usualSigns } from '../src/services/signs/usual';
 
@@ -22,9 +22,9 @@ describe('the usual signs', () => {
 
   it('give an answer with one tap', () => {
     const plate = picked('parking');
-    expect(rulesHere([plate])).toBeNull();
+    expect(sidesOf([plate])).toBeNull();
     expect(codes(plate, 'ON')).toEqual(['P60|12345:420-1140|||', 'P120|12345:420-1140|||', 'P180|12345:420-1140|||', 'P30|12345:420-1140|||', 'P||||']);
-    for (const sign of usualSigns(plate, 'QC')) expect(rulesHere([sign])).toHaveLength(1);
+    for (const sign of usualSigns(plate, 'QC')) expect(sidesOf([sign])).toHaveLength(1);
   });
 
   it('keep whom a space is reserved for', () => {

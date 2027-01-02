@@ -529,7 +529,7 @@
     "tip": {
       "close": "Approchez-vous, pour que le panneau occupe presque toute la photo.",
       "all": "Prenez tous les panneaux du poteau.",
-      "arrow": "Regardez les flèches : un panneau ne vaut que du côté indiqué par sa flèche."
+      "arrow": "Placez-vous face au panneau : nous lisons aussi ses flèches."
     },
     "takePhoto": "Prendre une photo",
     "choosePhoto": "Choisir une photo",
@@ -575,10 +575,32 @@
     "right": "C’est exact",
     "correct": "Corriger",
     "official": "Panneau officiel %{code} : %{name}",
+    "entrance": "Un panneau privé : il garde cet accès libre. Il ne dit rien du reste de la rue.",
     "officialSheet": "Voir",
-    "here": "Vaut pour ma place",
-    "hereHint": "Désactivez les panneaux dont la flèche pointe ailleurs que vers votre voiture.",
-    "noneHere": "Aucun panneau ne vaut ici : ce sont les règles habituelles de la ville.",
+    "whichWay": "Où pointe la flèche?",
+    "whichWayDetail": "Les panneaux ici pointent dans des sens différents. Choisissez la flèche du panneau marqué ci-dessous, et nous vous dirons si vous pouvez stationner.",
+    "arrow": {
+      "left": "Flèche vers la gauche",
+      "right": "Flèche vers la droite",
+      "both": "Vaut des deux côtés",
+      "unknown": "Où pointe sa flèche? Touchez celle du milieu s’il n’y en a pas.",
+      "first": "Choisissez d’abord plus haut où pointe la flèche.",
+      "pick": {
+        "left": "Gauche",
+        "right": "Droite",
+        "both": "Des deux côtés ou sans flèche"
+      }
+    },
+    "side": {
+      "left": "À gauche du panneau",
+      "right": "À droite du panneau",
+      "none": "Aucun panneau ici ne vaut de ce côté. Cherchez le prochain.",
+      "hint": "Gauche et droite quand vous êtes face aux panneaux."
+    },
+    "park": {
+      "left": "Stationner à gauche du panneau",
+      "right": "Stationner à droite du panneau"
+    },
     "noCity": "Nous ne savons pas dans quelle ville vous êtes : ses propres limites et interdictions hivernales ne sont pas incluses.",
     "addPlate": "Ajouter un panneau",
     "photoPrivacy": "La photo reste sur votre téléphone, sauf si vous ajoutez le panneau à la carte. Le panneau a toujours priorité sur notre lecture.",
@@ -615,12 +637,6 @@
       "west": "ouest",
       "otherSide": "Autre côté",
       "usedTap": "Nous n’avons pas pu obtenir votre position : c’est la rue que vous avez touchée.",
-      "arrow": "Où pointe la flèche, vue face au panneau?",
-      "arrows": {
-        "left": "À gauche",
-        "right": "À droite",
-        "both": "Des deux côtés ou sans flèche"
-      },
       "send": "Ajouter à la carte",
       "failed": "Le panneau n’a pas été envoyé. Vérifiez votre connexion et réessayez.",
       "privacy": "La photo et votre position sont conservées en privé pour vérifier le panneau. Votre nom n’est jamais affiché.",
