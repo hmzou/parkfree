@@ -1,5 +1,5 @@
 import type { SignArrow } from './arrow';
-import { badLightMask, Blob, blobsOf, BLUE, GREEN, plainMask, RED, SignColor } from './mask';
+import { badLightMask, Blob, blobsOf, BLUE, GREEN, Light, lightIn, lightOf, plainMask, RED, SignColor } from './mask';
 import type { SignAction } from './plate';
 import { circleShare, Plane, planeOf, pointOn, ringShare, turnedBy, Vector } from './ring';
 
@@ -40,6 +40,8 @@ export interface SignSymbol extends Box {
   veil?: number;
   /** Which way the arrows on its plate point, if any were seen */
   arrow?: SignArrow;
+  /** The next sign starts right below the ring, so there's no room for words */
+  bare?: boolean;
 }
 
 /** Pixels on the picture's long side: enough for a sign across the street */
@@ -292,16 +294,48 @@ export function isSame(a: Box, b: Box): boolean {
   return Math.abs(a.x + a.width / 2 - b.x - b.width / 2) < b.width / 2 && Math.abs(a.y + a.height / 2 - b.y - b.height / 2) < b.height / 2;
 }
 
-export function findSymbols(picture: SignPicture): SignSymbol[] {
+/** A ring on the picture, in pixels */
+export interface Known { x: number; y: number; radius: number }
+
+/**
+ * A red ring right above or below a known one, as large as that, is a sign too, even when it's too blurred to tell which.
+ * Stop signs are red all over, and around red words there are more of them.
+ */
+function unclearRing({ left, right, top, bottom }: Blob, mask: Uint8Array, { width, height }: SignPicture, { x, radius }: Known): Candidate | null {
+  const [w, h] = [right - left + 1, bottom - top + 1];
+  const center = { x: (left + right) / 2, y: (top + bottom) / 2 };
+  if (Math.min(w, h) < radius * 1.3 || Math.max(w, h) > radius * 2.7 || Math.abs(center.x - x) > radius * 0.7) return null;
+  const isRed = (u: number, v: number) => {
+    const [i, j] = [Math.round(center.x + (u * w) / 2), Math.round(center.y + (v * h) / 2)];
+    return i >= 0 && j >= 0 && i < width && j < height && mask[j * width + i] === RED;
+  };
+  let [inside, red] = [0, 0];
+  for (let v = -INNER; v <= INNER; v += 0.12) {
+    for (let u = -INNER; u <= INNER; u += 0.12) {
+      if (u * u + v * v > INNER * INNER) continue;
+      inside++;
+      if (isRed(u, v)) red++;
+    }
+  }
+  if (ringShare(isRed) < 0.75 || red / inside > 0.75 || circleShare(isRed, 1.3) > 0.15) return null;
+  return {
+    color: 'red', action: null, pixels: Math.min(w, h), score: 0,
+    x: left / width, y: top / height, width: w / width, height: h / height,
+    plane: { x: center.x / width, y: center.y / height, across: [w / 2 / width, 0], down: [0, h / 2 / height] },
+  };
+}
+
+/** With a `known` ring, looks for others on its post. They hang in the same light. */
+export function findSymbols(picture: SignPicture, known?: Known): SignSymbol[] {
   const { width, height } = picture;
   const smallest = Math.max(12, MIN_SIZE * Math.max(width, height));
   const found: Candidate[] = [];
-  const search = (mask: Uint8Array, colors: SignColor[], faint = false) => {
+  const search = (mask: Uint8Array, colors: SignColor[], faint = false, needsLetter = faint) => {
     for (const color of colors) {
       for (const blob of blobsOf(mask, width, height, color, smallest, faint ? 3 : 2)) {
         const next = color === BLUE ? squareIn(blob, mask, picture) : symbolIn(blob, color, mask, picture, faint);
         // Bricks are as red as a faint ring and lawns as green, so there it takes a letter inside
-        if (!next || (faint && !next.action)) continue;
+        if (!next || (needsLetter && !next.action)) continue;
         const at = found.findIndex(other => isSame(next, other));
         if (at < 0) found.push(next);
         else if (next.score > found[at].score && !(faint && found[at].action)) found[at] = next;
@@ -310,10 +344,23 @@ export function findSymbols(picture: SignPicture): SignSymbol[] {
   };
   search(plainMask(picture), [RED, GREEN, BLUE]);
   // Street lamps and dusk change colours too much for that
-  const { mask, faint } = badLightMask(picture);
-  search(mask, [RED, GREEN]);
-  // Behind a windshield there is hardly any colour left
-  search(faint, [RED, GREEN], true);
+  const searchIn = (light: Light, needsLetter = false) => {
+    const { mask, faint } = badLightMask(picture, light);
+    search(mask, [RED, GREEN], false, needsLetter);
+    // Behind a windshield there is hardly any colour left
+    search(faint, [RED, GREEN], true);
+    return faint;
+  };
+  searchIn(lightOf(picture));
+  // Next to itself, the middle of a stop sign isn't red: that makes a ring of it
+  if (known || !found.some(({ action }) => action)) searchIn(lightOf(picture, 0), true);
+  if (known) {
+    const red = searchIn(lightIn(picture, known.x, known.y, known.radius * INNER));
+    for (const blob of blobsOf(red, width, height, RED, known.radius)) {
+      const ring = unclearRing(blob, red, picture, known);
+      if (ring && !found.some(other => isSame(ring, other) || isSame(other, ring))) found.push(ring);
+    }
+  }
   return found
     .sort((a, b) => a.y - b.y || a.x - b.x)
     .map(({ score, ...symbol }) => symbol);

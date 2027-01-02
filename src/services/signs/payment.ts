@@ -39,11 +39,12 @@ export function greenPlate(picture: SignPicture, center: number, unit: number): 
     return Math.min(wide, tall) > unit * 0.7 && Math.max(wide, tall) < unit * 1.6 && blob.top > top && (blob.top + blob.bottom) / 2 < bottom + unit * 0.3;
   });
   if (disc) return { top, bottom, pays: true };
-  // Leaves and lawns are green too, but not as even as paint
-  let [n, sum, squares] = [0, 0, 0];
+  // Leaves and lawns are green too, but not as even as paint, and behind the post instead of in front of it
+  let [n, sum, squares, before] = [0, 0, 0, 0];
   for (let y = top; y <= bottom; y++) {
     for (let x = left; x <= right; x++) {
       if (mask[y * width + x] !== GREEN) continue;
+      if (Math.abs(x - center) < unit * 0.25) before++;
       const i = (y * width + x) * 3;
       const light = rgb[i] * 0.3 + rgb[i + 1] * 0.59 + rgb[i + 2] * 0.11;
       n++;
@@ -52,5 +53,5 @@ export function greenPlate(picture: SignPicture, center: number, unit: number): 
     }
   }
   const spread = Math.sqrt(Math.max(0, squares / n - (sum / n) ** 2)) / (sum / n);
-  return spread < 0.16 ? { top, bottom, pays: false } : null;
+  return spread < 0.16 && before > (bottom - top) * unit * 0.5 * 0.4 ? { top, bottom, pays: false } : null;
 }

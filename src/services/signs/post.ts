@@ -96,6 +96,8 @@ interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[]
 
 /** The words under a ring this wide, in pixels, came out right on photos of real signs, made smaller step by step. */
 const READABLE = 60;
+/** The same for the symbol alone, when there's no room for words */
+const CLEAR_RING = 36;
 
 const isEmpty = (plate: ParsedPlate) => (
   plate.times.length === 0 && plate.limit === null && !plate.season && plate.except.length === 0 && plate.doubts.length === 0 && !plate.always
@@ -168,7 +170,7 @@ function finish({ symbol, reserved, lines, unsure = [], arrow }: Draft, picked: 
   const others = plate.except.filter(group => group !== 'permit' && group !== 'other' && group !== reserved);
   const doubts = new Set([...plate.doubts, ...unsure]);
   // Parking signs always say how long, when or for whom, and small letters can't be read from afar
-  if (isEmpty(plate) && (action === 'parking' || (symbol?.pixels ?? READABLE) < READABLE)) doubts.add('words');
+  if (isEmpty(plate) && (action === 'parking' || (symbol?.pixels ?? READABLE) < (symbol?.bare ? CLEAR_RING : READABLE))) doubts.add('words');
   // "7H" where nobody may park is no time limit, but what's left of "7H-9H"
   if (action && action !== 'parking' && plate.limit !== null && plate.except.length === 0) doubts.add('hours');
   // A time limit that names its days names its hours too: "2 H / MON-FRI" has lost them

@@ -37,8 +37,20 @@ const AROUND = 2;
 /** Share of a patch that may be brighter than its white: the glint of a bolt */
 const GLINT = 0.1;
 
-/** What white looks like in each patch of the picture. */
-function whiteOf({ width, height, rgb }: SignPicture): { columns: number; white: Uint8Array } {
+/** What white looks like on a picture, patch by patch */
+export interface Light {
+  /** How many patches there are side by side, and how wide and high each is */
+  columns: number;
+  side: number;
+  /** Red, green and blue for each patch, row by row */
+  white: Uint8Array;
+}
+
+/**
+ * White is the brightest there is in this many patches around each one. With none around, it's only what's right there:
+ * that suits a small sign in the blue shade beside a sunny wall, whose white isn't the sign's.
+ */
+export function lightOf({ width, height, rgb }: SignPicture, around: 0 | typeof AROUND = AROUND): Light {
   const columns = Math.ceil(width / PATCH);
   const rows = Math.ceil(height / PATCH);
   const own = new Uint8Array(columns * rows * 3);
@@ -77,15 +89,29 @@ function whiteOf({ width, height, rgb }: SignPicture): { columns: number; white:
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
       let best = row * columns + column;
-      for (let y = Math.max(0, row - AROUND); y <= Math.min(rows - 1, row + AROUND); y++) {
-        for (let x = Math.max(0, column - AROUND); x <= Math.min(columns - 1, column + AROUND); x++) {
+      for (let y = Math.max(0, row - around); y <= Math.min(rows - 1, row + around); y++) {
+        for (let x = Math.max(0, column - around); x <= Math.min(columns - 1, column + around); x++) {
           if (least[y * columns + x] > least[best]) best = y * columns + x;
         }
       }
       white.set(own.subarray(best * 3, best * 3 + 3), (row * columns + column) * 3);
     }
   }
-  return { columns, white };
+  return { columns, side: PATCH, white };
+}
+
+/** The same for a whole picture, going by the plate inside a ring. Its middle and radius are in pixels. */
+export function lightIn({ width, height, rgb }: SignPicture, x: number, y: number, radius: number): Light {
+  const pixels: number[] = [];
+  for (let j = Math.max(0, Math.ceil(y - radius)); j <= Math.min(height - 1, y + radius); j++) {
+    for (let i = Math.max(0, Math.ceil(x - radius)); i <= Math.min(width - 1, x + radius); i++) {
+      if (Math.hypot(i - x, j - y) <= radius) pixels.push((j * width + i) * 3);
+    }
+  }
+  const least = (i: number) => Math.min(rgb[i], rgb[i + 1], rgb[i + 2]);
+  // More than a fifth of a ring's inside is the plate itself. The very brightest may be the glint of a bolt
+  const plate = pixels.sort((a, b) => least(b) - least(a)).slice(Math.floor(pixels.length * 0.03), Math.ceil(pixels.length * 0.2));
+  return { columns: 1, side: Infinity, white: Uint8Array.from([0, 1, 2], c => plate.reduce((sum, i) => sum + rgb[i + c], 0) / Math.max(1, plate.length)) };
 }
 
 /** How much redder or greener than the plate a ring is at least, behind a windshield or on a sign the sun has bleached */
@@ -96,15 +122,14 @@ const FAINT = 0.045;
  * red ring brown and a white plate yellow, but the ring is still redder than the plate.
  * `faint` holds everything that is redder or greener at all: bricks and lawns too, so it takes more than a ring there.
  */
-export function badLightMask(picture: SignPicture): { mask: Uint8Array; faint: Uint8Array } {
+export function badLightMask(picture: SignPicture, { columns, side, white }: Light = lightOf(picture)): { mask: Uint8Array; faint: Uint8Array } {
   const { width, height, rgb } = picture;
-  const { columns, white } = whiteOf(picture);
   const mask = new Uint8Array(width * height);
   const faint = new Uint8Array(width * height);
   const down = width * 3;
   for (let y = 1; y < height - 1; y++) {
     for (let x = 1; x < width - 1; x++) {
-      const at = (Math.floor(y / PATCH) * columns + Math.floor(x / PATCH)) * 3;
+      const at = (Math.floor(y / side) * columns + Math.floor(x / side)) * 3;
       if (white[at] < 24 || white[at + 1] < 24 || white[at + 2] < 12) continue;
       const i = (y * width + x) * 3;
       // Grain in a dark photo evens out over the pixels around
