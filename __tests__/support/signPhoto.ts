@@ -46,8 +46,13 @@ export interface Drawing extends Symbol {
   y: number;
 }
 
-/** Signs on a grey street. `light` darkens and tints the photo, `squeeze` is seen from the side. */
-export function photo(drawings: Drawing[], { light = [1, 1, 1] as Color, squeeze = 1 } = {}): SignPicture {
+/** What a windshield adds to every colour: the sky it reflects */
+const HAZE: Color = [176, 184, 190];
+/** A colour seen through glass. `haze` is the share of it that's reflection. */
+export const through = (haze: number, color: Color): Color => [0, 1, 2].map(i => color[i] * (1 - haze) + HAZE[i] * haze) as Color;
+
+/** Signs on a grey street. `light` darkens and tints the photo, `squeeze` is seen from the side, `haze` through a windshield. */
+export function photo(drawings: Drawing[], { light = [1, 1, 1] as Color, squeeze = 1, haze = 0 } = {}): SignPicture {
   const [width, height] = [240, 320];
   const rgb = new Uint8Array(width * height * 3);
   for (let y = 0; y < height; y++) {
@@ -58,7 +63,7 @@ export function photo(drawings: Drawing[], { light = [1, 1, 1] as Color, squeeze
         if (Math.abs(u) < 1.3 && Math.abs(v) < 1.3) color = WHITE;
         color = colorOf(drawing, u, v) ?? color;
       }
-      color.forEach((value, i) => { rgb[(y * width + x) * 3 + i] = value * light[i]; });
+      through(haze, [color[0] * light[0], color[1] * light[1], color[2] * light[2]]).forEach((value, i) => { rgb[(y * width + x) * 3 + i] = value; });
     }
   }
   return { width, height, rgb };

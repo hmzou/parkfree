@@ -61,11 +61,15 @@ function lightness({ width, height, rgb }: SignPicture, wide: number): { light: 
   return { light, tall };
 }
 
+/** A veil this thin is left alone: black paint is never quite black. */
+export const CLEAR_VIEW = 0.3;
+
 /**
  * Evens out the light on a close-up, made this wide. Dark shapes less than
- * `stroke` pixels thick count as print.
+ * `stroke` pixels thick count as print. `veil` is how light black is on this
+ * photo (SignSymbol): behind a windshield the print is made as dark as it is outside.
  */
-export function flatten(picture: SignPicture, width: number, stroke: number): Print {
+export function flatten(picture: SignPicture, width: number, stroke: number, veil = 0): Print {
   const { light, tall: height } = lightness(picture, width);
   // Specks of a dark photo are no white
   const calm = light.slice();
@@ -80,8 +84,85 @@ export function flatten(picture: SignPicture, width: number, stroke: number): Pr
   const reach = Math.max(1, Math.round(stroke / 2));
   const plate = spread(spread(calm, width, height, reach, 1), width, height, reach, -1);
   const grey = new Uint8Array(light.length);
-  for (let i = 0; i < grey.length; i++) grey[i] = Math.max(0, Math.min(255, Math.round((light[i] / Math.max(1, plate[i])) * 268)));
+  const lift = (1 - CLEAR_VIEW) / (1 - Math.min(0.7, Math.max(CLEAR_VIEW, veil)));
+  for (let i = 0; i < grey.length; i++) {
+    const ink = 1 - light[i] / Math.max(1, plate[i]);
+    grey[i] = Math.max(0, Math.min(255, Math.round((1 - ink * lift) * 268)));
+  }
   return { width, height, grey, plate };
+}
+
+/**
+ * The words right under the hours, which are the days they count on, even when they're no more
+ * than a grey band in the middle of the plate. `hours` are the rows the hours stand on. Null if
+ * it's bare there: the edge of the sign and its bolts are too thin to be words.
+ */
+export function wordsUnder({ width, height, grey }: GreyPicture, center: number, unit: number, hours: [top: number, bottom: number]): [top: number, bottom: number] | null {
+  const inkOf = (y: number, reach: number): number[] => {
+    const [left, right] = [Math.max(0, Math.round(center - unit * reach)), Math.min(width - 1, Math.round(center + unit * reach))];
+    return Array.from(grey.subarray(y * width + left, y * width + right + 1), value => Math.max(0, 235 - value));
+  };
+  const rows = (top: number, bottom: number) => Array.from({ length: Math.max(0, Math.min(height - 1, Math.round(bottom)) - Math.round(top) + 1) }, (_, i) => Math.round(top) + i);
+  const darkest = rows(...hours).flatMap(y => inkOf(y, 1)).sort((a, b) => b - a);
+  const dark = darkest[Math.floor(darkest.length * 0.05)];
+  let from = -1;
+  for (const y of rows(hours[1] + unit * 0.03, hours[1] + unit * 1.7)) {
+    const ink = inkOf(y, 0.35);
+    if (ink.reduce((sum, value) => sum + value, 0) / ink.length > dark * 0.12) {
+      if (from < 0) from = y;
+      continue;
+    }
+    if (from >= 0 && y - from > unit * 0.16) return [from, y - 1];
+    from = -1;
+    if (y > hours[1] + unit * 0.75) break;
+  }
+  return null;
+}
+
+/**
+ * Two hours with a dash between them, however blurred: ink to both sides, and a small flat mark
+ * halfway. Arrows stand at the sides too, but with nothing or a round bolt in between.
+ */
+export function blurredHours({ width, height, grey }: GreyPicture, center: number, unit: number): [top: number, bottom: number][] {
+  const inkAt = (x: number, y: number) => {
+    let sum = 0;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) sum += grey[(y + j) * width + x + i];
+    return Math.max(0, 232 - sum / 25);
+  };
+  const columns = (from: number, to: number) => {
+    const [left, right] = [Math.max(2, Math.round(center + unit * from)), Math.min(width - 3, Math.round(center + unit * to))];
+    return Array.from({ length: Math.max(0, right - left + 1) }, (_, i) => left + i);
+  };
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / Math.max(1, values.length);
+  const [onLeft, onRight, between] = [columns(-1.15, -0.25), columns(0.25, 1.15), columns(-0.25, 0.25)];
+  const sides = Array.from({ length: height }, (_, y) => (y < 2 || y > height - 3 ? 0 : Math.min(mean(onLeft.map(x => inkAt(x, y))), mean(onRight.map(x => inkAt(x, y))))));
+  const found: [number, number][] = [];
+  const close = (top: number, bottom: number) => {
+    const tall = bottom - top + 1;
+    if (tall < unit * 0.36 || tall > unit * 0.8) return;
+    const lines = Array.from({ length: tall }, (_, i) => mean(between.map(x => inkAt(x, top + i))));
+    const darkest = Math.max(...lines);
+    const middle = lines.indexOf(darkest);
+    if (middle < tall * 0.3 || middle > tall * 0.7) return;
+    let [from, to] = [middle, middle];
+    while (from > 0 && lines[from - 1] > darkest * 0.5) from--;
+    while (to < tall - 1 && lines[to + 1] > darkest * 0.5) to++;
+    const across = between.map(x => inkAt(x, top + middle));
+    const inked = across.filter(ink => ink > Math.max(...across) * 0.5).length;
+    const clear = mean(lines.filter((_, i) => i < from - 2 || i > to + 2));
+    if (darkest > 8 && clear < darkest * 0.3 && to - from + 1 < tall * 0.36 && inked > unit * 0.13 && inked < unit * 0.42 && inked > (to - from + 1) * 1.3) found.push([top, bottom]);
+  };
+  const most = Math.max(...sides);
+  let from = -1;
+  for (let y = 0; y < height; y++) {
+    if (sides[y] > Math.max(5, most * 0.09)) {
+      if (from < 0) from = y;
+    } else if (from >= 0) {
+      close(from, y - 1);
+      from = -1;
+    }
+  }
+  return found;
 }
 
 /**
@@ -119,28 +200,42 @@ export function printRows({ width, height, grey, plate }: Print, center: number,
     if (thick < 0.28 || inMiddle.filter(share => share > 0.12).length < inMiddle.length * 0.5) return false;
     const fullest = Math.max(...full);
     let strokes = 0;
-    let isStroke = false;
+    let wide = 0;
     for (const share of full) {
-      if (!isStroke && share > fullest * 0.6) strokes++;
-      isStroke = share > fullest * (isStroke ? 0.4 : 0.6);
+      if (wide === 0 && share > fullest * 0.6) strokes++;
+      wide = share > fullest * (wide > 0 ? 0.4 : 0.6) ? wide + 1 : 0;
+      // Dark to both sides of the post: the gap between two plates
+      if (wide > unit * 0.55) return false;
     }
     return strokes >= 2;
   };
   const rows: [number, number][] = [];
+  const totals = new Float32Array(height);
+  const isLine = (tall: number) => tall >= unit * 0.18 && tall <= unit * 0.62;
   let from = -1;
-  const close = (y: number) => {
-    const tall = y - from;
-    if (from >= 0 && tall >= unit * 0.18 && tall <= unit * 0.62 && isPrint(from, y - 1)) rows.push([from, y - 1]);
-    from = -1;
+  const close = (top: number, end: number) => {
+    const tall = end - top;
+    if (isLine(tall)) {
+      if (isPrint(top, end - 1)) rows.push([top, end - 1]);
+      return;
+    }
+    if (tall < unit * 0.62 || tall > unit * 1.1) return;
+    // "MON-FRI" over "LUN-VEN", run together on a blurred photo: there's less ink between them
+    let middle = top + Math.round(tall * 0.3);
+    for (let y = middle; y < top + tall * 0.7; y++) if (totals[y] < totals[middle]) middle = y;
+    const fullest = (a: number, b: number) => Math.max(...totals.subarray(a, b));
+    if (totals[middle] < 0.6 * Math.min(fullest(top, middle), fullest(middle, end))) [[top, middle], [middle, end]].forEach(([a, b]) => { if (isLine(b - a) && isPrint(a, b - 1)) rows.push([a, b - 1]); });
   };
   for (let y = 1; y < height - 1; y++) {
     const light = lightOf(y);
     if (light < reference * 0.66 || light > reference * 1.5) break;
-    let total = 0;
-    for (let x = left; x <= right; x++) total += inkAt(x, y);
-    if (total / (right - left + 1) > 7) {
+    for (let x = left; x <= right; x++) totals[y] += inkAt(x, y);
+    if (totals[y] / (right - left + 1) > 7) {
       if (from < 0) from = y;
-    } else close(y);
+    } else if (from >= 0) {
+      close(from, y);
+      from = -1;
+    }
   }
   return rows;
 }

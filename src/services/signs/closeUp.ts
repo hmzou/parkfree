@@ -1,7 +1,7 @@
-import { flatten, GreyPicture, printRows } from './ink';
+import { blurredHours, CLEAR_VIEW, flatten, GreyPicture, printRows, wordsUnder } from './ink';
 import { normaliseSign, parsePlate, ParsedPlate } from './parse';
 import { completePlates, inFront, parsePost, SignLine, startsLoadingZone } from './post';
-import { hoursFrom, onOneLine, raisedRows } from './raised';
+import { hoursFrom, onOneLine, RaisedClock, raisedRows } from './raised';
 import { Plane, pointOn, turnedBy } from './ring';
 import { Area, boxFrom, boxOn, lineFrom, lineOn, moved, Part, partOf, PhotoLine, placeOn, planeFrom, sheetOfWords, slopeOn } from './sheet';
 import { Box, CLOSE_UP_SIZE, findSymbols, isSame, PICTURE_SIZE, SignPicture, SignSymbol } from './symbol';
@@ -171,6 +171,8 @@ function agreed({ texts, ...box }: Row): SignLine | null {
   // An arrow or a screw, seen as a letter only once
   if (!best[0].meaning && best.length === 1 && readings.length === 1 && texts.length > 1 && !/[A-Z]{3}|\d|^NO$/.test(normaliseSign(best[0].text).trim())) return null;
   const line: SignLine = { ...box, text: best[0].text };
+  // Seen by more than one look, but by none the right way up
+  if (line.text === '?') line.unsure = 'words';
   if (next?.[0].meaning && next.length >= best.length) {
     const [a, b] = [best[0].plate, next[0].plate];
     const differ = (of: (plate: ParsedPlate) => unknown) => JSON.stringify(of(a)) !== JSON.stringify(of(b));
@@ -180,7 +182,33 @@ function agreed({ texts, ...box }: Row): SignLine | null {
   return line;
 }
 
-const agreement = (looks: SignLine[][]): SignLine[] => rowsOf(looks).flatMap(row => agreed(row) ?? []);
+/** Days and no hours, however blurred */
+function namesDays(text: string): boolean {
+  const { times, doubts } = parsePlate(text);
+  return times.every(({ hours }) => hours.length === 0) && (times.length > 0 || doubts.includes('days'));
+}
+
+/** The days are there in English and right below in French. Where looks differ, the readings that say the same in both are right. */
+function inBothLanguages(rows: { row: Row; line: SignLine | null }[]): void {
+  for (const [i, { row, line }] of rows.entries()) {
+    const below = rows[i + 1];
+    if (!line || !below?.line || parsePlate(`${line.text}\n${below.line.text}`).doubts.every(doubt => doubt !== 'days')) continue;
+    const daysIn = ({ texts }: Row) => texts.flatMap(text => (text && namesDays(text) ? [text] : []));
+    const same = daysIn(row).flatMap(a => daysIn(below.row).flatMap(b => {
+      const { times, doubts, unread } = parsePlate(`${a}\n${b}`);
+      return times.length === 1 && times[0].hours.length === 0 && doubts.length === 0 ? [{ a, b, days: String(times[0].days), unread: unread.length }] : [];
+    }));
+    if (new Set(same.map(({ days }) => days)).size !== 1) continue;
+    const [best] = same.sort((a, b) => a.unread - b.unread);
+    [[line, best.a], [below.line, best.b]].forEach(([to, text]) => Object.assign(to, { text, unsure: undefined }));
+  }
+}
+
+function agreement(looks: SignLine[][]): SignLine[] {
+  const rows = rowsOf(looks).map(row => ({ row, line: agreed(row) }));
+  inBothLanguages(rows);
+  return rows.flatMap(({ line }) => line ?? []);
+}
 
 /** Both looks read the same on every row, and nothing is left to wonder about. */
 function isSettled(looks: SignLine[][], symbol: SignSymbol | null): boolean {
@@ -197,6 +225,14 @@ function isSettled(looks: SignLine[][], symbol: SignSymbol | null): boolean {
 function isLimit(text: string): boolean {
   const { limit, times, doubts } = parsePlate(text);
   return limit !== null && times.length === 0 && doubts.length === 0;
+}
+
+/** Whether this line stands where the days are and has something to say there, if only that it's unclear */
+function saysDays({ text, ...box }: SignLine, days: Box): boolean {
+  if (box.y > days.y + days.height || days.y > box.y + box.height) return false;
+  const plate = parsePlate(text);
+  const words = normaliseSign(text).match(/[A-Z]{3,}/g) ?? [];
+  return speaks(plate) || plate.doubts.length > 0 || (words.length > 0 && plate.unread.length === 0);
 }
 
 /** How far these lines run downhill on a sheet. A ring shows which way is up: words that run far from level under it are none. */
@@ -218,8 +254,14 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
   };
   const near = await look(sheet, CLOSE);
   const { long } = near;
-  const straight = turnedBy(sheet, slopeOf(sheet, long, symbol !== null));
-  const print = await readPrint(eyes, straight, area, symbol !== null);
+  let straight = turnedBy(sheet, slopeOf(sheet, long, symbol !== null));
+  let print = await readPrint(eyes, straight, area, symbol);
+  if (symbol && print.raised.some(({ text }) => text === null)) {
+    // The ring may know better what's level than a line that was read across two rows
+    const asRing = await readPrint(eyes, sheet, area, symbol);
+    const hours = ({ raised }: Below) => raised.filter(({ text }) => text !== null).length;
+    if (hours(asRing) > hours(print)) [straight, print] = [sheet, asRing];
+  }
   const raised = print.raised.map(row => moved(row, straight, sheet));
   const isAt = (row: Box, line: Box) => middle(line).y > row.y - row.height * 0.1 && middle(line).y < row.y + row.height * 1.1;
   const withRaised = (lines: SignLine[]) => [
@@ -227,7 +269,11 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
     ...raised.flatMap(({ text, half: _, ...box }) => (text === null ? [] : [{ ...box, text }])),
   ];
   const looks = [first, near.lines].map(withRaised);
-  if (!isSettled(looks, symbol)) looks.push(withRaised((await look(straight, LESS_CLOSE)).lines));
+  const days = print.days && moved(print.days, straight, sheet);
+  const isDone = () => isSettled(looks, symbol) && (!days || agreement(looks).some(line => saysDays(line, days)));
+  if (!isDone()) looks.push(withRaised((await look(straight, LESS_CLOSE)).lines));
+  // Small print that's pale on the photo is clearer once the light is evened out
+  if (!isDone() && (symbol?.veil ?? 0) > CLEAR_VIEW) looks.push(withRaised(withoutLetter((await print.lines()).map(line => lineOn(sheet, line)))));
   const words = agreement(looks);
   for (const { text, half, ...row } of raised) {
     if (text !== null) continue;
@@ -236,11 +282,18 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
     if (there.length === 0 && !half) words.push({ ...row, text: '?', unsure: 'hours' });
     for (const line of there) if (/\d/.test(line.text) && !isLimit(line.text)) line.unsure = 'hours';
   }
+  // Without the days under them, hours would count every day
+  if (days && !words.some(line => saysDays(line, days))) words.push({ ...days, text: '?', unsure: 'days' });
   if (!symbol) return { words, long };
+  for (const row of print.hours.map(box => moved(box, straight, sheet))) {
+    if (!words.some(line => isAt(row, line))) words.push({ ...row, text: '?', unsure: 'hours' });
+  }
   const own = attached(words, [RING], 2.8, 1.3);
   // Print on the plate that no look could read
   for (const row of print.rows.map(box => moved(box, straight, sheet))) {
-    const isNext = [RING, ...own].some(box => row.y - box.y - box.height < 0.9 && row.y > box.y + box.height * 0.5);
+    // With nothing read at all, the hours in between may be too pale to see
+    const gap = own.length > 0 ? 0.9 : 3;
+    const isNext = [RING, ...own].some(box => row.y - box.y - box.height < gap && row.y > box.y + box.height * 0.5);
     if (isNext && !own.some(line => middle(row).y > line.y - 0.1 && middle(row).y < line.y + line.height + 0.1)) own.push({ ...row, text: '?', unsure: 'words' });
   }
   return { words: own, long };
@@ -261,29 +314,52 @@ interface Below {
   raised: RaisedRow[];
   /** Every line of print, read or not */
   rows: Box[];
+  /** Two hours with a dash between them, even when they're no more than blurred shapes */
+  hours: Box[];
+  /** Where the days stand under the last hours, read or not */
+  days: Box | null;
+  /** What the text reader makes of all of it, where it stands on the photo */
+  lines(): Promise<PhotoLine[]>;
 }
 
-async function readPrint(eyes: Eyes, sheet: Plane, area: Area, hasRing: boolean): Promise<Below> {
+const NO_PRINT: Below = { raised: [], rows: [], hours: [], days: null, lines: async () => [] };
+
+async function readPrint(eyes: Eyes, sheet: Plane, area: Area, symbol: SignSymbol | null): Promise<Below> {
+  const hasRing = symbol !== null;
   const strip = hasRing ? { ...area, top: Math.max(area.top, 0.95), bottom: Math.min(area.bottom - 0.2, 5.8) } : { ...area, bottom: Math.min(area.bottom, area.top + 9) };
-  if (strip.bottom - strip.top < 0.5) return { raised: [], rows: [] };
-  const picture = await eyes.pixels(longSide(strip, RAISED), partOf(sheet, strip));
-  if (!picture) return { raised: [], rows: [] };
+  if (strip.bottom - strip.top < 0.5) return NO_PRINT;
+  const part = partOf(sheet, strip);
+  const picture = await eyes.pixels(longSide(strip, RAISED), part);
+  if (!picture) return NO_PRINT;
   const wide = Math.round((strip.right - strip.left) * RAISED);
-  const print = flatten(picture, wide, RAISED * 0.3);
+  const print = flatten(picture, wide, RAISED * 0.3, symbol?.veil);
   const radius = RAISED;
-  const raised: RaisedRow[] = [];
-  for (const clocks of raisedRows(print, radius)) {
+  const readRow = async (clocks: RaisedClock[]): Promise<RaisedRow> => {
     const pieces = clocks.flatMap(({ hour, minutes, half }) => [hour, minutes, half]);
     const [left, right] = [Math.min(...pieces.map(piece => piece.left)), Math.max(...pieces.map(piece => piece.right))];
     const [top, bottom] = [Math.min(...pieces.map(piece => piece.top)), Math.max(...pieces.map(piece => piece.bottom))];
     const read = clocks.length === 2 ? await eyes.drawn(onOneLine(print, clocks)) ?? [] : [];
     const words = read.sort((a, b) => a.place[0] - b.place[0]).map(line => line.text).join(' ');
     const text = hoursFrom(normaliseSign(words), print, clocks);
-    raised.push({ text, half: !hasRing && clocks.length < 2, x: strip.left + left / radius, y: strip.top + top / radius, width: (right - left) / radius, height: (bottom - top) / radius });
+    return { text, half: !hasRing && clocks.length < 2, x: strip.left + left / radius, y: strip.top + top / radius, width: (right - left) / radius, height: (bottom - top) / radius };
+  };
+  const raised: RaisedRow[] = [];
+  for (const clocks of raisedRows(print, radius)) raised.push(await readRow(clocks));
+  for (const clocks of raisedRows(print, radius, true).filter(({ length }) => length === 2)) {
+    const row = await readRow(clocks);
+    const at = raised.findIndex(other => Math.abs(middle(other).y - middle(row).y) < other.height / 2);
+    if (row.text !== null && at >= 0 && raised[at].text === null) raised[at] = row;
+    // Where all of the photo is pale, hours too pale to read are still hours
+    else if (at < 0 && (row.text !== null || (symbol?.veil ?? 0) > CLEAR_VIEW)) raised.push(row);
   }
-  const rows = printRows(print, -strip.left * radius, radius)
-    .map(([top, bottom]) => ({ x: -1.1, y: strip.top + top / radius, width: 2.2, height: (bottom - top) / radius }));
-  return { raised, rows };
+  const across = ([top, bottom]: [number, number]): Box => ({ x: -1.1, y: strip.top + top / radius, width: 2.2, height: (bottom - top) / radius });
+  const rows = printRows(print, -strip.left * radius, radius).map(across);
+  const blurred = hasRing ? blurredHours(print, -strip.left * radius, radius).map(across) : [];
+  // Large hours with small minutes are Ottawa's, and those name their days right below
+  const last = raised.filter(({ text }) => text !== null).sort((a, b) => b.y - a.y)[0];
+  const under = last && wordsUnder(print, -strip.left * radius, radius, [(last.y - strip.top) * radius, (last.y + last.height - strip.top) * radius]);
+  const lines = async () => (await eyes.drawn(print) ?? []).map(line => lineFrom(part, line));
+  return { raised, rows, hours: blurred, days: under ? across(under) : null, lines };
 }
 
 /** The symbols on a piece of the photo, where they stand on the photo itself */
@@ -304,7 +380,7 @@ async function closerSymbols(eyes: Eyes, symbol: Ring, area: Area): Promise<Sign
   };
   const near = found.find(isIt);
   return [
-    near ? { ...near, action: near.action ?? symbol.action, plane: near.plane ?? symbol.plane } : symbol,
+    near ? { ...near, action: near.action ?? symbol.action, plane: near.plane ?? symbol.plane, veil: near.veil ?? symbol.veil } : symbol,
     ...found.filter(other => other !== near && other.shows),
   ];
 }

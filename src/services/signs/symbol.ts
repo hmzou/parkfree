@@ -35,6 +35,8 @@ export interface SignSymbol extends Box {
   pixels?: number;
   /** How the sign lies on the photo, in shares of its width and height. Unknown for a blue square. */
   plane?: Plane;
+  /** How light its black is next to its white: near 0 on a clear photo, about half behind a windshield or in fog */
+  veil?: number;
 }
 
 /** Pixels on the picture's long side: enough for a sign across the street */
@@ -161,7 +163,7 @@ function slashAngle(isColor: (u: number, v: number) => boolean, tilt: number): n
 type Candidate = SignSymbol & { score: number };
 
 /** The symbol in a group of red or green pixels, or null for anything that isn't one. */
-function symbolIn(blob: Blob, color: typeof RED | typeof GREEN, mask: Uint8Array, { width, height, rgb }: SignPicture): Candidate | null {
+function symbolIn(blob: Blob, color: typeof RED | typeof GREEN, mask: Uint8Array, { width, height, rgb }: SignPicture, faint: boolean): Candidate | null {
   const isAt = (x: number, y: number) => {
     const [i, j] = [Math.round(x), Math.round(y)];
     return i >= 0 && j >= 0 && i < width && j < height && mask[j * width + i] === color;
@@ -173,6 +175,8 @@ function symbolIn(blob: Blob, color: typeof RED | typeof GREEN, mask: Uint8Array
     plane.x + u * across[0] + v * down[0], plane.y + u * across[1] + v * down[1],
   );
   if (ringShare(isColor) < 0.85) return null;
+  // So many things are a little red or green that a faint ring has to stand out from both sides, but for its slash
+  if (faint && (circleShare(isColor, 1.18) > 0.08 || circleShare(isColor, 0.58) > 0.25)) return null;
   const [w, h] = [2 * Math.hypot(across[0], down[0]), 2 * Math.hypot(across[1], down[1])];
 
   // Grain in a dark photo evens out over a few pixels
@@ -211,8 +215,8 @@ function symbolIn(blob: Blob, color: typeof RED | typeof GREEN, mask: Uint8Array
 
   const slash = SLASH_TILTS.map(tilt => ({ tilt, share: lineShare(isColor, tilt) }))
     .reduce((best, next) => (next.share > best.share ? next : best));
-  // The body of a green car runs from side to side too, but not quite to the ring
-  const hasSlash = slash.share >= (color === RED ? 0.6 : 0.9) && slash.share > lineShare(isColor, slash.tilt - 90) + 0.2;
+  // The body of a green car runs from side to side too, but not quite to the ring. A faint slash gets lost on the black behind it
+  const hasSlash = slash.share >= (color === GREEN ? 0.9 : faint ? 0.35 : 0.6) && slash.share > lineShare(isColor, slash.tilt - 90) + 0.2;
   // A red ring that crosses nothing out, or a crossed-out green one, is another kind of sign
   if (hasSlash !== (color === RED)) return null;
   const angle = slashAngle(isColor, slash.tilt);
@@ -228,12 +232,13 @@ function symbolIn(blob: Blob, color: typeof RED | typeof GREEN, mask: Uint8Array
   const contrast = (white - black) / Math.max(white, 1);
   // On an upright sign the slash runs at 45 degrees
   const turned = angle - Math.PI / 4;
+  const isFlat = contrast < (faint ? 0.15 : 0.25);
   const none: Match = { score: 0, turn: color === RED ? turned : 0 };
   const turns = color === RED ? [turned, turned - 0.1, turned + 0.1] : GREEN_TURNS;
   // A letter on a green awning can look like a narrow P, and "parking allowed" is the wrong thing to guess
   const letters = color === RED ? [letterP, narrowP] : [letterP];
-  const letter = contrast < 0.25 ? none : letters.map(shape => likeness(cells, shape, turns)).reduce((a, b) => (b.score > a.score ? b : a));
-  const block = contrast < 0.25 || color === GREEN ? none : likeness(cells, octagon, turns);
+  const letter = isFlat ? none : letters.map(shape => likeness(cells, shape, turns)).reduce((a, b) => (b.score > a.score ? b : a));
+  const block = isFlat || color === GREEN ? none : likeness(cells, octagon, turns);
 
   let action: SignAction | null = null;
   if (Math.max(letter.score, block.score) >= ENOUGH && Math.abs(letter.score - block.score) >= APART) {
@@ -253,6 +258,7 @@ function symbolIn(blob: Blob, color: typeof RED | typeof GREEN, mask: Uint8Array
     color: color === RED ? 'red' : 'green',
     action,
     ...(shows ? { shows } : {}),
+    ...(action ? { veil: black / Math.max(white, 1) } : {}),
     x: (plane.x - w / 2) / width,
     y: (plane.y - h / 2) / height,
     width: w / width,
@@ -287,20 +293,24 @@ export function findSymbols(picture: SignPicture): SignSymbol[] {
   const { width, height } = picture;
   const smallest = Math.max(12, MIN_SIZE * Math.max(width, height));
   const found: Candidate[] = [];
-  const search = (mask: Uint8Array, colors: SignColor[]) => {
+  const search = (mask: Uint8Array, colors: SignColor[], faint = false) => {
     for (const color of colors) {
-      for (const blob of blobsOf(mask, width, height, color, smallest)) {
-        const next = color === BLUE ? squareIn(blob, mask, picture) : symbolIn(blob, color, mask, picture);
-        if (!next) continue;
+      for (const blob of blobsOf(mask, width, height, color, smallest, faint ? 3 : 2)) {
+        const next = color === BLUE ? squareIn(blob, mask, picture) : symbolIn(blob, color, mask, picture, faint);
+        // Bricks are as red as a faint ring and lawns as green, so there it takes a letter inside
+        if (!next || (faint && !next.action)) continue;
         const at = found.findIndex(other => isSame(next, other));
         if (at < 0) found.push(next);
-        else if (next.score > found[at].score) found[at] = next;
+        else if (next.score > found[at].score && !(faint && found[at].action)) found[at] = next;
       }
     }
   };
   search(plainMask(picture), [RED, GREEN, BLUE]);
   // Street lamps and dusk change colours too much for that
-  search(badLightMask(picture), [RED, GREEN]);
+  const { mask, faint } = badLightMask(picture);
+  search(mask, [RED, GREEN]);
+  // Behind a windshield there is hardly any colour left
+  search(faint, [RED, GREEN], true);
   return found
     .sort((a, b) => a.y - b.y || a.x - b.x)
     .map(({ score, ...symbol }) => symbol);
