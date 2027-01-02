@@ -1,3 +1,4 @@
+import type { SignArrow } from './arrow';
 import { badLightMask, Blob, blobsOf, BLUE, GREEN, plainMask, RED, SignColor } from './mask';
 import type { SignAction } from './plate';
 import { circleShare, Plane, planeOf, pointOn, ringShare, turnedBy, Vector } from './ring';
@@ -37,6 +38,8 @@ export interface SignSymbol extends Box {
   plane?: Plane;
   /** How light its black is next to its white: near 0 on a clear photo, about half behind a windshield or in fog */
   veil?: number;
+  /** Which way the arrows on its plate point, if any were seen */
+  arrow?: SignArrow;
 }
 
 /** Pixels on the picture's long side: enough for a sign across the street */

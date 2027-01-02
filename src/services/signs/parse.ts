@@ -438,7 +438,7 @@ const SHORT_DAYS = LANGUAGES.map(language => ({ language, names: DAYS[language].
 
 /** "MON-FRT", "CUN-VEN" or "MONKFRE": one of the two is certain, and tells the language of the other */
 function readBlurredDays(reading: Reading): void {
-  const found: number[][] = [];
+  const found: { days: number[]; language: Language }[] = [];
   /** The last day where only the first one was certain */
   const ends: { language: Language; day: number }[] = [];
   const use = (first: string, last: string): string | null => {
@@ -449,7 +449,7 @@ function readBlurredDays(reading: Reading): void {
       };
       if ((names.includes(first) || names.includes(last)) && at(first) >= 0 && at(last) >= 0) {
         const days = daysBetween(at(first), at(last));
-        found.push(days);
+        found.push({ days, language });
         if (!names.includes(last)) ends.push({ language, day: at(last) });
         return reading.mark({ type: 'days', days, language });
       }
@@ -470,7 +470,18 @@ function readBlurredDays(reading: Reading): void {
   if (found.length === 0) return;
   // The other language says the same, so both were read right
   const written = [...reading.text.matchAll(new RegExp(`\\b(${DAY})${TO}(${DAY})`, 'g'))].map(([, first, last]) => daysBetween(dayOf(first), dayOf(last)));
-  const all = [...found, ...written].map(String);
+  // Next to "LUNEN", "WON-FE" can only be MON-FRI: no other day starts with an F
+  for (const { days, language } of [...found]) {
+    const other = SHORT_DAYS.find(names => names.language !== language)!;
+    const [start, end] = [other.names[days[0]], other.names[days[days.length - 1]]];
+    if (other.names.filter(name => name[0] === end[0]).length > 1) continue;
+    reading.take(new RegExp(`\\b([A-Z]{3})\\s?-\\s?${end[0]}[A-Z]{1,3}\\b`, 'g'), ([, first]) => {
+      if (!almostSame(first, start)) return null;
+      found.push({ days, language: other.language });
+      return ' ';
+    });
+  }
+  const all = [...found.map(({ days }) => days), ...written].map(String);
   // Of "MON-FEI" and "DOVEN", one tells how it starts and both how it ends
   const isEnd = ({ language, day }: typeof ends[number]) => SHORT_DAYS.some(other => (
     other.language !== language && new RegExp(`\\b[A-Z]{1,4}${other.names[day]}\\b`).test(reading.text)

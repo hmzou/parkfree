@@ -92,12 +92,26 @@ export function flatten(picture: SignPicture, width: number, stroke: number, vei
   return { width, height, grey, plate };
 }
 
+/** The first and the last row of something on a picture, in pixels */
+type Rows = [top: number, bottom: number];
+
 /**
  * The words right under the hours, which are the days they count on, even when they're no more
  * than a grey band in the middle of the plate. `hours` are the rows the hours stand on. Null if
- * it's bare there: the edge of the sign and its bolts are too thin to be words.
+ * it's bare there: the edge of the sign and its bolts are too thin to be words. Null too if a line
+ * across the plate comes first: that's the frame around a tow truck, or the end of the plate.
  */
-export function wordsUnder({ width, height, grey }: GreyPicture, center: number, unit: number, hours: [top: number, bottom: number]): [top: number, bottom: number] | null {
+export function wordsUnder(print: GreyPicture, center: number, unit: number, hours: Rows): Rows | null {
+  return wordsFrom(print, center, unit, hours, [hours[1] + unit * 0.03, hours[1] + unit * 1.7], hours[1] + unit * 0.75);
+}
+
+/** The words between the ring and the hours, which say for how long: "2 H". They start at `top`. */
+export function wordsOver(print: GreyPicture, center: number, unit: number, hours: Rows, top: number): Rows | null {
+  return wordsFrom(print, center, unit, hours, [top, hours[0] - unit * 0.03], hours[0]);
+}
+
+/** The first words on these rows, as dark as the hours or nearly so. They don't start below `last`. */
+function wordsFrom({ width, height, grey }: GreyPicture, center: number, unit: number, hours: Rows, [first, end]: Rows, last: number): Rows | null {
   const inkOf = (y: number, reach: number): number[] => {
     const [left, right] = [Math.max(0, Math.round(center - unit * reach)), Math.min(width - 1, Math.round(center + unit * reach))];
     return Array.from(grey.subarray(y * width + left, y * width + right + 1), value => Math.max(0, 235 - value));
@@ -105,18 +119,26 @@ export function wordsUnder({ width, height, grey }: GreyPicture, center: number,
   const rows = (top: number, bottom: number) => Array.from({ length: Math.max(0, Math.min(height - 1, Math.round(bottom)) - Math.round(top) + 1) }, (_, i) => Math.round(top) + i);
   const darkest = rows(...hours).flatMap(y => inkOf(y, 1)).sort((a, b) => b - a);
   const dark = darkest[Math.floor(darkest.length * 0.05)];
+  /** Words run on to both sides, a bolt doesn't */
+  const isWide = (top: number, bottom: number) => {
+    const lines = rows(top, bottom).map(y => inkOf(y, 0.35));
+    return lines[0].filter((_, x) => lines.some(ink => ink[x] > dark * 0.3)).length > lines[0].length * 0.6;
+  };
+  const isAcross = (ink: number[]) => ink.filter(value => value > dark * 0.4).length > ink.length * 0.9;
   let from = -1;
-  for (const y of rows(hours[1] + unit * 0.03, hours[1] + unit * 1.7)) {
+  for (const y of rows(first, end)) {
     const ink = inkOf(y, 0.35);
     if (ink.reduce((sum, value) => sum + value, 0) / ink.length > dark * 0.12) {
       if (from < 0) from = y;
       continue;
     }
-    if (from >= 0 && y - from > unit * 0.16) return [from, y - 1];
+    if (from >= 0 && y - from > unit * 0.16 && isWide(from, y - 1)) return [from, y - 1];
+    if (from >= 0 && rows(from, y - 1).some(line => isAcross(inkOf(line, 0.85)))) return null;
     from = -1;
-    if (y > hours[1] + unit * 0.75) break;
+    if (y > last) break;
   }
-  return null;
+  const tall = end - from;
+  return from >= 0 && tall > unit * 0.16 && tall < unit * 0.9 && isWide(from, end) ? [from, Math.round(end)] : null;
 }
 
 /**

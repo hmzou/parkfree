@@ -1,3 +1,4 @@
+import type { SignArrow } from './arrow';
 import { Doubt, normaliseSign, ParsedPlate, parsePlate } from './parse';
 import type { Group, SignAction, SignPlate } from './plate';
 import type { Box, SignSymbol } from './symbol';
@@ -10,6 +11,8 @@ export interface SignLine extends Box {
   text: string;
   /** What two looks at it didn't agree on */
   unsure?: Doubt;
+  /** Which way the arrows on its plate point, if any were seen and the plate has no symbol */
+  arrow?: SignArrow;
 }
 
 export interface ReadPlate extends ParsedPlate {
@@ -19,6 +22,8 @@ export interface ReadPlate extends ParsedPlate {
   symbol: SignSymbol | null;
   /** Whom the wheelchair or the car below a crossed-out P keeps the space for */
   reserved: Group | null;
+  /** On which side of the post it counts. Null if no arrow was seen. */
+  arrow: SignArrow | null;
 }
 
 type Piece = SignLine | (Box & { symbol: SignSymbol });
@@ -87,7 +92,7 @@ function joined(pieces: Piece[]): Piece[] {
   return all;
 }
 
-interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[]; unsure?: Doubt[]; bottom?: number; ring?: Box }
+interface Draft extends Pick<ReadPlate, 'symbol' | 'reserved'> { lines: string[]; unsure?: Doubt[]; bottom?: number; ring?: Box; arrow?: SignArrow | null }
 
 /** The words under a ring this wide, in pixels, came out right on photos of real signs, made smaller step by step. */
 const READABLE = 60;
@@ -153,7 +158,7 @@ function settle(symbol: SignSymbol | null, { action, actionFrom }: ParsedPlate):
   return words && action === 'noParking' ? { action, actionFrom } : { action: null, actionFrom: null };
 }
 
-function finish({ symbol, reserved, lines, unsure = [] }: Draft, picked: SignAction | null = null): ReadPlate {
+function finish({ symbol, reserved, lines, unsure = [], arrow }: Draft, picked: SignAction | null = null): ReadPlate {
   const text = lines.join('\n');
   const plate = parsePlate(text);
   const { action, actionFrom } = picked
@@ -179,6 +184,7 @@ function finish({ symbol, reserved, lines, unsure = [] }: Draft, picked: SignAct
     text,
     symbol,
     reserved,
+    arrow: symbol?.arrow ?? arrow ?? null,
   };
 }
 
@@ -192,7 +198,7 @@ export interface Correction {
 export function correctPlate(plate: ReadPlate, { text = plate.text, seen }: Correction): ReadPlate {
   const picked = seen?.action ?? (plate.actionFrom === 'person' ? plate.action : null);
   const reserved = seen ? seen.reserved : plate.reserved;
-  return finish({ symbol: plate.symbol, reserved, lines: text.split('\n') }, picked);
+  return { ...finish({ symbol: plate.symbol, reserved, lines: text.split('\n') }, picked), arrow: plate.arrow };
 }
 
 /** Nothing on it yet, for a sign described by hand. */
@@ -255,10 +261,11 @@ export function parsePost(read: SignLine[], found: SignSymbol[] = []): ReadPlate
         const next = ordered.slice(i).findIndex(other => 'symbol' in other);
         const after = ordered.slice(i, next < 0 ? undefined : i + next).flatMap(other => ('text' in other ? [other.text] : [])).join('\n');
         if (!draft || startsPlate(draft, piece, after)) {
-          drafts.push({ symbol: null, reserved: null, lines: [piece.text], unsure, bottom });
+          drafts.push({ symbol: null, reserved: null, lines: [piece.text], unsure, bottom, arrow: piece.arrow });
         } else {
           draft.bottom = bottom;
           draft.lines.push(piece.text);
+          draft.arrow ??= piece.arrow;
           draft.unsure = [...draft.unsure ?? [], ...unsure];
         }
       }

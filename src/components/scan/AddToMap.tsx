@@ -6,7 +6,8 @@ import { t } from '../../i18n';
 import { prettyRoad } from '../../i18n/roads';
 import { useAuth } from '../../contexts/AuthContext';
 import type { PhonePosition } from '../../services/position';
-import { pointOnStreet, SignArrow, SignPlace, signStretch } from '../../services/signs/placement';
+import type { SignArrow } from '../../services/signs/arrow';
+import { pointOnStreet, SignPlace, signStretch } from '../../services/signs/placement';
 import { SideMethod, submitSignReport } from '../../services/signs/reports';
 import { Button, cardStyles, Chip, COLORS } from '../ui';
 
