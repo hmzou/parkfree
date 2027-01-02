@@ -592,6 +592,16 @@
       "permit": "According to the City, this street is in permit area %{area}.",
       "free15": "Same as the City's record: free 15-minute parking."
     },
+    "place": {
+      "title": "Where the sign is",
+      "question": "Is the sign here?",
+      "notSure": "Your phone can't tell for sure which street or which side it's on.",
+      "move": "Not there? Move the map until the pin is on the sign.",
+      "yes": "Yes, it's here",
+      "tooFar": "That's too far from where you took the photo. Take the photo at the sign itself.",
+      "noStreet": "There's no street here on the map. Move the map until the pin is on the sign.",
+      "first": "First check above where the sign is."
+    },
     "map": {
       "title": "Add this sign to the map",
       "blurb": "This side of the street gets the right colour for every driver.",

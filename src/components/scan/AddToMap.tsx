@@ -6,16 +6,8 @@ import { t } from '../../i18n';
 import { prettyRoad } from '../../i18n/roads';
 import { useAuth } from '../../contexts/AuthContext';
 import type { PhonePosition } from '../../services/position';
-import {
-  CurbSide,
-  guessSignSide,
-  pointOnStreet,
-  SignArrow,
-  signStretch,
-  SnappedStreet,
-  streetBearing,
-} from '../../services/signs/placement';
-import { submitSignReport } from '../../services/signs/reports';
+import { pointOnStreet, SignArrow, SignPlace, signStretch } from '../../services/signs/placement';
+import { SideMethod, submitSignReport } from '../../services/signs/reports';
 import { Button, cardStyles, Chip, COLORS } from '../ui';
 
 /** Readable for whoever checks the sign, small enough for a phone connection */
@@ -27,36 +19,27 @@ const ARROWS: { arrow: SignArrow; icon: 'arrow-back' | 'arrow-forward' | 'swap-h
   { arrow: 'both', icon: 'swap-horizontal' },
 ];
 
-const DIRECTIONS = ['north', 'east', 'south', 'west'];
-
-/** "north", "east"… of the curb, as seen from the middle of the street */
-function curbDirection(street: SnappedStreet, side: CurbSide): string {
-  const bearing = streetBearing(street) + (side === 'right' ? 90 : 270);
-  return DIRECTIONS[Math.round((bearing % 360) / 90) % 4];
-}
-
 interface Props {
   photo: string;
   position: PhonePosition;
-  /** False when the phone couldn't say where it is and the tapped street is used instead */
-  fromPhone: boolean;
-  street: SnappedStreet;
+  place: SignPlace;
+  sideMethod: SideMethod;
+  /** The street and the curb are certain, or the driver said so */
+  settled: boolean;
   city: string;
   /** What the sign says, see plate.ts */
   sign: string;
+  onSent: () => void;
   /** Leaves for the map, which then opens the new sign */
   onShow: () => void;
 }
 
 /** Lets a driver with an account colour this curb for everyone. */
-export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, city, sign, onShow }) => {
+export const AddToMap: React.FC<Props> = ({ photo, position, place, sideMethod, settled, city, sign, onSent, onShow }) => {
   const { account, uid } = useAuth();
-  const guess = guessSignSide(street, position, position.headingDeg);
-  /** Only when the driver corrects the guess */
-  const [chosenSide, setChosenSide] = useState<CurbSide | null>(null);
   const [arrow, setArrow] = useState<SignArrow | null>(null);
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
-  const side = chosenSide ?? guess.side;
+  const { street, side } = place;
 
   if (!account || !uid) {
     return (
@@ -103,10 +86,11 @@ export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, 
           lng: position.lng,
           accuracyMeters: position.accuracyMeters,
           headingDeg: position.headingDeg,
-          sideMethod: chosenSide || !fromPhone ? 'manual' : guess.method,
+          sideMethod,
         },
       });
       setState('sent');
+      onSent();
     } catch (err) {
       console.warn('Sign report failed:', err);
       setState('failed');
@@ -117,19 +101,6 @@ export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, 
     <View style={cardStyles.card}>
       <Text style={cardStyles.title}>{t('scan.map.title')}</Text>
       <Text style={cardStyles.line}>{t('scan.map.blurb')}</Text>
-
-      <View style={styles.row}>
-        <View style={cardStyles.grow}>
-          <Text style={styles.value}>{prettyRoad(street.road) ?? t('spot.street')}</Text>
-          <Text style={cardStyles.line}>{t('scan.map.side', { direction: t(`scan.map.${curbDirection(street, side)}`) })}</Text>
-        </View>
-        <Button
-          label={t('scan.map.otherSide')}
-          icon="swap-horizontal"
-          onPress={() => setChosenSide(side === 'left' ? 'right' : 'left')}
-        />
-      </View>
-      {!fromPhone && <Text style={cardStyles.subtitle}>{t('scan.map.usedTap')}</Text>}
 
       <Text style={styles.value}>{t('scan.map.arrow')}</Text>
       <View style={styles.arrows}>
@@ -144,21 +115,17 @@ export const AddToMap: React.FC<Props> = ({ photo, position, fromPhone, street, 
         ))}
       </View>
 
+      {!settled && <Text style={styles.first}>{t('scan.place.first')}</Text>}
       {state === 'failed' && <Text style={styles.failed}>{t('scan.map.failed')}</Text>}
       {state === 'sending'
         ? <ActivityIndicator color={COLORS.accent} style={styles.sending} />
-        : <Button label={t('scan.map.send')} icon="map-outline" onPress={() => void send()} disabled={!arrow} />}
+        : <Button label={t('scan.map.send')} icon="map-outline" onPress={() => void send()} disabled={!arrow || !settled} />}
       <Text style={cardStyles.subtitle}>{t('scan.map.privacy')}</Text>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
   value: {
     color: COLORS.text,
     fontSize: 15,
@@ -171,6 +138,11 @@ const styles = StyleSheet.create({
   },
   sending: {
     minHeight: 44,
+  },
+  first: {
+    color: COLORS.warn,
+    fontSize: 13,
+    lineHeight: 18,
   },
   failed: {
     color: COLORS.danger,

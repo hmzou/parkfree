@@ -20,6 +20,8 @@ export interface PackedDataset {
   /** What lines say about parking, without their road, from and to */
   rules: Properties[];
   lines: [rule: number, shape: string, ...TextRef[]][];
+  /** Not in files from before 2027 */
+  undrawn?: [shape: string, road: TextRef][];
   /** Lots to use during a winter parking ban */
   points: GeoJSON.Feature[];
   spots: { about: Omit<DatasetSpot, 'id' | 'lat' | 'lng'>; ids: string; at: string }[];
@@ -82,6 +84,15 @@ export function decodeLines(shape: string): number[][][] {
   return lines;
 }
 
+type LineGeometry = GeoJSON.LineString | GeoJSON.MultiLineString;
+
+const encodeShape = (geometry: LineGeometry) => encodeLines(geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates);
+
+function decodeShape(shape: string): LineGeometry {
+  const lines = decodeLines(shape);
+  return lines.length === 1 ? { type: 'LineString', coordinates: lines[0] } : { type: 'MultiLineString', coordinates: lines };
+}
+
 const encodePoints = (points: { lat: number; lng: number }[]) => encodeLines([points.map(p => [p.lng, p.lat])]);
 const decodePoints = (at: string) => decodeLines(at)[0].map(([lng, lat]) => ({ lat, lng }));
 
@@ -140,8 +151,7 @@ export function packDataset(dataset: ParkFreeDataset): PackedDataset {
     const { road, from, to, ...rule } = feature.properties as Properties;
     const refs = [road, from, to].map(textRef);
     while (refs[refs.length - 1] === -1) refs.pop();
-    const shape = encodeLines(geometry.type === 'LineString' ? [geometry.coordinates] : geometry.coordinates);
-    lines.push([rules.add(rule), shape, ...refs]);
+    lines.push([rules.add(rule), encodeShape(geometry), ...refs]);
   }
 
   return {
@@ -159,6 +169,7 @@ export function packDataset(dataset: ParkFreeDataset): PackedDataset {
       at: encodePoints(group),
     })),
     points,
+    undrawn: dataset.undrawn.map(({ geometry, properties }) => [encodeShape(geometry as LineGeometry), textRef(properties?.road)]),
     rules: rules.values,
     lines,
     texts: texts.values,
@@ -169,14 +180,7 @@ function unpackLines({ lines, rules, texts }: PackedDataset): GeoJSON.Feature[] 
   return lines.map(([rule, shape, ...refs]) => {
     const properties: Properties = { ...rules[rule] };
     refs.forEach((ref, i) => { if (ref >= 0) properties[TEXT_KEYS[i]] = texts[ref]; });
-    const parts = decodeLines(shape);
-    return {
-      type: 'Feature',
-      geometry: parts.length === 1
-        ? { type: 'LineString', coordinates: parts[0] }
-        : { type: 'MultiLineString', coordinates: parts },
-      properties,
-    };
+    return { type: 'Feature', geometry: decodeShape(shape), properties };
   });
 }
 
@@ -206,6 +210,9 @@ export function unpackDataset(data: unknown): ParkFreeDataset | null {
         }));
       }),
       overlays: { type: 'FeatureCollection', features: [...unpackLines(packed), ...packed.points] },
+      undrawn: (packed.undrawn ?? []).map(([shape, road]) => (
+        { type: 'Feature', geometry: decodeShape(shape), properties: { kind: 'undrawn', road: packed.texts[road] } }
+      )),
       places: unpackPlaces(packed),
     };
   } catch (err) {

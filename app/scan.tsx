@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -10,19 +10,20 @@ import { AddToMap } from '../src/components/scan/AddToMap';
 import { PlateCard } from '../src/components/scan/PlateCard';
 import { SignGuide } from '../src/components/scan/SignGuide';
 import { SignPhoto } from '../src/components/scan/SignPhoto';
+import { SignSpot } from '../src/components/scan/SignSpot';
 import { Button, cardStyles, CloseButton, COLORS, ScrollScreen } from '../src/components/ui';
 import { useLocale } from '../src/contexts/LocaleContext';
 import { useSessionContext } from '../src/contexts/SessionContext';
-import { useDataset } from '../src/hooks/useDataset';
+import { useDataset, useEveryStreet } from '../src/hooks/useDataset';
 import { useNow } from '../src/hooks/useNow';
 import { useParkHere } from '../src/hooks/useParkHere';
 import { useWinter } from '../src/hooks/useWinter';
 import { t } from '../src/i18n';
-import { detectCity } from '../src/services/geo';
-import { orAskAgain, PhonePosition, readPosition } from '../src/services/position';
+import { detectCity, haversineMeters } from '../src/services/geo';
+import { followPhone, PhonePosition, PhotoFollower, readPosition } from '../src/services/position';
 import { cityRecordNotes, RecordNote } from '../src/services/signs/cityRecord';
 import { readPhoto } from '../src/services/signs/photo';
-import { isUnchecked, pointOnStreet, snapToStreet } from '../src/services/signs/placement';
+import { CurbSide, placePin, placeSign, pointOnCurb, pointOnStreet } from '../src/services/signs/placement';
 import { encodeSign } from '../src/services/signs/plate';
 import { collectAddedSign, isConfirmedAt } from '../src/services/signs/reports';
 import { signVerdict } from '../src/services/signs/rules';
@@ -31,8 +32,14 @@ import { collectPhotoFromBefore, Photo, takePhoto } from '../src/services/signs/
 import type { CutOut } from '../src/services/signs/view';
 import { streetParking } from '../src/services/streetParking';
 import { countSign } from '../src/services/usage';
+import type { Coordinate } from '../src/types';
 
 type Notice = 'nothingFound' | 'noReader' | 'photoFailed' | 'cameraDenied';
+
+/** The map comes to rest where it opened, too: that is no move */
+const NOT_MOVED_M = 2;
+/** Nobody photographs a sign from farther away, even when the phone is wrong about where it is */
+const FARTHEST_M = 120;
 
 const RECORD_ICON: Record<RecordNote['match'], { name: 'checkmark-circle' | 'alert-circle' | 'information-circle'; color: string }> = {
   same: { name: 'checkmark-circle', color: COLORS.accent },
@@ -63,6 +70,7 @@ export default function ScanScreen() {
   const { context } = useWinter(now);
   const { session } = useSessionContext();
   const { overlays, generatedAt } = useDataset();
+  const streets = useEveryStreet();
   const parkHere = useParkHere();
   const tapped = useTappedStreet();
 
@@ -70,6 +78,11 @@ export default function ScanScreen() {
   const [cutOut, setCutOut] = useState<CutOut | null>(null);
   const [plates, setPlates] = useState<ScannedPlate[] | null>(null);
   const [phone, setPhone] = useState<PhonePosition | null>(null);
+  /** Where the driver moved the map to */
+  const [pin, setPin] = useState<Coordinate | null>(null);
+  /** The driver said that the sign is there */
+  const [confirmed, setConfirmed] = useState(false);
+  const [sent, setSent] = useState(false);
   const [locating, setLocating] = useState(false);
   const [reading, setReading] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -81,7 +94,19 @@ export default function ScanScreen() {
 
   const at = phone ?? tapped;
   const city = cityAt(at);
-  const street = useMemo(() => (at && city ? snapToStreet(overlays, at) : null), [overlays, at, city]);
+  const guess = useMemo(() => (at && city ? placeSign(streets, at) : null), [streets, at, city]);
+  const place = useMemo(() => (pin && city ? placePin(streets, { lat: pin.latitude, lng: pin.longitude }) : guess), [streets, pin, city, guess]);
+  const tooFar = pin !== null && phone !== null
+    && haversineMeters(pin.latitude, pin.longitude, phone.lat, phone.lng) > Math.max(FARTHEST_M, 2 * (phone.accuracyMeters ?? 0));
+  /** Nobody has to wonder any more which street and which side it is */
+  const settled = place !== null && !tooFar && (confirmed || (!pin && place.sure));
+  const street = tooFar ? null : place?.street ?? null;
+  /** Where the map under the pin opens: on the sign, or on the phone where no street is near */
+  const spot = useMemo((): Coordinate | null => {
+    if (!guess) return at && { latitude: at.lat, longitude: at.lng };
+    const [longitude, latitude] = pointOnCurb(guess);
+    return { latitude, longitude };
+  }, [guess, at]);
   const province = provinceOf(city ?? '', plates ?? []);
 
   // ─── What it means ──────────────────────────────────────────────────────────
@@ -89,12 +114,38 @@ export default function ScanScreen() {
   const rules = useMemo(() => plates && rulesHere(plates), [plates]);
   const verdict = useMemo(() => rules && signVerdict(rules, city ?? '', now, context), [rules, city, now, context]);
   const records = useMemo(
-    () => (rules && at && city === 'Ottawa' ? cityRecordNotes(overlays, at, street?.road ?? null, rules) : []),
+    () => {
+      // Another street's record would only confuse
+      if (!rules || !street || !settled || city !== 'Ottawa') return [];
+      const [lng, lat] = pointOnStreet(street);
+      return cityRecordNotes(overlays, { lat, lng }, street.road, rules);
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the notes are in the app's language
-    [rules, at, city, overlays, street, locale],
+    [rules, city, overlays, street, settled, locale],
   );
 
+  const movePin = useCallback((to: Coordinate) => {
+    const from = pin ?? spot;
+    if (from && haversineMeters(from.latitude, from.longitude, to.latitude, to.longitude) < NOT_MOVED_M) return;
+    setPin(to);
+    // A finger on its way down the page moves the map, too
+    setConfirmed(false);
+  }, [pin, spot]);
+  const pickSide = (side: CurbSide) => {
+    if (!place) return;
+    const [longitude, latitude] = pointOnCurb({ ...place, side });
+    setPin({ latitude, longitude });
+    setConfirmed(true);
+  };
+
   // ─── Reading a photo ────────────────────────────────────────────────────────
+
+  // The sign is where the photo is taken, so follow the phone around it
+  const follower = useRef<PhotoFollower | null>(null);
+  useEffect(() => {
+    follower.current = followPhone();
+    return () => follower.current?.stop();
+  }, []);
 
   const scan = async (source: Photo['source']) => {
     setNotice(null);
@@ -103,10 +154,9 @@ export default function ScanScreen() {
         const { granted } = await ImagePicker.requestCameraPermissionsAsync();
         if (!granted) return setNotice('cameraDenied');
       }
-      // The sign is where the photo is taken, so ask for the position while the camera is open
-      const asked = source === 'camera' ? readPosition() : null;
+      if (source === 'camera') follower.current?.photoComing();
       const taken = await takePhoto(source, tapped);
-      if (taken) await read(taken, asked ? orAskAgain(asked) : readPosition());
+      if (taken) await read(taken, source === 'camera' && follower.current ? follower.current.photoTaken() : readPosition());
     } catch (err) {
       console.warn('Taking a photo failed:', err);
       setNotice('photoFailed');
@@ -119,6 +169,9 @@ export default function ScanScreen() {
     setPlates(null);
     setReading(true);
     setLocating(true);
+    setPin(null);
+    setConfirmed(false);
+    setSent(false);
     void position.then(found => {
       setPhone(found);
       setLocating(false);
@@ -185,11 +238,12 @@ export default function ScanScreen() {
   // Another photo comes first: reading the sign is the app's job, not the driver's
   const question = unclear.some(isTooFar) ? 'closer' : unclear.some(plate => ruleOf(plate) === null) ? 'pick' : 'check';
   const canAdd = photo?.source === 'camera' && rules !== null && rules.length > 0;
-  const forMap = canAdd && !locating && at && city && street
-    ? { photo: photo.uri, position: at, street, city, sign: encodeSign(rules) }
+  const forMap = canAdd && !locating && at && city && place && !tooFar
+    ? { photo: photo.uri, position: at, place, city, sign: encodeSign(rules) }
     : null;
-  const [lng, lat] = forMap ? pointOnStreet(forMap.street) : [0, 0];
-  const isNew = forMap !== null && isUnchecked(forMap.street) && !isConfirmedAt(forMap.street.road, lat, lng);
+  const [lng, lat] = forMap ? pointOnStreet(forMap.place.street) : [0, 0];
+  const isNew = forMap !== null && settled && forMap.place.unchecked && !isConfirmedAt(forMap.place.street.road, lat, lng);
+  const showSpot = photo?.source === 'camera' && !locating && !sent && city !== null && spot !== null;
   return (
     <>
       <ScrollScreen sheet contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
@@ -269,9 +323,32 @@ export default function ScanScreen() {
               </View>
             ))}
 
+            {showSpot && (
+              <SignSpot
+                key={`spot ${photo.uri}`}
+                place={place}
+                settled={settled}
+                at={pin ?? spot}
+                moved={pin !== null}
+                tooFar={tooFar}
+                usedTap={phone === null}
+                onMove={movePin}
+                onConfirm={() => setConfirmed(true)}
+                onPickSide={pickSide}
+              />
+            )}
             {canPark && <Button label={t('actions.parkHere')} icon="car" kind="solid" onPress={park} />}
-            {forMap && <AddToMap key={forMap.photo} {...forMap} fromPhone={phone !== null} onShow={close} />}
-            {canAdd && locating && (
+            {forMap && (
+              <AddToMap
+                key={`sign ${forMap.photo}`}
+                {...forMap}
+                settled={settled}
+                sideMethod={pin || confirmed ? 'manual' : forMap.position.headingDeg === null ? 'position' : 'heading'}
+                onSent={() => setSent(true)}
+                onShow={close}
+              />
+            )}
+            {photo?.source === 'camera' && locating && (
               <View style={styles.reading}>
                 <ActivityIndicator color={COLORS.accent} />
                 <Text style={styles.body}>{t('scan.locating')}</Text>

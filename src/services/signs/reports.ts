@@ -13,8 +13,11 @@ import {
 } from 'firebase/firestore';
 import { db, reporterNear, withTimeout } from '../firebase';
 import { haversineMeters } from '../geo';
-import type { CurbSide, SideGuess } from './placement';
+import type { CurbSide } from './placement';
 import { decodeSign } from './plate';
+
+/** How the curb was worked out: from where the phone was, also from where it pointed, or by the driver */
+export type SideMethod = 'position' | 'heading' | 'manual';
 
 /**
  * Signs drivers photographed for everyone's map. What the sign says and which
@@ -40,7 +43,7 @@ export interface SignReportInput {
     lng: number;
     accuracyMeters: number | null;
     headingDeg: number | null;
-    sideMethod: SideGuess['method'] | 'manual';
+    sideMethod: SideMethod;
   };
 }
 

@@ -13,7 +13,19 @@ export const PickerPin: React.FC = () => (
   </View>
 );
 
-/** Shared by the native and the web map */
+// Shared by the native and the web map
+
+/** How long the map takes to another place */
+export const GLIDE_MS = 400;
+
+/** What's under the pin */
+export const pickedLine = (line: number[][] | null | undefined): GeoJSON.FeatureCollection => ({
+  type: 'FeatureCollection',
+  features: line ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: line } }] : [],
+});
+/** As the pin: this is the place meant, not what the map says about it */
+export const PICKED_LINE = { color: MAP_COLORS.blocked, width: 5, opacity: 0.85 };
+
 export const pickerStyles = StyleSheet.create({
   frame: {
     height: 190,

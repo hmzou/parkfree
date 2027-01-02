@@ -7,7 +7,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 
 const file = (generatedAt: string) => JSON.stringify(packDataset({
-  generatedAt, spotsGeneratedAt: null, spots: [], places: [], overlays: { type: 'FeatureCollection', features: [] },
+  generatedAt, spotsGeneratedAt: null, spots: [], undrawn: [], places: [], overlays: { type: 'FeatureCollection', features: [] },
 } as ParkFreeDataset));
 const answer = (text: string, status = 200) => ({
   ok: status === 200, status, text: async () => text, headers: { get: () => '"tag"' },

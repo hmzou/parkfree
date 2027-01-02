@@ -97,7 +97,7 @@ describe('the guard on new map data', () => {
       type: 'Feature', properties: { kind: 'street', city: 'Ottawa', permit: 'Glebe' },
       geometry: { type: 'LineString', coordinates: [[-75.7, 45.4], [-75.7, 45.41]] },
     }] };
-    const summary = summarize({ spots: [], places: [], overlays } as Partial<ParkFreeDataset> as ParkFreeDataset);
+    const summary = summarize({ spots: [], undrawn: [], places: [], overlays } as Partial<ParkFreeDataset> as ParkFreeDataset);
     expect(summary['km street Ottawa']).toBeCloseTo(1.11, 1);
     expect(summary['km in permit areas']).toBeCloseTo(1.11, 1);
   });

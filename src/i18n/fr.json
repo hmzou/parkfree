@@ -592,6 +592,16 @@
       "permit": "Selon la Ville, cette rue fait partie de la zone de permis %{area}.",
       "free15": "Conforme aux données de la Ville : stationnement gratuit de 15 minutes."
     },
+    "place": {
+      "title": "Où se trouve le panneau",
+      "question": "Le panneau est-il ici?",
+      "notSure": "Votre téléphone n’est pas certain de la rue ou du côté.",
+      "move": "Pas au bon endroit? Déplacez la carte jusqu’à ce que l’épingle soit sur le panneau.",
+      "yes": "Oui, il est ici",
+      "tooFar": "C’est trop loin de l’endroit où vous avez pris la photo. Prenez la photo devant le panneau.",
+      "noStreet": "Il n’y a pas de rue ici sur la carte. Déplacez la carte jusqu’à ce que l’épingle soit sur le panneau.",
+      "first": "Vérifiez d’abord plus haut où se trouve le panneau."
+    },
     "map": {
       "title": "Ajouter ce panneau à la carte",
       "blurb": "Ce côté de la rue prend la bonne couleur pour tous les conducteurs.",

@@ -45,6 +45,8 @@ export interface ParkFreeDataset {
   spots: DatasetSpot[];
   /** Street lines (see StreetProps in parkingRules.ts) and `banAlternate` points */
   overlays: GeoJSON.FeatureCollection;
+  /** Blocks without a line in `overlays`, or not all along. They only tell which street somebody is on. */
+  undrawn: GeoJSON.Feature[];
   places: Place[];
 }
 
