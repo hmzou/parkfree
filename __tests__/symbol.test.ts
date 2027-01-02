@@ -1,3 +1,4 @@
+import { inFront } from '../src/services/signs/post';
 import { findSymbols, SignPicture } from '../src/services/signs/symbol';
 import { BLUE, Drawing, GREEN, letterP, octagon, photo, RED, Shape, turnArrow, WHITE } from './support/signPhoto';
 
@@ -27,6 +28,21 @@ describe('findSymbols', () => {
       expect(clear.veil!).toBeLessThan(0.3);
       expect(pale.veil!).toBeGreaterThan(0.5);
     }
+  });
+
+  it('knows them in the blue shade beside a sunny wall', () => {
+    const shade = photo([{ ring: GREEN, inside: letterP, slash: false, ...at }], { light: [0.3, 0.36, 0.52] });
+    for (let y = 0; y < shade.height; y++) shade.rgb.set(Uint8Array.from({ length: 65 * 3 }, (_, i) => [255, 246, 228][i % 3]), (y * shade.width + 172) * 3);
+    expect(inFront(findSymbols(shade)).map(({ action }) => action)).toEqual(['parking']);
+  });
+
+  it('takes an unclear red ring on the post of a known one for a sign too', () => {
+    const [known, blurred] = [{ ring: RED, inside: octagon, slash: true, ...at }, { ring: RED, inside: () => false, slash: false, ...at, y: 220 }];
+    const both = photo([known, blurred]);
+    const found = findSymbols(both, { x: at.x, y: at.y, radius: at.radius });
+    expect(found.map(({ action }) => action)).toEqual(['noStopping', null]);
+    // Next to the post it's something else
+    expect(findSymbols(photo([known, { ...blurred, x: 200, y: 260 }]), { x: at.x, y: at.y, radius: at.radius })).toHaveLength(1);
   });
 
   it('takes no pale ring without a letter for a sign', () => {

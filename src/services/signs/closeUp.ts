@@ -507,6 +507,23 @@ function isZone(lines: { text: string }[]): boolean {
   return zones.length > 1 || (zones.length === 1 && lines.some(({ text }) => /\d\S?\s?[-–]\s?\d/.test(text)));
 }
 
+/** Lines that say a rule only together with the one right below: "DO NOT / BLOCK / DRIVEWAY" */
+function saidTogether<T extends { text: string }>(lines: T[], boxOf: (line: T) => Box): T[] {
+  // For whom it is can be on any shop's door
+  const isSaid = ({ actionFrom, except }: ParsedPlate) => actionFrom === 'words' && except.length === 0;
+  return lines.flatMap(line => {
+    const above = boxOf(line);
+    const under = lines.find(other => {
+      const below = boxOf(other);
+      const down = (middle(below).y - middle(above).y) / above.height;
+      return down > 0.7 && down < 2.5 && Math.abs(middle(below).x - middle(above).x) < Math.max(below.width, above.width) / 2;
+    });
+    return under && isSaid(parsePlate(`${line.text}\n${under.text}`)) ? [line, under] : [];
+  });
+}
+const onPhoto = ({ place: [x, y, width, , , height] }: PhotoLine): Box => ({ x, y, width, height });
+const onSheet = (line: SignLine): Box => line;
+
 const pieceAt = (x: number, y: number, size: number, shape: number): Part => ({ x, y, across: [size, 0], down: [0, size], ratio: shape });
 
 /** The photo again in four overlapping pieces, for a sign too small or too dark to make out on the whole of it */
@@ -575,7 +592,7 @@ async function onSamePost(eyes: Eyes, found: SignSymbol[]): Promise<SignSymbol[]
     return { x: -area.left * radius, y: -area.top * radius, radius };
   };
   for (const near of await symbolsOn(eyes, longSide(area, ON_POST), partOf(clear.plane, area), itself)) {
-    const { x, y, width, height } = boxOn(clear.plane, near);
+    const { x, width, height } = boxOn(clear.plane, near);
     const isNext = near.color !== 'blue' && !near.shows && Math.abs(x + width / 2) < 0.9 && Math.min(width, height) > 1.3 && Math.max(width, height) < 2.8;
     if (!isNext || (near.color === 'green' && near.action === null)) continue;
     const at = all.findIndex(other => !other.shows && (isSame(near, other) || isSame(other, near)));
@@ -609,10 +626,15 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
   const rings = symbols.filter(isRing).sort((a, b) => b.width * b.height - a.width * a.height);
   const shape = picture ? picture.height / picture.width : 4 / 3;
   let lines = read;
-  if (lines && rings.length === 0 && !lines.some(isSignLine) && !isZone(lines)) lines = await inPieces(eyes, shape);
-  const isSaid = (line: { text: string }) => isSignLine(line) || (isZoneLine(line) && isZone(lines ?? []));
+  const isSaidIn = (all: PhotoLine[]) => {
+    // Next to a ring, that's the door of a shop
+    const together = rings.length === 0 ? saidTogether(all, onPhoto) : [];
+    return all.filter(line => isSignLine(line) || (isZoneLine(line) && isZone(all)) || together.includes(line));
+  };
+  if (lines && rings.length === 0 && isSaidIn(lines).length === 0) lines = await inPieces(eyes, shape);
+  const rules = isSaidIn(lines ?? []);
   const sheet = (rings.find(ring => ring.action !== null) ?? rings[0])?.plane
-    ?? sheetOfWords(lines?.some(isSaid) ? lines.filter(isSaid) : lines ?? [], shape);
+    ?? sheetOfWords(rules.length > 0 ? rules : lines ?? [], shape);
   if (!sheet) return { lines: lines && [], symbols, view: null };
 
   const done: SignLine[] = [];
@@ -628,7 +650,10 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
     let { words } = sign;
     long.push(...sign.long);
     // Around words without a ring, only what hangs together with them is on the plate
-    if (!symbol) words = attached(words, words.filter(line => line.unsure || isSignLine(line)), 1.2, 1.7);
+    if (!symbol) {
+      const together = saidTogether(words, onSheet);
+      words = attached(words, words.filter(line => line.unsure || isSignLine(line) || together.includes(line)), 1.2, 1.7);
+    }
     const down = [...words].sort((a, b) => middle(a).y - middle(b).y);
     // Always further down, or the same plate would be read again and again
     const next = down.findIndex((line, i) => (symbol || (i > 0 && line.y > area.top + 0.3)) && startsLoadingZone(down.slice(0, i).map(({ text }) => text), line.text, line.y - 1));
@@ -698,13 +723,15 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
     const unused = lines.map(line => lineOn(sheet, line));
     const left = seen.length > 0 ? withoutLetter(unused) : unused;
     const above = attached(left, seen, 1.2, 1.3);
-    // A street name or a zone above the first ring is part of its plate
-    if (!above.some(line => isSignLine(line) || isZoneLine(line))) done.push(...above.splice(0));
+    // A street name or a zone above the first ring is part of its plate. A lone P there isn't:
+    // it ends the word "STOP", or belongs to a ring that got a look of its own
+    if (!above.some(line => isSignLine(line) || isZoneLine(line))) done.push(...above.splice(0).filter(({ text }) => parsePlate(text).actionFrom !== 'letter'));
     // Any other rule is a sign in words only, or one whose symbol is cut off or can't be made out
     const rest = left.filter(line => !done.includes(line));
     // Shops have hours too, but not in letters like the sign's, close to it
     const isNear = ({ x, y, width, height }: Box) => seen.length === 0 || (Math.hypot(x + width / 2, y + height / 2) < 8 && height > 0.2 && height < 1.3);
-    const said = rest.filter(line => (isSignLine(line) && (isNear(line) || parsePlate(line.text).actionFrom === 'words')) || (isZoneLine(line) && (seen.length > 0 ? isNear(line) : isZone(rest))));
+    const together = seen.length === 0 ? saidTogether(rest, onSheet) : [];
+    const said = rest.filter(line => together.includes(line) || (isSignLine(line) && (isNear(line) || parsePlate(line.text).actionFrom === 'words')) || (isZoneLine(line) && (seen.length > 0 ? isNear(line) : isZone(rest))));
     const isSign = seen.length === 0 || parsePost(said).some(({ actionFrom }) => actionFrom === 'words')
       || said.some(line => said.some(other => other !== line && Math.abs(middle(other).x - middle(line).x) < 1.5) || Math.abs(middle(line).x) < 1.3);
     if (said.length > 0 && isSign) {

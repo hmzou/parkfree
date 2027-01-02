@@ -575,6 +575,7 @@
     "right": "C’est exact",
     "correct": "Corriger",
     "official": "Panneau officiel %{code} : %{name}",
+    "entrance": "Un panneau privé : il garde cet accès libre. Il ne dit rien du reste de la rue.",
     "officialSheet": "Voir",
     "whichWay": "Où pointe la flèche?",
     "whichWayDetail": "Les panneaux ici pointent dans des sens différents. Choisissez la flèche du panneau marqué ci-dessous, et nous vous dirons si vous pouvez stationner.",

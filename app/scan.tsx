@@ -23,6 +23,7 @@ import type { RuleLevel } from '../src/services/cityRules';
 import { detectCity, haversineMeters } from '../src/services/geo';
 import { followPhone, PhonePosition, PhotoFollower, readPosition } from '../src/services/position';
 import { cityRecordNotes, RecordNote } from '../src/services/signs/cityRecord';
+import { isForEntrance } from '../src/services/signs/parse';
 import { readPhoto } from '../src/services/signs/photo';
 import { CurbSide, placePin, placeSign, pointOnCurb, pointOnStreet } from '../src/services/signs/placement';
 import { encodeSign } from '../src/services/signs/plate';
@@ -249,7 +250,7 @@ export default function ScanScreen() {
   const question = unclear.some(isTooFar) ? 'closer'
     : unclear.some(plate => ruleOf(plate) === null) ? 'pick'
       : unclear.length > 0 ? 'check' : 'whichWay';
-  const forMap = photo?.source === 'camera' && plates && sides && !locating && at && city && place && !tooFar
+  const forMap = photo?.source === 'camera' && plates && sides && !locating && at && city && place && !tooFar && !plates.some(({ text }) => isForEntrance(text))
     ? {
       photo: photo.uri,
       position: at,

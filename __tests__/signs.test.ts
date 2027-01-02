@@ -1,5 +1,5 @@
 import { encodeSign, decodeSign, MAX_CODE_LENGTH, SignPlate } from '../src/services/signs/plate';
-import { Doubt, parsePlate } from '../src/services/signs/parse';
+import { Doubt, isForEntrance, parsePlate } from '../src/services/signs/parse';
 import { completePlates, correctPlate, emptyPlate, parsePost, parseTyped } from '../src/services/signs/post';
 import { signVerdict } from '../src/services/signs/rules';
 import { officialSign } from '../src/services/signs/catalogue';
@@ -37,6 +37,7 @@ describe('the words on Ontario signs', () => {
     ['NO PARKING EXCEPT PERMIT HOLDERS ONLY', 'N|||permit|'],
     ['FIRE ROUTE\nVEHICLES WILL BE TOWED', 'N||||t'],
     ['VISITOR PARKING ONLY\nUNAUTHORIZED VEHICLES WILL BE TICKETED', 'N|||other|'],
+    ['DO NOT\nBLOCK\nDRIVEWAY', 'N||||'],
   ])('reads %j', (text, code) => expect(codeOf(text)).toBe(code));
 });
 
@@ -57,6 +58,7 @@ describe('the words on Quebec signs', () => {
     ['\\A EN TOUT TEMPS', 'S||||'],
     ['NE STATIONNEZ PAS ICI\nPAR ORDRE DU CHEF DE POLICE', 'N||||'],
     ["VOIE D'ACCÈS POUR POMPIERS", 'N||||'],
+    ["NE PAS BLOQUER L'ENTRÉE", 'N||||'],
     ['STATIONNEMENT INTERDIT\nLES VÉHICULES NON AUTORISÉS SERONT REMORQUÉS', 'N||||t'],
     ['RÉSERVÉE AUX VISITEURS', 'N|||other|'],
     ['P 15 MIN 7h-9h30 LUN À VEN\nGARDERIE SEULEMENT\nEXCEPTÉ PÉRIODE INTERDITE', 'N|12345:420-570||other|'],
@@ -89,6 +91,19 @@ describe('the words on Quebec signs', () => {
   it("leaves out the city's name in small print", () => {
     for (const name of ['OTTAWA', 'OTTANA', 'OFTANA', 'Gatineau']) expect(parsePlate(`NO PARKING\n${name}`)).toMatchObject({ unread: [], doubts: [] });
     expect(parsePlate('NO PARKING\nLOCAL TRAFFIC').unread).toEqual(['LOCAL', 'TRAFFIC']);
+  });
+
+  it('tells a sign that keeps one entrance clear from one for the street', () => {
+    for (const text of ['DO NOT\nBLOCK\nDRIVEWAY', "NE PAS OBSTRUER L'ALLÉE", 'NO PARKING\nDO NOT BLOCK GATE']) expect([text, isForEntrance(text)]).toEqual([text, true]);
+    for (const text of ['NO PARKING', 'FIRE ROUTE', 'DO NOT BLOCK INTERSECTION', "NE PAS BLOQUER L'INTERSECTION"]) expect([text, isForEntrance(text)]).toEqual([text, false]);
+    // Waiting in traffic isn't parking
+    expect(parsePlate('DO NOT BLOCK INTERSECTION').action).toBeNull();
+  });
+
+  it('knows every word on paid signs, food stands and driveways', () => {
+    for (const text of ['2 H\n9 AM - 4 PM\nPAY AT\nMACHINE\nPAYEZ À LA\nDISTRIBUTRICE', 'NO STOPPING\n9 AM - 6 PM\nSTREET FOOD\nSTAND\nÉTAL DE\nRESTAURATION\nAMBULANTE', 'DO NOT BLOCK DRIVEWAY']) {
+      expect([text, parsePlate(text).unread]).toEqual([text, []]);
+    }
   });
 
   it('asks when a camera cut something off the hours', () => {
@@ -185,6 +200,8 @@ describe('the days of a sign in two languages', () => {
     ['7 AM-6 PM MONFR LINVEN', '12345'],
     // One tells how it starts, and both how it ends
     ['MON-FEI DOVEN', '12345'],
+    // Next to it, no other day starts with an F
+    ['WON-FE LUNEN', '12345'],
   ])('needs only one of the two whole: %j', (text, days) => expect(daysOf(text)).toBe(days));
 
   it.each([
@@ -197,6 +214,7 @@ describe('the days of a sign in two languages', () => {
     ['TUE-FRI LUN-VEN', '12345?'],
     ['MON-SAT 8 AM-6 PM LUN-VEN', '123456?'],
     ['MON-FEI DOSAM', '12345?'],
+    ['WON-SE LUNEN', '12345?'],
     // All that's left of "MON-FRI LUN-VEN"
     ['MON LONTN', '1?'],
   ])('asks when neither is certain, or they differ: %j', (text, days) => expect(daysOf(text)).toBe(days));

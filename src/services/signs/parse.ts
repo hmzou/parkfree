@@ -149,13 +149,15 @@ const DAY_SETS: [pattern: RegExp, days: number[]][] = [
   [/\b(?:M ?- ?F|L ?(?:-|A) ?V)\b/g, [1, 2, 3, 4, 5]],
 ];
 
+/** In front of a driveway, a garage or a gate. Who blocks an intersection is waiting in traffic, not parking. */
+const KEEP_CLEAR = /\b(?:NE[ .]+(?:PAS )?(?:BLOQUER|OBSTRUER|ENCOMBRER)(?: PAS)?|DO(?: NOT|N'?T) (?:BLOCK|OBSTRUCT))\b(?!(?: THE| LE| L ?'?)? ?(?:INTERSECTION|CARREFOUR))/g;
+
 const ACTIONS: [pattern: RegExp, action: SignAction][] = [
   [/\\+ ?A(?![A-Z])|\bNO STOPPING\b|\bARRETS? (?:EST )?INTERDITS?\b|\b(?:DEFENSE|INTERDICTION|INTERDIT) D(?:E S)?'? ?ARRETER\b/g, 'noStopping'],
   [/\bNO STANDING\b|\bIMMOBILISATION INTERDITE\b/g, 'noStanding'],
   [/\\+ ?P(?![A-Z])|\bNO PARKING\b|\bPARKING (?:IS )?PROHIBITED\b|\bSTATIONNEMENT (?:EST )?(?:INTERDIT|PROHIBE)\b|\b(?:DEFENSE|INTERDICTION|INTERDIT) DE STATIONNER\b/g, 'noParking'],
   [/\bNE[ .]+(?:PAS )?STATIONNER(?: PAS)?\b|\bDO(?: NOT|N'?T) PARK\b/g, 'noParking'],
-  // In front of a garage or a gate
-  [/\bNE[ .]+(?:PAS )?(?:BLOQUER|OBSTRUER|ENCOMBRER)(?: PAS)?\b|\bDO(?: NOT|N'?T) (?:BLOCK|OBSTRUCT)\b/g, 'noParking'],
+  [KEEP_CLEAR, 'noParking'],
   // Kept clear for fire trucks, by by-law
   [/\bFIRE (?:ROUTE|LANE|ACCESS)\b|\b(?:VOIE|ROUTE|CHEMIN|PARCOURS|ACCES)(?: D'? ?ACCES)?(?: RESERVEE?)?(?: (?:POUR|AUX|DES|LES|D)\b)* ?'? ?(?:INCENDIES?|POMPIERS?)\b/g, 'noParking'],
   [/\bPARKING (?:IS )?(?:PERMITTED|ALLOWED)\b|\bSTATIONNEMENT (?:EST )?(?:PERMIS|AUTORISE)\b(?! AVEC)/g, 'parking'],
@@ -635,6 +637,9 @@ function buildTimes(reading: Reading): SignTimes[] {
     .map(({ days, hours }) => ({ days: days.filter(day => !excluded.includes(day)), hours }))
     .filter(({ days, hours }) => days.length > 0 && (days.length < 7 || hours.length > 0));
 }
+
+/** True for a sign that keeps one entrance clear. It says nothing about the street next to it. */
+export const isForEntrance = (text: string) => normaliseSign(text).search(KEEP_CLEAR) >= 0;
 
 /** One plate. For everything on a post, see post.ts. */
 export function parsePlate(text: string): ParsedPlate {

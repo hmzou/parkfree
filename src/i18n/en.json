@@ -575,6 +575,7 @@
     "right": "That's right",
     "correct": "Correct it",
     "official": "Official sign %{code}: %{name}",
+    "entrance": "A private sign: it keeps this entrance clear. It says nothing about the rest of the street.",
     "officialSheet": "See\u00a0it",
     "whichWay": "Which way does the arrow point?",
     "whichWayDetail": "The signs here point different ways. Pick the arrow on the sign marked below, and we'll tell you if you can park.",

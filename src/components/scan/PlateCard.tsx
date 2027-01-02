@@ -5,6 +5,7 @@ import { getLocale, t } from '../../i18n';
 import type { SignArrow } from '../../services/signs/arrow';
 import { officialSign, Province } from '../../services/signs/catalogue';
 import { plateDetails, plateTitle, readDetails } from '../../services/signs/describe';
+import { isForEntrance } from '../../services/signs/parse';
 import type { Group, SignAction, SignPlate } from '../../services/signs/plate';
 import { correctScan, isTooFar, isUnread, needsCheck, ruleOf, ScannedPlate } from '../../services/signs/scan';
 import { usualSigns } from '../../services/signs/usual';
@@ -64,7 +65,8 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, asksArrow
   const unread = unsure && isUnread(plate);
   const details = rule === null || (unsure && plate.doubts.includes('words')) ? [] : unsure ? readDetails(rule, plate.doubts) : plateDetails(rule);
   const usual = open ? [] : usualSigns(plate, province);
-  const official = rule && !unsure && officialSign(rule, province);
+  const entrance = rule !== null && !unsure && isForEntrance(plate.text);
+  const official = rule && !unsure && !entrance && officialSign(rule, province);
   const locale = getLocale() === 'fr' ? 'fr' : 'en';
 
   return (
@@ -81,6 +83,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, asksArrow
         {several && <CloseButton onPress={onRemove} label={t('scan.remove')} />}
       </View>
 
+      {entrance && <Text style={cardStyles.line}>{t('scan.entrance')}</Text>}
       {official && (
         <TouchableOpacity onPress={() => void Linking.openURL(official.link)} accessibilityRole="link" activeOpacity={0.7}>
           <Text style={cardStyles.line}>
@@ -190,7 +193,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, asksArrow
       )}
       {!tooFar && plate.unread.length > 0 && <Text style={cardStyles.subtitle}>{t('scan.unused', { words: plate.unread.join(', ') })}</Text>}
 
-      {(asksArrow || (rule && !tooFar)) && (
+      {(asksArrow || (rule && !tooFar && !entrance)) && (
         <View style={styles.arrowRow}>
           <Text style={[styles.arrowText, asksArrow && styles.arrowAsked]}>{t(`scan.arrow.${plate.arrow ?? 'unknown'}`)}</Text>
           <View style={styles.arrows}>
