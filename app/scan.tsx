@@ -5,8 +5,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 
-import { RulePanel } from '../src/components/RulePanel';
 import { AddToMap } from '../src/components/scan/AddToMap';
+import { Answers, SideAnswer } from '../src/components/scan/Answers';
 import { PlateCard } from '../src/components/scan/PlateCard';
 import { SignGuide } from '../src/components/scan/SignGuide';
 import { SignPhoto } from '../src/components/scan/SignPhoto';
@@ -19,6 +19,7 @@ import { useNow } from '../src/hooks/useNow';
 import { useParkHere } from '../src/hooks/useParkHere';
 import { useWinter } from '../src/hooks/useWinter';
 import { t } from '../src/i18n';
+import type { RuleLevel } from '../src/services/cityRules';
 import { detectCity, haversineMeters } from '../src/services/geo';
 import { followPhone, PhonePosition, PhotoFollower, readPosition } from '../src/services/position';
 import { cityRecordNotes, RecordNote } from '../src/services/signs/cityRecord';
@@ -27,7 +28,7 @@ import { CurbSide, placePin, placeSign, pointOnCurb, pointOnStreet } from '../sr
 import { encodeSign } from '../src/services/signs/plate';
 import { collectAddedSign, isConfirmedAt } from '../src/services/signs/reports';
 import { signVerdict } from '../src/services/signs/rules';
-import { isTooFar, needsCheck, newPlate, provinceOf, ruleOf, rulesHere, ScannedPlate, scanPlates } from '../src/services/signs/scan';
+import { isTooFar, needsArrow, needsCheck, newPlate, provinceOf, ruleOf, ScannedPlate, scanPlates, sidesOf } from '../src/services/signs/scan';
 import { collectPhotoFromBefore, Photo, takePhoto } from '../src/services/signs/takePhoto';
 import type { CutOut } from '../src/services/signs/view';
 import { streetParking } from '../src/services/streetParking';
@@ -40,6 +41,9 @@ type Notice = 'nothingFound' | 'noReader' | 'photoFailed' | 'cameraDenied';
 const NOT_MOVED_M = 2;
 /** Nobody photographs a sign from farther away, even when the phone is wrong about where it is */
 const FARTHEST_M = 120;
+
+/** What counts as the answer of a post that allows more on one side than on the other */
+const KINDEST: RuleLevel[] = ['ok', 'limited', 'pay', 'unclear', 'banned'];
 
 const RECORD_ICON: Record<RecordNote['match'], { name: 'checkmark-circle' | 'alert-circle' | 'information-circle'; color: string }> = {
   same: { name: 'checkmark-circle', color: COLORS.accent },
@@ -111,17 +115,19 @@ export default function ScanScreen() {
 
   // ─── What it means ──────────────────────────────────────────────────────────
 
-  const rules = useMemo(() => plates && rulesHere(plates), [plates]);
-  const verdict = useMemo(() => rules && signVerdict(rules, city ?? '', now, context), [rules, city, now, context]);
+  const sides = useMemo(() => plates && sidesOf(plates), [plates]);
+  const answers = useMemo((): SideAnswer[] | null => sides && sides.map(({ side, rules }) => (
+    { side, rules, verdict: rules.length > 0 ? signVerdict(rules, city ?? '', now, context) : null }
+  )), [sides, city, now, context]);
   const records = useMemo(
     () => {
       // Another street's record would only confuse
-      if (!rules || !street || !settled || city !== 'Ottawa') return [];
+      if (!plates || !sides || !street || !settled || city !== 'Ottawa') return [];
       const [lng, lat] = pointOnStreet(street);
-      return cityRecordNotes(overlays, { lat, lng }, street.road, rules);
+      return cityRecordNotes(overlays, { lat, lng }, street.road, plates.map(plate => ruleOf(plate)!));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the notes are in the app's language
-    [rules, city, overlays, street, settled, locale],
+    [plates, sides, city, overlays, street, settled, locale],
   );
 
   const movePin = useCallback((to: Coordinate) => {
@@ -180,8 +186,12 @@ export default function ScanScreen() {
       const seen = await readPhoto(taken.uri);
       const found = scanPlates(seen);
       if (seen.lines) {
-        const here = found.length > 0 ? rulesHere(found) : null;
-        void position.then(where => countSign(here ? signVerdict(here, cityAt(where ?? tapped) ?? '', now, context).level : 'unclear'));
+        const beside = (found.length > 0 && sidesOf(found)) || [];
+        void position.then(where => {
+          const levels = beside.filter(({ rules }) => rules.length > 0)
+            .map(({ rules }) => signVerdict(rules, cityAt(where ?? tapped) ?? '', now, context).level);
+          countSign(KINDEST.find(level => levels.includes(level)));
+        });
       }
       if (!seen.lines) setNotice('noReader');
       else if (found.length === 0) return setNotice('nothingFound');
@@ -215,9 +225,9 @@ export default function ScanScreen() {
 
   // ─── Parking ────────────────────────────────────────────────────────────────
 
-  const canPark = !session && verdict !== null && verdict.level !== 'banned' && phone !== null && city !== null;
-  const park = () => {
-    if (!rules || !verdict || !phone || !city) return;
+  const allowed = session || !phone || !city ? [] : answers?.filter(({ verdict }) => verdict && verdict.level !== 'banned') ?? [];
+  const park = ({ rules, verdict }: SideAnswer) => {
+    if (!verdict || !phone || !city) return;
     const [lng, lat] = street ? pointOnStreet(street) : [phone.lng, phone.lat];
     void parkHere(streetParking({
       info: { kind: 'sign', basis: 'driver', city, road: street?.road, sign: encodeSign(rules) },
@@ -234,12 +244,20 @@ export default function ScanScreen() {
   // ─── Screen ─────────────────────────────────────────────────────────────────
 
   const start = !plates && !reading;
-  const unclear = plates?.filter(plate => plate.here && needsCheck(plate)) ?? [];
+  const unclear = plates?.filter(needsCheck) ?? [];
   // Another photo comes first: reading the sign is the app's job, not the driver's
-  const question = unclear.some(isTooFar) ? 'closer' : unclear.some(plate => ruleOf(plate) === null) ? 'pick' : 'check';
-  const canAdd = photo?.source === 'camera' && rules !== null && rules.length > 0;
-  const forMap = canAdd && !locating && at && city && place && !tooFar
-    ? { photo: photo.uri, position: at, place, city, sign: encodeSign(rules) }
+  const question = unclear.some(isTooFar) ? 'closer'
+    : unclear.some(plate => ruleOf(plate) === null) ? 'pick'
+      : unclear.length > 0 ? 'check' : 'whichWay';
+  const forMap = photo?.source === 'camera' && plates && sides && !locating && at && city && place && !tooFar
+    ? {
+      photo: photo.uri,
+      position: at,
+      place,
+      city,
+      sides: sides.filter(({ rules }) => rules.length > 0),
+      arrowUnknown: plates.some(({ arrow }) => arrow === null),
+    }
     : null;
   const [lng, lat] = forMap ? pointOnStreet(forMap.place.street) : [0, 0];
   const isNew = forMap !== null && settled && forMap.place.unchecked && !isConfirmedAt(forMap.place.street.road, lat, lng);
@@ -287,12 +305,11 @@ export default function ScanScreen() {
 
         {plates && (
           <>
-            {verdict ? (
-              <RulePanel verdict={verdict} now={now}>
+            {answers ? (
+              <Answers answers={answers} now={now}>
                 {!city && <Text style={cardStyles.line}>{t('scan.noCity')}</Text>}
-                {rules?.length === 0 && <Text style={cardStyles.line}>{t('scan.noneHere')}</Text>}
                 {isNew && <Text style={cardStyles.line}>{t('scan.map.unsure')}</Text>}
-              </RulePanel>
+              </Answers>
             ) : (
               <View style={styles.check}>
                 <Text style={styles.checkTitle}>{t(`scan.${question}`)}</Text>
@@ -310,11 +327,11 @@ export default function ScanScreen() {
                 plate={plate}
                 province={province}
                 several={plates.length > 1}
+                asksArrow={needsArrow(plate, plates)}
                 onChange={change}
                 onRemove={() => remove(plate.id)}
               />
             ))}
-            {plates.length > 1 && <Text style={cardStyles.subtitle}>{t('scan.hereHint')}</Text>}
 
             {records.map(({ match, key, params }) => (
               <View key={key} style={styles.tip}>
@@ -337,7 +354,15 @@ export default function ScanScreen() {
                 onPickSide={pickSide}
               />
             )}
-            {canPark && <Button label={t('actions.parkHere')} icon="car" kind="solid" onPress={park} />}
+            {allowed.map(answer => (
+              <Button
+                key={answer.side}
+                label={t(answer.side === 'both' ? 'actions.parkHere' : `scan.park.${answer.side}`)}
+                icon="car"
+                kind="solid"
+                onPress={() => park(answer)}
+              />
+            ))}
             {forMap && (
               <AddToMap
                 key={`sign ${forMap.photo}`}

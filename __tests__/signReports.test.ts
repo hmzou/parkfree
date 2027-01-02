@@ -20,6 +20,7 @@ import {
 } from '../src/services/signs/reports';
 
 const mockCommit = jest.fn();
+const mockSet = jest.fn();
 /** What the server tells everyone who listens */
 let mockTell: (snap: { docs: { id: string; data: () => object }[] }) => void = () => {};
 
@@ -36,7 +37,7 @@ jest.mock('firebase/firestore', () => ({
   orderBy: jest.fn(),
   query: jest.fn(),
   serverTimestamp: jest.fn(),
-  writeBatch: () => ({ set: jest.fn(), commit: () => mockCommit() }),
+  writeBatch: () => ({ set: mockSet, commit: () => mockCommit() }),
   onSnapshot: (_query: unknown, listener: typeof mockTell) => { mockTell = listener; },
 }));
 
@@ -273,18 +274,46 @@ describe('signReportFeatures', () => {
     expect(signReportFeatures([base, { ...base, id: 'd', lng: base.lng + 0.0004 }])).toHaveLength(2);
   });
 
+  /** To the left no parking, to the right two hours */
+  const split: SignReport = { ...base, way: 'left', other: { sign: twoHours, stretch: [[-75.6993, LAT], [-75.699, LAT]] } };
+
+  it('draws both sides of a post whose signs point different ways', () => {
+    const features = signReportFeatures([split]);
+    expect(features.map(({ properties }) => properties?.sign)).toEqual([noParking, twoHours]);
+    expect(features.map(({ geometry }) => (geometry as GeoJSON.LineString).coordinates)).toEqual([split.stretch, split.other!.stretch]);
+    // A newer photo of the same post replaces both
+    expect(signReportFeatures([split, { ...base, id: 'b', way: 'both', createdAt: later }])).toHaveLength(1);
+  });
+
+  it('takes two drivers to agree on both sides', () => {
+    const again = { ...split, id: 'b', by: 'two', createdAt: later };
+    const confirmed = (report: SignReport) => signReportFeatures([split, report]).every(({ properties }) => !properties?.oneReport);
+    expect(confirmed(again)).toBe(true);
+    expect(confirmed({ ...again, way: 'right' })).toBe(false);
+    expect(confirmed({ ...again, other: { ...split.other!, sign: noParking } })).toBe(false);
+    expect(confirmed({ ...again, other: undefined })).toBe(false);
+  });
+
   it('drops reports it cannot read', () => {
-    const data = { ...base, stretch: [{ lng: -75.7, lat: LAT }, { lng: -75.69, lat: LAT }] };
+    const stretch = [{ lng: -75.7, lat: LAT }, { lng: -75.69, lat: LAT }];
+    const data = { ...base, stretch };
     expect(reportFromData('a', data)?.sign).toBe(noParking);
     expect(reportFromData('a', { ...data, sign: 'Z|9' })).toBeNull();
     expect(reportFromData('a', { ...data, stretch: [] })).toBeNull();
+    expect(reportFromData('a', { ...data, way: 'left', other: { sign: twoHours, stretch } })).toMatchObject({
+      way: 'left', other: { sign: twoHours, stretch: [[-75.7, LAT], [-75.69, LAT]] },
+    });
+    // The side it can read still counts
+    const half = reportFromData('a', { ...data, way: 'left', other: { sign: 'Z|9', stretch } });
+    expect(half?.sign).toBe(noParking);
+    expect(half?.other).toBeUndefined();
   });
 });
 
 describe('after a driver has added a sign', () => {
   const sign = encodeSign([blankPlate('noParking')]);
   const report = {
-    sign, lat: LAT, lng: -75.699, side: 'left' as const, road: 'Bank St', city: 'Ottawa', stretch: [[-75.6993, LAT], [-75.6987, LAT]],
+    sign, way: 'both' as const, lat: LAT, lng: -75.699, side: 'left' as const, road: 'Bank St', city: 'Ottawa', stretch: [[-75.6993, LAT], [-75.6987, LAT]],
     evidence: { image: '', lat: LAT, lng: -75.699, accuracyMeters: 5, headingDeg: null, sideMethod: 'position' as const },
   };
 
@@ -298,6 +327,17 @@ describe('after a driver has added a sign', () => {
     });
     expect(added).not.toHaveProperty('evidence');
     expect(collectAddedSign()).toBeNull();
+  });
+
+  it('sends both sides of the post in one report', async () => {
+    mockCommit.mockResolvedValue(undefined);
+    mockSet.mockClear();
+    const other = { sign: 'P120||||', stretch: [[-75.699, LAT], [-75.6987, LAT]] };
+    await submitSignReport('user', { ...report, way: 'left', other });
+    expect(mockSet.mock.calls[1][1]).toMatchObject({
+      way: 'left', sign, other: { sign: 'P120||||', stretch: [{ lng: -75.699, lat: LAT }, { lng: -75.6987, lat: LAT }] },
+    });
+    expect(signReportFeatures([collectAddedSign()!]).map(({ properties }) => properties?.sign)).toEqual([sign, 'P120||||']);
   });
 
   it('shows nothing when the sign was not saved', async () => {

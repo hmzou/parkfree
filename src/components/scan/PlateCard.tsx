@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Linking, StyleSheet, Switch, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { Linking, StyleSheet, Text, TextInput, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getLocale, t } from '../../i18n';
+import type { SignArrow } from '../../services/signs/arrow';
 import { officialSign, Province } from '../../services/signs/catalogue';
 import { plateDetails, plateTitle, readDetails } from '../../services/signs/describe';
 import type { Group, SignAction, SignPlate } from '../../services/signs/plate';
@@ -30,6 +31,12 @@ const DRAWING = 36;
 const CHOICE_FRAME = DRAWING + 25;
 const LONGEST_WORD = 88;
 
+const ARROWS: { arrow: SignArrow; icon: 'arrow-back' | 'arrow-forward' | 'swap-horizontal' }[] = [
+  { arrow: 'left', icon: 'arrow-back' },
+  { arrow: 'both', icon: 'swap-horizontal' },
+  { arrow: 'right', icon: 'arrow-forward' },
+];
+
 /** What sets a sign apart from others with its symbol */
 function linesOf(sign: SignPlate): string[] {
   return [...(sign.action === 'parking' ? [plateTitle(sign)] : []), ...plateDetails(sign)];
@@ -40,12 +47,14 @@ interface Props {
   province: Province;
   /** More than one sign on the post: each can be left out */
   several: boolean;
+  /** The answer waits for the way its arrow points */
+  asksArrow: boolean;
   onChange: (plate: ScannedPlate) => void;
   onRemove: () => void;
 }
 
 /** One sign of the post: what it says, which official sign it is, and a way to put it right. */
-export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange, onRemove }) => {
+export const PlateCard: React.FC<Props> = ({ plate, province, several, asksArrow, onChange, onRemove }) => {
   const rule = ruleOf(plate);
   const { fontScale } = useWindowDimensions();
   const tooFar = isTooFar(plate);
@@ -59,7 +68,7 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
   const locale = getLocale() === 'fr' ? 'fr' : 'en';
 
   return (
-    <View style={[cardStyles.card, unsure && styles.unsure, !plate.here && styles.off]}>
+    <View style={[cardStyles.card, (unsure || asksArrow) && styles.unsure]}>
       <View style={cardStyles.header}>
         {rule && <SignDrawing sign={rule} />}
         <View style={cardStyles.grow}>
@@ -181,16 +190,27 @@ export const PlateCard: React.FC<Props> = ({ plate, province, several, onChange,
       )}
       {!tooFar && plate.unread.length > 0 && <Text style={cardStyles.subtitle}>{t('scan.unused', { words: plate.unread.join(', ') })}</Text>}
 
-      {several && (
-        <View style={styles.here}>
-          <Text style={styles.hereText}>{t('scan.here')}</Text>
-          <Switch
-            value={plate.here}
-            onValueChange={here => onChange({ ...plate, here })}
-            trackColor={{ false: '#444', true: COLORS.accent }}
-            thumbColor="#fff"
-            accessibilityLabel={t('scan.here')}
-          />
+      {(asksArrow || (rule && !tooFar)) && (
+        <View style={styles.arrowRow}>
+          <Text style={[styles.arrowText, asksArrow && styles.arrowAsked]}>{t(`scan.arrow.${plate.arrow ?? 'unknown'}`)}</Text>
+          <View style={styles.arrows}>
+            {ARROWS.map(({ arrow, icon }) => {
+              const selected = plate.arrow === arrow;
+              return (
+                <TouchableOpacity
+                  key={arrow}
+                  style={[styles.arrow, selected && styles.chosen]}
+                  onPress={() => onChange({ ...plate, arrow })}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={t(`scan.arrow.pick.${arrow}`)}
+                >
+                  <Ionicons name={icon} size={20} color={selected ? COLORS.accent : asksArrow ? COLORS.warn : COLORS.textDim} />
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
       )}
     </View>
@@ -201,9 +221,6 @@ const styles = StyleSheet.create({
   unsure: {
     borderWidth: 1,
     borderColor: COLORS.warn,
-  },
-  off: {
-    opacity: 0.55,
   },
   detail: {
     color: COLORS.textSoft,
@@ -295,16 +312,33 @@ const styles = StyleSheet.create({
     minHeight: 72,
     textAlignVertical: 'top',
   },
-  here: {
+  arrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
-  hereText: {
+  arrowText: {
     color: COLORS.text,
     fontSize: 14,
+    lineHeight: 19,
     fontWeight: '600',
     flex: 1,
+  },
+  arrowAsked: {
+    color: COLORS.warn,
+  },
+  arrows: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  arrow: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: COLORS.line,
+    borderRadius: 12,
   },
 });

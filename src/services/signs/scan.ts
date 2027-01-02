@@ -1,13 +1,12 @@
+import type { SignArrow } from './arrow';
 import type { Province } from './catalogue';
 import type { Look } from './closeUp';
-import type { SignPlate } from './plate';
+import { encodeSign, SignPlate } from './plate';
 import { completePlates, Correction, correctPlate, emptyPlate, parsePost, ReadPlate } from './post';
 
 /** One plate of the scanned post, with what the driver said about it. */
 export interface ScannedPlate extends ReadPlate {
   id: number;
-  /** Off for a sign whose arrow points away from the car */
-  here: boolean;
   /** The driver compared the doubtful parts with the sign */
   confirmed: boolean;
   /** The photo shows its symbol small, from the side or not at all */
@@ -18,7 +17,7 @@ let lastId = 0;
 
 export function newPlate(plate: ReadPlate = emptyPlate(), small = false): ScannedPlate {
   lastId += 1;
-  return { ...plate, id: lastId, here: true, confirmed: false, small };
+  return { ...plate, id: lastId, confirmed: false, small };
 }
 
 /** On the test photos, every printed sign that was misread had a ring narrower than this, in pixels. */
@@ -68,10 +67,36 @@ export function isTooFar(plate: ScannedPlate): boolean {
   return plate.small && needsCheck(plate);
 }
 
-/** The rules for the driver's own spot. Null while one of them still needs a look: never guess. */
-export function rulesHere(plates: ScannedPlate[]): SignPlate[] | null {
-  const here = plates.filter(plate => plate.here);
-  return here.some(needsCheck) ? null : here.map(plate => ruleOf(plate)!);
+const pointsOneWay = ({ arrow }: ScannedPlate) => arrow === 'left' || arrow === 'right';
+
+/** Another sign on the post points one way only, so it matters where this one points, and nobody could tell. */
+export function needsArrow(plate: ScannedPlate, plates: ScannedPlate[]): boolean {
+  return plate.arrow === null && plates.some(pointsOneWay);
+}
+
+/** What counts for a car on one side of the post, seen facing the signs, or on both. */
+export interface PostSide {
+  side: SignArrow;
+  /** Empty where none of the signs count */
+  rules: SignPlate[];
+}
+
+/**
+ * The rules on each side of the post: signs often hang there together because
+ * one counts to its left and the other to its right. Null while one of them
+ * still needs a look: never guess.
+ */
+export function sidesOf(plates: ScannedPlate[]): PostSide[] | null {
+  if (plates.some(plate => needsCheck(plate) || needsArrow(plate, plates))) return null;
+  const beside = (side: SignArrow): PostSide => ({
+    side,
+    rules: plates.filter(({ arrow }) => side === 'both' || arrow === 'both' || arrow === side).map(plate => ruleOf(plate)!),
+  });
+  if (!plates.some(pointsOneWay)) return [beside('both')];
+  const [left, right] = [beside('left'), beside('right')];
+  // Two signs that say the same, one for each side
+  const codeOf = ({ rules }: PostSide) => rules.map(rule => encodeSign([rule])).sort().join('/');
+  return codeOf(left) === codeOf(right) ? [{ ...left, side: 'both' }] : [left, right];
 }
 
 const FRENCH = /\d\s?h\b|\b(?:lun|mar|mer|jeu|ven|sam|dim)\b|except[eé]\b|stationne/i;

@@ -232,6 +232,12 @@ function submit(db, name, photoData, reportData) {
   return batch.commit();
 }
 await allowed('adding a sign', submit(carol, 's1', photo('carol'), report('carol')));
+const other = { sign: 'P120$||||', stretch: [{ lng: -75.7, lat: 45.411 }, { lng: -75.699, lat: 45.412 }] };
+await allowed('adding both sides of a post', submit(carol, 'b1', photo('carol'), report('carol', { way: 'left', other })));
+await refused('a side that does not exist', submit(carol, 'b2', photo('carol'), report('carol', { way: 'up' })));
+await refused('free text for the other side', submit(carol, 'b3', photo('carol'), report('carol', { way: 'left', other: { ...other, sign: 'Hello there' } })));
+await refused('more about the other side than it takes', submit(carol, 'b4', photo('carol'), report('carol', { way: 'left', other: { ...other, name: 'Carol' } })));
+await refused('the other side without its stretch', submit(carol, 'b5', photo('carol'), report('carol', { way: 'left', other: { sign: other.sign } })));
 await refused('adding a sign without an account', submit(alice, 's2', photo('alice'), report('alice')));
 await refused('a report without its photo', submit(carol, 's3', null, report('carol')));
 await refused('a photo without its report', submit(carol, 's4', photo('carol'), null));

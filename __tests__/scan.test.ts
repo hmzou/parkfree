@@ -2,19 +2,26 @@ import { cityRecordNotes } from '../src/services/signs/cityRecord';
 import { decodeSign, encodeSign, SignPlate } from '../src/services/signs/plate';
 import type { SignLine } from '../src/services/signs/post';
 import { findSymbols } from '../src/services/signs/symbol';
-import { correctScan, isTooFar, needsCheck, newPlate, provinceOf, rulesHere, scanPlates } from '../src/services/signs/scan';
+import {
+  correctScan, isTooFar, needsArrow, needsCheck, newPlate, provinceOf, ScannedPlate, scanPlates, sidesOf,
+} from '../src/services/signs/scan';
 import { streetParking } from '../src/services/streetParking';
 import { setLocale } from '../src/i18n';
 import { letterP, photo, RED } from './support/signPhoto';
 
 const line = (text: string, y: number): SignLine => ({ text, x: 0.3, y, width: 0.3, height: 0.04 });
 const scan = (...lines: string[]) => scanPlates({ lines: lines.map((text, i) => line(text, 0.1 + i * 0.05)), symbols: [] });
+/** What counts all around the sign */
+const rulesAt = (plates: ScannedPlate[]) => {
+  const sides = sidesOf(plates);
+  return sides && sides.map(({ side, rules }) => { expect(side).toBe('both'); return rules; })[0];
+};
 
 describe('a scanned photo', () => {
   it('gives an answer when everything on the sign is clear', () => {
     const plates = scan('NO PARKING', '7 AM - 9 AM', 'MON-FRI');
     expect(plates).toHaveLength(1);
-    expect(encodeSign(rulesHere(plates)!)).toBe('N|12345:420-540|||');
+    expect(encodeSign(rulesAt(plates)!)).toBe('N|12345:420-540|||');
   });
 
   it('has nothing to say about a shop front', () => {
@@ -25,11 +32,11 @@ describe('a scanned photo', () => {
   it('holds back the answer until the driver checked what is doubtful', () => {
     const [plate] = scan('NO PARKING', '9 AM - 5 PM', 'MON FRI');
     expect(needsCheck(plate)).toBe(true);
-    expect(rulesHere([plate])).toBeNull();
-    expect(rulesHere([{ ...plate, confirmed: true }])).toHaveLength(1);
+    expect(rulesAt([plate])).toBeNull();
+    expect(rulesAt([{ ...plate, confirmed: true }])).toHaveLength(1);
     // Other words can bring other doubts
     expect(correctScan({ ...plate, confirmed: true }, { text: 'NO PARKING\n9 AM - 5 PM\nMON' }).confirmed).toBe(false);
-    expect(rulesHere([correctScan(plate, { text: 'NO PARKING\n9 AM - 5 PM\nMON-FRI' })])).toHaveLength(1);
+    expect(rulesAt([correctScan(plate, { text: 'NO PARKING\n9 AM - 5 PM\nMON-FRI' })])).toHaveLength(1);
   });
 
   it('knows when a photo from closer would tell', () => {
@@ -51,35 +58,60 @@ describe('a scanned photo', () => {
 
   it('never takes a lone P for permission to park', () => {
     const [plate] = scan('P', '9h-17h');
-    expect(rulesHere([{ ...plate, confirmed: true }])).toBeNull();
+    expect(rulesAt([{ ...plate, confirmed: true }])).toBeNull();
     const seen = correctScan(plate, { seen: { action: 'noParking', reserved: null } });
-    expect(encodeSign(rulesHere([seen])!)).toBe('N|0123456:540-1020|||');
+    expect(encodeSign(rulesAt([seen])!)).toBe('N|0123456:540-1020|||');
   });
 
   it('never answers from the symbols alone when nothing could read the words', () => {
     const picture = photo([{ ring: RED, inside: letterP, slash: true, radius: 34, x: 120, y: 80 }]);
     const [plate] = scanPlates({ lines: null, symbols: findSymbols(picture) });
     expect(plate.action).toBe('noParking');
-    expect(rulesHere([plate])).toBeNull();
-    expect(rulesHere([correctScan(plate, { seen: { action: 'noStopping', reserved: null } })])).toBeNull();
-    expect(encodeSign(rulesHere([correctScan(plate, { text: '23h - 7h' })])!)).toBe('N|0123456:1380-1860|||');
-    expect(rulesHere([{ ...plate, confirmed: true }])).toHaveLength(1);
+    expect(rulesAt([plate])).toBeNull();
+    expect(rulesAt([correctScan(plate, { seen: { action: 'noStopping', reserved: null } })])).toBeNull();
+    expect(encodeSign(rulesAt([correctScan(plate, { text: '23h - 7h' })])!)).toBe('N|0123456:1380-1860|||');
+    expect(rulesAt([{ ...plate, confirmed: true }])).toHaveLength(1);
   });
 
   it('asks what else is on a green P before calling a street free', () => {
     const plate = correctScan(newPlate(), { seen: { action: 'parking', reserved: null } });
     expect(plate.doubts).toEqual(['words']);
-    expect(rulesHere([plate])).toBeNull();
-    expect(rulesHere([correctScan(plate, { text: '2 HR' })])).toHaveLength(1);
+    expect(rulesAt([plate])).toBeNull();
+    expect(rulesAt([correctScan(plate, { text: '2 HR' })])).toHaveLength(1);
     // Nor is a crossed-out P picked by hand "at all times" until the driver says so
-    expect(rulesHere([correctScan(newPlate(), { seen: { action: 'noParking', reserved: null } })])).toBeNull();
+    expect(rulesAt([correctScan(newPlate(), { seen: { action: 'noParking', reserved: null } })])).toBeNull();
   });
 
-  it('leaves out signs for the other side of the post, clear or not', () => {
-    const [near] = scan('2 HR PARKING', '9 AM - 5 PM');
-    const away = { ...newPlate(), here: false };
-    expect(rulesHere([near, away])).toHaveLength(1);
-    expect(rulesHere([{ ...near, here: false }, away])).toEqual([]);
+  describe('with signs that point different ways', () => {
+    const [stay] = scan('2 HR PARKING', '9 AM - 5 PM');
+    const [never] = scan('NO PARKING');
+    const sides = (...plates: ScannedPlate[]) => sidesOf(plates)?.map(({ side, rules }) => [side, encodeSign(rules)]);
+
+    it('has an answer for each side of the post', () => {
+      expect(sides({ ...stay, arrow: 'left' }, { ...never, arrow: 'right' })).toEqual([['left', 'P120|0123456:540-1020|||'], ['right', 'N||||']]);
+      // One that counts both ways belongs to both answers
+      expect(sides({ ...never, arrow: 'both' }, { ...stay, arrow: 'right' })).toEqual([['left', 'N||||'], ['right', 'N||||/P120|0123456:540-1020|||']]);
+      expect(sides({ ...never, arrow: 'left' })).toEqual([['left', 'N||||'], ['right', '']]);
+    });
+
+    it('has one answer where both sides are the same', () => {
+      expect(sides({ ...never, arrow: 'both' }, { ...stay, arrow: null })).toEqual([['both', 'N||||/P120|0123456:540-1020|||']]);
+      expect(sides({ ...never, arrow: 'left' }, { ...never, arrow: 'right' })).toEqual([['both', 'N||||']]);
+    });
+
+    it('asks where a sign points instead of guessing', () => {
+      const unknown = { ...never, arrow: null };
+      expect(sidesOf([unknown, { ...stay, arrow: 'left' }])).toBeNull();
+      expect(needsArrow(unknown, [unknown, { ...stay, arrow: 'left' }])).toBe(true);
+      expect(needsArrow(unknown, [unknown, { ...stay, arrow: 'both' }])).toBe(false);
+      // What the driver says about its words doesn't change its arrow
+      expect(correctScan({ ...never, arrow: 'right' }, { text: 'NO STOPPING' }).arrow).toBe('right');
+    });
+
+    it('says nothing about either side while one of the signs is not clear', () => {
+      const [doubtful] = scan('NO PARKING', '9 AM - 5 PM', 'MON FRI');
+      expect(sidesOf([{ ...doubtful, arrow: 'right' }, { ...stay, arrow: 'left' }])).toBeNull();
+    });
   });
 
   it('looks signs up in the list of the right province', () => {

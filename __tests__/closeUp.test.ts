@@ -1,6 +1,6 @@
 import { readSigns } from '../src/services/signs/closeUp';
 import { encodeSign } from '../src/services/signs/plate';
-import { needsCheck, ruleOf, rulesHere, scanPlates } from '../src/services/signs/scan';
+import { needsCheck, ruleOf, scanPlates, sidesOf } from '../src/services/signs/scan';
 import { placeOn } from '../src/services/signs/sheet';
 import { cutOutOf, SignView } from '../src/services/signs/view';
 import { ahead, fromTheSide, NO_PARKING, NO_STOPPING, PARKING, Phone, phoneOn, StreetSign, turnBetween } from './support/street';
@@ -98,7 +98,7 @@ describe('reading a sign from close up', () => {
 
     const seen = await readSigns({ ...phone, text: async () => null, drawn: async () => null });
     expect(seen.lines).toBeNull();
-    expect(rulesHere(scanPlates(seen))).toBeNull();
+    expect(sidesOf(scanPlates(seen))).toBeNull();
   });
 });
 

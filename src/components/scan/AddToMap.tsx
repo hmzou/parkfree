@@ -6,19 +6,14 @@ import { t } from '../../i18n';
 import { prettyRoad } from '../../i18n/roads';
 import { useAuth } from '../../contexts/AuthContext';
 import type { PhonePosition } from '../../services/position';
-import type { SignArrow } from '../../services/signs/arrow';
 import { pointOnStreet, SignPlace, signStretch } from '../../services/signs/placement';
+import { encodeSign } from '../../services/signs/plate';
 import { SideMethod, submitSignReport } from '../../services/signs/reports';
-import { Button, cardStyles, Chip, COLORS } from '../ui';
+import type { PostSide } from '../../services/signs/scan';
+import { Button, cardStyles, COLORS } from '../ui';
 
 /** Readable for whoever checks the sign, small enough for a phone connection */
 const PHOTO_WIDTH = 960;
-
-const ARROWS: { arrow: SignArrow; icon: 'arrow-back' | 'arrow-forward' | 'swap-horizontal' }[] = [
-  { arrow: 'left', icon: 'arrow-back' },
-  { arrow: 'right', icon: 'arrow-forward' },
-  { arrow: 'both', icon: 'swap-horizontal' },
-];
 
 interface Props {
   photo: string;
@@ -28,17 +23,20 @@ interface Props {
   /** The street and the curb are certain, or the driver said so */
   settled: boolean;
   city: string;
-  /** What the sign says, see plate.ts */
-  sign: string;
+  /** What counts on each side of the post, one of them at least */
+  sides: PostSide[];
+  /** Nobody knows yet which way the arrow of one of the signs points */
+  arrowUnknown: boolean;
   onSent: () => void;
   /** Leaves for the map, which then opens the new sign */
   onShow: () => void;
 }
 
 /** Lets a driver with an account colour this curb for everyone. */
-export const AddToMap: React.FC<Props> = ({ photo, position, place, sideMethod, settled, city, sign, onSent, onShow }) => {
+export const AddToMap: React.FC<Props> = ({
+  photo, position, place, sideMethod, settled, city, sides, arrowUnknown, onSent, onShow,
+}) => {
   const { account, uid } = useAuth();
-  const [arrow, setArrow] = useState<SignArrow | null>(null);
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
   const { street, side } = place;
 
@@ -63,7 +61,6 @@ export const AddToMap: React.FC<Props> = ({ photo, position, place, sideMethod, 
   }
 
   const send = async () => {
-    if (!arrow) return;
     setState('sending');
     try {
       const { base64 } = await ImageManipulator.manipulateAsync(
@@ -73,14 +70,17 @@ export const AddToMap: React.FC<Props> = ({ photo, position, place, sideMethod, 
       );
       if (!base64) throw new Error('no image data');
       const [lng, lat] = pointOnStreet(street);
+      const [first, other] = sides.map(({ side: way, rules }) => ({
+        way, sign: encodeSign(rules), stretch: signStretch(street, { side, arrow: way }),
+      }));
       await submitSignReport(uid, {
-        sign,
+        ...first,
+        ...(other ? { other: { sign: other.sign, stretch: other.stretch } } : {}),
         lat,
         lng,
         side,
         road: street.road,
         city,
-        stretch: signStretch(street, { side, arrow }),
         evidence: {
           image: base64,
           lat: position.lat,
@@ -103,40 +103,18 @@ export const AddToMap: React.FC<Props> = ({ photo, position, place, sideMethod, 
       <Text style={cardStyles.title}>{t('scan.map.title')}</Text>
       <Text style={cardStyles.line}>{t('scan.map.blurb')}</Text>
 
-      <Text style={styles.value}>{t('scan.map.arrow')}</Text>
-      <View style={styles.arrows}>
-        {ARROWS.map(choice => (
-          <Chip
-            key={choice.arrow}
-            label={t(`scan.map.arrows.${choice.arrow}`)}
-            icon={choice.icon}
-            selected={arrow === choice.arrow}
-            onPress={() => setArrow(choice.arrow)}
-          />
-        ))}
-      </View>
-
+      {arrowUnknown && <Text style={styles.first}>{t('scan.arrow.first')}</Text>}
       {!settled && <Text style={styles.first}>{t('scan.place.first')}</Text>}
       {state === 'failed' && <Text style={styles.failed}>{t('scan.map.failed')}</Text>}
       {state === 'sending'
         ? <ActivityIndicator color={COLORS.accent} style={styles.sending} />
-        : <Button label={t('scan.map.send')} icon="map-outline" onPress={() => void send()} disabled={!arrow || !settled} />}
+        : <Button label={t('scan.map.send')} icon="map-outline" onPress={() => void send()} disabled={arrowUnknown || !settled} />}
       <Text style={cardStyles.subtitle}>{t('scan.map.privacy')}</Text>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  value: {
-    color: COLORS.text,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  arrows: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
   sending: {
     minHeight: 44,
   },

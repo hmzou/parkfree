@@ -529,7 +529,7 @@
     "tip": {
       "close": "Get close, so the sign fills most of the photo.",
       "all": "Include every sign on the post.",
-      "arrow": "Check the arrows: a sign only counts on the side its arrow points to."
+      "arrow": "Face the sign: we read its arrows too."
     },
     "takePhoto": "Take a photo",
     "choosePhoto": "Choose a photo",
@@ -576,9 +576,30 @@
     "correct": "Correct it",
     "official": "Official sign %{code}: %{name}",
     "officialSheet": "See\u00a0it",
-    "here": "Counts for my spot",
-    "hereHint": "Switch off the signs whose arrow points away from your car.",
-    "noneHere": "No sign counts here, so these are the city's usual rules.",
+    "whichWay": "Which way does the arrow point?",
+    "whichWayDetail": "The signs here point different ways. Pick the arrow on the sign marked below, and we'll tell you if you can park.",
+    "arrow": {
+      "left": "Its arrow points left",
+      "right": "Its arrow points right",
+      "both": "Counts both ways",
+      "unknown": "Which way does its arrow point? Tap the middle one if it has none.",
+      "first": "First pick above which way the arrow points.",
+      "pick": {
+        "left": "Left",
+        "right": "Right",
+        "both": "Both ways or no arrow"
+      }
+    },
+    "side": {
+      "left": "Left of the sign",
+      "right": "Right of the sign",
+      "none": "No sign here counts on this side. Look for the next one.",
+      "hint": "Left and right as you face the signs."
+    },
+    "park": {
+      "left": "Park left of the sign",
+      "right": "Park right of the sign"
+    },
     "noCity": "We don't know which city you're in, so its own limits and winter bans aren't included.",
     "addPlate": "Add a sign",
     "photoPrivacy": "The photo stays on your phone unless you add the sign to the map. The sign itself always wins over what we read.",
@@ -615,12 +636,6 @@
       "west": "west",
       "otherSide": "Other side",
       "usedTap": "We couldn't get your position, so this is the street you tapped.",
-      "arrow": "Where does the arrow point, seen facing the sign?",
-      "arrows": {
-        "left": "Left",
-        "right": "Right",
-        "both": "Both ways or no arrow"
-      },
       "send": "Add to the map",
       "failed": "The sign wasn't sent. Check your connection and try again.",
       "privacy": "The photo and your position are kept privately so the sign can be checked. Your name is never shown.",
