@@ -1,7 +1,7 @@
 import { readSigns } from '../src/services/signs/closeUp';
 import { encodeSign } from '../src/services/signs/plate';
 import { scanPlates, sidesOf } from '../src/services/signs/scan';
-import { RED } from './support/signPhoto';
+import { GREEN, RED } from './support/signPhoto';
 import { ahead, NO_PARKING, NO_STOPPING, PARKING, phoneOn, read, signWith, StreetSign, WEEKDAYS } from './support/street';
 
 const near = ahead(0.5, 0.35, 0.16);
@@ -38,6 +38,24 @@ describe('a post with more than one sign', () => {
       { plane: ahead(0.5, 0.44, 0.07), symbol: null, rows: [{ text: '2 AM - 3 AM', v: -1.02, u: 0.6, height: 0.15 }, ...words], end: 2.2 },
     ]));
     expect(signs.slice(1)).toEqual(['N|12345:420-540||delivery|']);
+  });
+
+  it('finds a loading zone at the top of a tall post, or asks about it', async () => {
+    const post = (...hours: NonNullable<StreetSign['rows']>) => phoneOn([
+      { plane: ahead(0.5, 0.14, 0.06), symbol: null, end: 2, rows: [{ text: 'LOADING', v: -0.9, read: ['OADING', 'LOADING'] }, ...hours] },
+      { plane: ahead(0.5, 0.34, 0.06), symbol: PARKING, rows: [{ text: '30 MIN', v: 1.4 }, { text: '9 AM - 4 PM', v: 1.9 }], end: 2.4 },
+      { plane: ahead(0.5, 0.58, 0.065), symbol: PARKING, rows: [{ text: '2 H', v: 1.4 }, { text: '4 PM - 6 PM', v: 1.9 }], end: 2.4 },
+    ]);
+    const below = ['P30|0123456:540-960|||', 'P120|0123456:960-1080|||'];
+    expect(await read(post({ text: '7 AM - 9 AM', v: 0.2 }, { text: 'MON-FRI', v: 0.8 }))).toEqual(['N|12345:420-540||delivery|', ...below]);
+    expect(await read(post({ text: '7 AM - 9 AM', v: 0.2, read: [null] }))).toEqual([expect.stringMatching(/\?$/), ...below]);
+  });
+
+  it('counts a small sign in front of something round and green once', async () => {
+    expect(await read(phoneOn([
+      { plane: ahead(0.5, 0.42, 0.3), symbol: { ring: GREEN, inside: () => false, slash: false }, rows: [], end: 1.1 },
+      signWith([{ text: '9 AM - 4 PM', v: 1.5 }, WEEKDAYS], { plane: ahead(0.5, 0.3, 0.05), end: 2.4 }),
+    ]))).toEqual(['N|12345:540-960|||']);
   });
 
   it('asks when only half of the small minutes on a loading zone can be seen', async () => {

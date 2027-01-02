@@ -118,7 +118,7 @@ describe('the words on Quebec signs', () => {
 
   it('never drops part of a sign without a word', () => {
     // A dash, a letter or half of the hours went missing
-    for (const text of ['\\P 7AM\n9AM', '\\P 9h-16F30', '\\P 7h', '\\P 7h-9h 4PM', '\\P 1830-24h', 'P 02R 10h-20h', '\\P 18h30-14h30']) {
+    for (const text of ['2H\n6=\nRIN PR', '\\P 7AM\n9AM', '\\P 9h-16F30', '\\P 7h', '\\P 7h-9h 4PM', '\\P 1830-24h', 'P 02R 10h-20h', '\\P 18h30-14h30']) {
       expect([text, parsePlate(text).doubts]).toEqual([text, ['hours']]);
     }
     // Tuesday to Thursday must not look free because "A" was read as "I"

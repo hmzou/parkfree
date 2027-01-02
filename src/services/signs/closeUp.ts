@@ -315,6 +315,9 @@ async function findShapes(eyes: Eyes, sheet: Plane, area: Area, symbol: SignSymb
   return { arrow: arrow && { ...rows(arrow, SHAPES), way: arrow.way }, green: green && { ...rows(green, unit), pays: green.pays } };
 }
 
+/** How to look at nothing but one row of hours, found by trying on rows that no other look had read: nearly all need only the first */
+const ROW_LOOKS: ['straight' | 'level', number][] = [['straight', 60], ['level', 120]];
+
 /** What one sign says, on its own sheet, and its longer lines where they stand on the photo. `first` is what the whole photo showed there. */
 async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[], symbol: SignSymbol | null, { arrow, green }: Shapes): Promise<{ words: SignLine[]; long: PhotoLine[] }> {
   const look = async (from: Plane, radius: number): Promise<{ lines: SignLine[]; long: PhotoLine[] }> => {
@@ -364,8 +367,18 @@ async function readSign(eyes: Eyes, sheet: Plane, area: Area, first: SignLine[],
   // Small print that's pale on the photo is clearer once the light is evened out
   if (!isDone() && (symbol?.veil ?? 0) > CLEAR_VIEW) looks.push(withRaised(withoutLetter((await print.lines()).map(line => lineOn(sheet, line)))));
   const words = agreement(looks);
+  // Large digits that only the drawing showed can be wrong: an 8 whose left half is pale is a 3
+  const isSeen = (i: number) => digits[i].some(({ same, other }) => same + other > 0);
+  for (const [i, { text, x, y, width, height }] of raised.entries()) {
+    const strip: Area = { left: x - 0.5, right: x + width + 0.5, top: y - 0.1, bottom: y + height + 0.1 };
+    for (const [from, radius] of ROW_LOOKS) {
+      if (text === null || isSeen(i)) break;
+      const part = partOf(from === 'straight' ? straight : sheet, strip);
+      withRaised((await eyes.text(longSide(strip, radius), part) ?? []).map(line => lineOn(sheet, lineFrom(part, line))));
+    }
+  }
   raised.forEach(({ text, half: _, ...row }, i) => {
-    if (text === null || digits[i].every(({ same, other }) => same >= other)) return;
+    if (text === null || (isSeen(i) && digits[i].every(({ same, other }) => same >= other))) return;
     for (const line of words) if (isAt(row, line) && /\d/.test(line.text)) line.unsure = 'hours';
   });
   for (const { text, half, ...row } of raised) {
@@ -586,7 +599,7 @@ async function onSamePost(eyes: Eyes, found: SignSymbol[]): Promise<SignSymbol[]
   const isOnPhoto = (v: number) => pointOn(clear.plane, 0, v).every(at => at > 0 && at < 1);
   while (area.top < -1.5 && !isOnPhoto(area.top)) area.top += 0.5;
   while (area.bottom > 1.5 && !isOnPhoto(area.bottom)) area.bottom -= 0.5;
-  const all = [...found];
+  let all = found;
   const itself = ({ width }: SignPicture) => {
     const radius = width / (area.right - area.left);
     return { x: -area.left * radius, y: -area.top * radius, radius };
@@ -595,15 +608,18 @@ async function onSamePost(eyes: Eyes, found: SignSymbol[]): Promise<SignSymbol[]
     const { x, width, height } = boxOn(clear.plane, near);
     const isNext = near.color !== 'blue' && !near.shows && Math.abs(x + width / 2) < 0.9 && Math.min(width, height) > 1.3 && Math.max(width, height) < 2.8;
     if (!isNext || (near.color === 'green' && near.action === null)) continue;
-    const at = all.findIndex(other => !other.shows && (isSame(near, other) || isSame(other, near)));
-    if (at < 0) all.push(near);
-    else if (all[at].action === null && near.action !== null) all[at] = near;
+    // A green house around the sign is something else
+    const same = all.filter(other => !other.shows && Math.max(other.height, near.height) < Math.min(other.height, near.height) * 2 && (isSame(near, other) || isSame(other, near)));
+    if (same.some(({ action }) => action !== null || near.action === null)) continue;
+    all = [...all.filter(other => !same.includes(other)), near];
   }
   return all;
 }
 
 /** Two plates of the height a loading zone has */
 const ROOM_ABOVE = 8.5;
+/** From its name down to the last line of a loading zone's plate */
+const ZONE_HOURS = 3.5;
 /** A plate with words goes further down than this from the middle of its ring. One with an arrow at most ends at about 2. */
 const SHORTEST = 2.5;
 
@@ -728,8 +744,10 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
     if (!above.some(line => isSignLine(line) || isZoneLine(line))) done.push(...above.splice(0).filter(({ text }) => parsePlate(text).actionFrom !== 'letter'));
     // Any other rule is a sign in words only, or one whose symbol is cut off or can't be made out
     const rest = left.filter(line => !done.includes(line));
-    // Shops have hours too, but not in letters like the sign's, close to it
-    const isNear = ({ x, y, width, height }: Box) => seen.length === 0 || (Math.hypot(x + width / 2, y + height / 2) < 8 && height > 0.2 && height < 1.3);
+    // Shops have hours too, but not in letters like the sign's, close to one of its rings
+    const isNear = (line: Box) => seen.length === 0 || (line.height > 0.2 && line.height < 1.3
+      && seen.some(ring => Math.hypot(middle(line).x - middle(ring).x, middle(line).y - middle(ring).y) < 8));
+    const isOnPost = (line: Box) => seen.some(ring => Math.abs(middle(line).x - middle(ring).x) < 1);
     const together = seen.length === 0 ? saidTogether(rest, onSheet) : [];
     const said = rest.filter(line => together.includes(line) || (isSignLine(line) && (isNear(line) || parsePlate(line.text).actionFrom === 'words')) || (isZoneLine(line) && (seen.length > 0 ? isNear(line) : isZone(rest))));
     const isSign = seen.length === 0 || parsePost(said).some(({ actionFrom }) => actionFrom === 'words')
@@ -743,15 +761,20 @@ export async function readSigns(eyes: Eyes): Promise<Look> {
         const all = left.filter(line => middle(line).y < below);
         const center = all.map(line => middle(line).x).sort((a, b) => a - b)[Math.floor(all.length / 2)];
         const reach = seen.length > 0 ? 1.6 : 0;
+        // So may the hours of a loading zone
+        const under = seen.length === 0 ? 1 : all.some(isZoneLine) ? ZONE_HOURS : 0.4;
         const area: Area = {
           left: Math.min(center - reach, ...all.map(({ x }) => x - 0.4)),
           right: Math.max(center + reach, ...all.map(({ x, width }) => x + width + 0.4)),
           // Its first words may have been too small to read on the whole photo
           top: Math.max(above, first.y - (seen.length > 0 && !/^\s*LOADING/i.test(first.text) ? 3 : 0.5)),
-          bottom: Math.min(below, Math.max(...all.map(({ y, height }) => y + height)) + (seen.length > 0 ? 0.4 : 1)),
+          bottom: Math.min(below, Math.max(...all.map(({ y, height }) => y + height)) + under),
         };
+        const before = done.length;
         try {
           await readPlate(sheet, area, null);
+          // On the post it's a sign, even if no look could read its hours
+          if (done.length === before) done.push(...all.filter(line => said.includes(line) && isOnPost(line)).map((line): SignLine => ({ ...line, unsure: 'words' })));
         } catch (err) {
           console.warn('Close-up of a sign failed:', err);
           done.push(...all.map((line): SignLine => ({ ...line, unsure: 'hours' })));

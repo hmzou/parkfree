@@ -56,8 +56,19 @@ describe('reading a sign from close up', () => {
   });
 
   it('reads the hours behind a windshield', async () => {
-    const sign = signWith([{ text: '', v: 1.5, raised: ['600AM', '630PM'], read: [null] }, { ...WEEKDAYS, v: 2.05 }]);
+    const sign = signWith([{ text: '6%AM - 6%PM', v: 1.5, raised: ['600AM', '630PM'], read: [null, '6%-6%'] }, { ...WEEKDAYS, v: 2.05 }]);
     expect(await read(phoneOn([sign], { haze: 0.7, clock: '6:00 AM - 6:30 PM' }))).toEqual(['N|12345:360-1110|||']);
+  });
+
+  it('looks once more at hours that only its drawing showed', async () => {
+    // After the whole photo and the sign come up to two looks at nothing but this row
+    const sign = (...row: (string | null)[]) => phoneOn(
+      [signWith([{ text: '6%AM - 6%PM', v: 1.5, raised: ['600AM', '630PM'], read: [null, null, ...row] }, { ...WEEKDAYS, v: 2.05 }])],
+      { clock: '6:00 AM - 6:30 PM' },
+    );
+    for (const row of [['6%-6%'], [null, '6%-6%']]) expect(await read(sign(...row))).toEqual(['N|12345:360-1110|||']);
+    // An 8 whose left half is pale is a 3 on the drawing, too
+    for (const row of [['8%-6%'], [null, '8%-6%'], [null, null]]) expect(await read(sign(...row))).toEqual(['N|12345:360-1110||| hours?']);
   });
 
   it('asks for the days under the hours when nobody can read them', async () => {

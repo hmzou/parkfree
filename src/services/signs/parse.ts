@@ -704,7 +704,7 @@ export function parsePlate(text: string): ParsedPlate {
   const extra = words.replace(OTHER_NUMBERS, ' ');
   // "- 920" is the end of "8:00 - 9:00"
   if (times.length === 0 && /(?:^|[^\d\s])\s*-\s?\d{1,4}(?!\d)/.test(words)) reading.doubts.add('hours');
-  if ((times.length > 0 || paid || letter ? /\d/ : /\d\s?-|-\s?\d/).test(extra)) reading.doubts.add('hours');
+  if ((times.length > 0 || paid || letter || reading.limit !== null ? /\d/ : /\d\s?-|-\s?\d/).test(extra)) reading.doubts.add('hours');
   // "3 PM - 5 3M" was no distance, and "3 30" was a time
   if (new RegExp(`${MARK}\\s*\\d\\s?M\\b`).test(reading.text) || (reading.limit === null && /(?:^|[^\d:.])\d{1,2}[ :.](?:00|15|30|45)(?!\d)/.test(extra))) reading.doubts.add('hours');
   // "7H" where nobody may park is no time limit, but what's left of "7H-9H"

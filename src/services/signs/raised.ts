@@ -462,5 +462,6 @@ export function hoursFrom(read: string, picture: GreyPicture, clocks: RaisedCloc
     const [minutes, half] = [minutesFrom(digits, picture, clock), halfFrom(letter, picture, clock.half)];
     return minutes && half && +hour >= 1 && +hour <= 12 ? `${hour}:${minutes} ${half}M` : null;
   });
-  return said.includes(null) ? null : said.join(' - ');
+  // From 6 AM to 6 AM: one of the two is a PM
+  return said.includes(null) || said[0] === said[1] ? null : said.join(' - ');
 }
