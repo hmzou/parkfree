@@ -24,7 +24,7 @@ import { parseOverpassElements, REGION_BBOX, runOverpassQuery } from './lib/over
 import { buildPlacesQuery, parsePlaces } from './lib/places';
 import {
   fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets, openToCars,
-  uncheckedAtRushHour,
+  uncheckedAtRushHour, undrawnBlocks,
 } from './lib/streets';
 import { contains, fetchParkingTiles } from './lib/tiles';
 
@@ -436,6 +436,7 @@ async function main() {
       type: 'FeatureCollection',
       features: [...joinBlocks(streets), ...label(ottawa.winterLots, { kind: 'banAlternate' })],
     },
+    undrawn: joinBlocks(undrawnBlocks(openRoads, streets)),
     places: byPlace(places),
   };
 

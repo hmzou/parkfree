@@ -1,6 +1,8 @@
 import {
-  guessSignSide,
-  isUnchecked,
+  curbAround,
+  placePin,
+  placeSign,
+  pointOnCurb,
   signStretch,
   snapToStreet,
   streetBearing,
@@ -87,42 +89,121 @@ describe('snapToStreet', () => {
   });
 });
 
-describe('isUnchecked', () => {
-  const like = (properties: object) => ({ feature: { properties } }) as unknown as Parameters<typeof isUnchecked>[0];
+/** The metres from `middle`: to the east and to the north */
+const from = (middle: { lat: number; lng: number }, east: number, north: number) => ({
+  lat: middle.lat + north / 110_540,
+  lng: middle.lng + east / (111_320 * Math.cos((LAT * Math.PI) / 180)),
+});
+const roads = (...features: [Record<string, unknown>, [number, number][]][]): GeoJSON.FeatureCollection => ({
+  type: 'FeatureCollection',
+  features: features.map(([properties, metres]) => ({
+    type: 'Feature',
+    properties: { kind: 'street', ...properties },
+    geometry: { type: 'LineString', coordinates: metres.map(([x, y]) => { const { lat, lng } = from(corner, x, y); return [lng, lat]; }) },
+  })),
+});
+const corner = { lat: LAT, lng: -75.7 };
+const photo = (east: number, north: number, headingDeg: number | null = null, accuracyMeters = 5) => ({ ...from(corner, east, north), headingDeg, accuracyMeters });
 
-  it('is a street where the map only has the usual rule, or none', () => {
-    expect(isUnchecked(like({ kind: 'unknown' }))).toBe(true);
-    expect(isUnchecked(like({ kind: 'street', basis: 'default' }))).toBe(true);
-    expect(isUnchecked(like({ kind: 'street', basis: 'permit' }))).toBe(true);
+describe('placeSign', () => {
+  // Drawn eastward and northward: on Bank St north is left, on Elgin St east is right
+  const crossing = roads([{ road: 'BANK ST' }, [[-150, 0], [150, 0]]], [{ road: 'ELGIN ST' }, [[0, -150], [0, 150]]]);
+
+  it('takes the curb in front of the phone', () => {
+    expect(placeSign(crossing, photo(60, 4, 330))).toMatchObject({ street: { road: 'BANK ST' }, side: 'left', sure: true });
+    expect(placeSign(crossing, photo(60, -4, 150))).toMatchObject({ street: { road: 'BANK ST' }, side: 'right', sure: true });
+    expect(placeSign(crossing, photo(4, 60, 60))).toMatchObject({ street: { road: 'ELGIN ST' }, side: 'right', sure: true });
   });
 
-  it('is not one with a sign, a meter or a record of the city', () => {
-    expect(isUnchecked(like({ kind: 'sign', basis: 'ambassador' }))).toBe(false);
-    expect(isUnchecked(like({ kind: 'paid' }))).toBe(false);
-    expect(isUnchecked(like({ kind: 'noParking' }))).toBe(false);
-    expect(isUnchecked(like({ kind: 'street', basis: 'osm' }))).toBe(false);
+  it('sees a sign across the street', () => {
+    expect(placeSign(crossing, photo(60, 3, 150))?.side).toBe('right');
+  });
+
+  it('goes by where the phone looks next to a corner, not by the closest street', () => {
+    // 7 m from the middle of both streets, a little closer to Elgin
+    expect(placeSign(crossing, photo(6.5, 7.5, 335))).toMatchObject({ street: { road: 'BANK ST' }, side: 'left' });
+    expect(placeSign(crossing, photo(7.5, 6.5, 65))).toMatchObject({ street: { road: 'ELGIN ST' }, side: 'right' });
+  });
+
+  it('asks where the phone can\'t tell', () => {
+    expect(placeSign(crossing, photo(60, 0))?.sure).toBe(false); // in the middle of the street, without a compass
+    expect(placeSign(crossing, photo(7, 7, 20))?.sure).toBe(false); // at the corner, looking between both
+    expect(placeSign(crossing, { ...photo(60, 4), accuracyMeters: null })?.sure).toBe(false);
+    const parallel = roads([{ road: 'BANK ST' }, [[-150, 0], [150, 0]]], [{ road: 'BACK LANE' }, [[-150, 30], [150, 30]]]);
+    expect(placeSign(parallel, photo(0, 12, 330, 20))?.sure).toBe(false);
+    expect(placeSign(parallel, photo(0, 3, 330, 4))).toMatchObject({ street: { road: 'BANK ST' }, side: 'left', sure: true });
+  });
+
+  it('finds no street far from every one', () => {
+    expect(placeSign(crossing, photo(80, 60, 0))).toBeNull();
+  });
+
+  it('knows the street of a line without a name', () => {
+    const paid = roads([{ kind: 'paid', curb: -1 }, [[-50, 1], [50, 1]]], [{ road: 'BANK ST' }, [[-150, 0], [150, 0]]]);
+    expect(placeSign(paid, photo(0, 5, 330))).toMatchObject({ street: { road: 'BANK ST', feature: { properties: { kind: 'paid' } } }, side: 'left', sure: true });
+  });
+
+  const north = photo(0, 5, 330), south = photo(0, -5, 150);
+  const meter = (from: number, to: number, curb = -1): Parameters<typeof roads>[0] => [{ kind: 'paid', road: 'BANK ST', curb }, [[from, 0], [to, 0]]];
+  const usual: Parameters<typeof roads>[0] = [{ road: 'BANK ST', basis: 'default' }, [[-150, 0], [150, 0]]];
+
+  it('keeps what the city says about one side to that side', () => {
+    for (const map of [roads(meter(-50, 50)), roads(meter(-50, 50), usual), roads(usual, meter(-50, 50))]) {
+      expect(placeSign(map, north)).toMatchObject({ side: 'left', sure: true, unchecked: false });
+      expect(placeSign(map, south)).toMatchObject({ side: 'right', sure: true, unchecked: true });
+    }
+  });
+
+  it('knows where the map only has the usual rule, or none', () => {
+    const unchecked = (properties: object) => placeSign(roads([{ road: 'BANK ST', ...properties }, [[-150, 0], [150, 0]]]), north)!.unchecked;
+    expect([{ kind: 'unknown' }, { basis: 'default' }, { basis: 'permit' }, { kind: 'undrawn' }].map(unchecked)).toEqual([true, true, true, true]);
+    expect([{ kind: 'noParking' }, { basis: 'osm' }, { kind: 'unknown', basis: 'osm' }, { kind: 'free15' }].map(unchecked)).toEqual([false, false, false, false]);
+  });
+
+  it('follows the whole block where meters come in pieces', () => {
+    const block: Parameters<typeof roads>[0] = [{ kind: 'undrawn', road: 'BANK ST' }, [[-60, 1], [60, 1]]];
+    const metres = (place: ReturnType<typeof placeSign>) => {
+      const line = signStretch(place!.street, place!);
+      return Math.round((line[line.length - 1][0] - line[0][0]) * 111_320 * Math.cos((LAT * Math.PI) / 180));
+    };
+    const map = roads(meter(-4, 5), meter(30, 38, 1), block);
+    expect(metres(placeSign(roads(meter(-4, 5)), north))).toBe(9);
+    expect(metres(placeSign(map, north))).toBe(60);
+    expect(placeSign(map, north)).toMatchObject({ street: { road: 'BANK ST' }, side: 'left', unchecked: false });
+    // Between two pieces
+    expect(placeSign(map, photo(19, 5, 330))).toMatchObject({ street: { road: 'BANK ST' }, side: 'left', unchecked: true });
+  });
+
+  it('is not fooled where the map draws nothing for the street itself', () => {
+    const lane: Parameters<typeof roads>[0] = [{ road: 'BACK LANE', basis: 'default' }, [[-150, 20], [150, 20]]];
+    expect(placeSign(roads(lane), north)).toMatchObject({ street: { road: 'BACK LANE' } });
+    expect(placeSign(roads(lane, [{ kind: 'undrawn', road: 'BANK ST' }, [[-60, 0], [60, 0]]]), north)).toMatchObject({ street: { road: 'BANK ST' }, side: 'left', sure: true });
   });
 });
 
-describe('guessSignSide', () => {
-  // Drawn eastward: north is on the left, south on the right
-  it('uses the side you are standing on', () => {
-    expect(guessSignSide(snapToStreet(street, north)!, north, null)).toEqual({ side: 'left', method: 'position' });
-    expect(guessSignSide(snapToStreet(street, south)!, south, null)).toEqual({ side: 'right', method: 'position' });
+describe('the pin on the map', () => {
+  const map = roads([{ road: 'BANK ST' }, [[-150, 0], [0, 0], [150, 20]]]);
+
+  it('is on the closest curb', () => {
+    expect(placePin(map, from(corner, -60, 5))).toMatchObject({ street: { road: 'BANK ST' }, side: 'left', sure: true });
+    expect(placePin(map, from(corner, -60, -9))).toMatchObject({ side: 'right', sure: true });
+    expect(placePin(map, from(corner, -60, 50))).toBeNull();
   });
 
-  it('keeps your side when the phone points along the street or at your own curb', () => {
-    const snap = snapToStreet(street, north)!;
-    expect(guessSignSide(snap, north, 90).side).toBe('left'); // facing east, along the street
-    expect(guessSignSide(snap, north, 0).side).toBe('left'); // facing north, away from the street
+  it('can go to the other side and back', () => {
+    const near = placePin(map, from(corner, 70, 20))!;
+    expect(near.side).toBe('left');
+    const [lng, lat] = pointOnCurb({ ...near, side: 'right' });
+    const far = placePin(map, { lat, lng })!;
+    expect(far.side).toBe('right');
+    const [backLng, backLat] = pointOnCurb({ ...far, side: 'left' });
+    expect(placePin(map, { lat: backLat, lng: backLng })?.side).toBe('left');
   });
 
-  it('picks the far side when the phone points across the street', () => {
-    const snap = snapToStreet(street, north)!;
-    // Standing on the north side and facing south (across): the sign is on the south curb
-    expect(guessSignSide(snap, north, 180)).toEqual({ side: 'right', method: 'heading' });
-    expect(guessSignSide(snap, north, 215).side).toBe('right'); // within 50°
-    expect(guessSignSide(snap, north, 250).side).toBe('left'); // 70° off: not across
+  it('shows the curb it means', () => {
+    const line = curbAround(placePin(map, from(corner, -60, -5))!);
+    line.forEach(([, lat]) => expect((lat - LAT) * 110_540).toBeCloseTo(-6, 0));
+    expect((line[line.length - 1][0] - line[0][0]) * 111_320 * Math.cos((LAT * Math.PI) / 180)).toBeCloseTo(60, 0);
   });
 });
 

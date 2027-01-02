@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { currentDataset, loadDataset, onDatasetChange, ParkFreeDataset, refreshDataset } from '../services/dataset';
 
 let started = false;
@@ -13,4 +13,10 @@ export function useDataset(): ParkFreeDataset {
       .catch(err => console.warn('Dataset update failed:', err));
   }, []);
   return useSyncExternalStore(onDatasetChange, currentDataset, currentDataset);
+}
+
+/** Every street, also where the map draws nothing: tells where something is, not what counts there. */
+export function useEveryStreet(): GeoJSON.FeatureCollection {
+  const { overlays, undrawn } = useDataset();
+  return useMemo(() => ({ ...overlays, features: [...overlays.features, ...undrawn] }), [overlays, undrawn]);
 }

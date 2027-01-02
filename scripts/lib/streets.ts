@@ -233,6 +233,30 @@ export function onePerCurb(
   );
 }
 
+// ─── Blocks without a line ────────────────────────────────────────────────────
+
+/** A block is drawn when its own street's lines cover this much of it */
+const NEARLY_ALL = 0.9;
+
+/**
+ * Blocks the map draws nothing for, or not all along, such as those with meters here and there.
+ * The app has to know that they are there, or it takes somebody on one of them to be on the next street.
+ */
+export function undrawnBlocks(roads: Street[], streets: Street[]): Street[] {
+  const lines = new Map<string, Street[]>();
+  for (const street of streets) {
+    const { kind, road } = props(street);
+    // Meters come in pieces of a few cars each
+    if (kind !== 'paid' && road) lines.set(roadKey(road), [...(lines.get(roadKey(road)) ?? []), street]);
+  }
+  const drawn = new Map([...lines].map(([key, own]) => [key, segmentIndex(own)]));
+  return withoutCrossovers(roads).flatMap(block => {
+    const { road } = props(block);
+    const own = drawn.get(roadKey(road));
+    return road && (!own || coveredShare(block, own, SAME_ROAD_METRES) < NEARLY_ALL) ? [withProps(block, { kind: 'undrawn', road })] : [];
+  });
+}
+
 // ─── Size ─────────────────────────────────────────────────────────────────────
 
 /** Rounds and simplifies the lines, and joins blocks of a street that say the same. */

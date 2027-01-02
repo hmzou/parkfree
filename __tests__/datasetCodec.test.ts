@@ -34,6 +34,14 @@ const DATASET: ParkFreeDataset = {
       },
     ],
   },
+  undrawn: [
+    { type: 'Feature', geometry: { type: 'LineString', coordinates: [[-75.69, 45.409], [-75.69, 45.41]] }, properties: { kind: 'undrawn', road: 'BANK ST' } },
+    {
+      type: 'Feature',
+      geometry: { type: 'MultiLineString', coordinates: [[[-75.61, 45.4], [-75.61, 45.401]], [[-75.61, 45.402], [-75.61, 45.403]]] },
+      properties: { kind: 'undrawn', road: 'ELGIN ST' },
+    },
+  ],
   places: [
     { kind: 'landmark', name: 'Rideau Centre', nameFr: 'Centre Rideau', road: 'Rideau Street', lat: 45.42543, lng: -75.69187 },
     { kind: 'health', name: 'Children’s Hospital of Eastern Ontario', alias: 'CHEO', lat: 45.40111, lng: -75.65123 },
@@ -49,15 +57,21 @@ describe('map data format', () => {
   it('gives back exactly what was packed', () => {
     const restored = unpackDataset(JSON.parse(JSON.stringify(packDataset(DATASET))))!;
     expect(restored.overlays).toEqual(DATASET.overlays);
+    expect(restored.undrawn).toEqual(DATASET.undrawn);
     expect(byName(restored.spots)).toEqual(byName(DATASET.spots));
     expect(byName(restored.places)).toEqual(byName(DATASET.places));
     expect(restored.generatedAt).toBe(DATASET.generatedAt);
   });
 
+  it('reads a file from before it had blocks without a line', () => {
+    const { undrawn: _new, ...older } = packDataset(DATASET);
+    expect(unpackDataset(older)).toMatchObject({ undrawn: [], overlays: DATASET.overlays });
+  });
+
   it('stores each rule and name once', () => {
     const packed = packDataset(DATASET);
     expect(packed.rules).toHaveLength(2);
-    expect(packed.texts).toEqual(['Rideau Street', 'BANK ST', 'THIRD AVE'].sort((a, b) => packed.texts.indexOf(a) - packed.texts.indexOf(b)));
+    expect(packed.texts).toEqual(['Rideau Street', 'BANK ST', 'ELGIN ST', 'THIRD AVE'].sort((a, b) => packed.texts.indexOf(a) - packed.texts.indexOf(b)));
   });
 
   it('keeps positions to a metre in very little text', () => {

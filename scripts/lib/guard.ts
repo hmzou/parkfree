@@ -5,12 +5,12 @@ import { lineParts, metresBetween } from './geometry';
 export type Summary = Record<string, number>;
 
 /** Kilometres of street per kind and city, and counts of everything else. */
-export function summarize({ spots, overlays, places }: ParkFreeDataset): Summary {
+export function summarize({ spots, overlays, undrawn, places }: ParkFreeDataset): Summary {
   const summary: Summary = {};
   const add = (name: string, amount: number) => { summary[name] = (summary[name] ?? 0) + amount; };
   for (const spot of spots) add(`spots in ${spot.city}`, 1);
   for (const place of places) add(`places: ${place.kind}`, 1);
-  for (const { geometry, properties } of overlays.features) {
+  for (const { geometry, properties } of [...overlays.features, ...undrawn]) {
     const { kind, basis, city, meter, permit, banExempt } = properties ?? {};
     const km = lineParts(geometry).reduce(
       (sum, line) => line.reduce((length, p, i) => length + (i > 0 ? metresBetween(line[i - 1], p) : 0), sum), 0,

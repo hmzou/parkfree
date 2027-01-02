@@ -1,7 +1,7 @@
 import { OTHER_SIDE } from '../scripts/curbs';
 import {
   fillOtherSides, joinBlocks, markBanExempt, markPermitAreas, nameFromRoads, onePerCurb, onPublicStreets, openToCars,
-  uncheckedAtRushHour, withoutCrossovers,
+  uncheckedAtRushHour, undrawnBlocks, withoutCrossovers,
 } from '../scripts/lib/streets';
 import { street } from './support/lines';
 
@@ -258,5 +258,29 @@ describe('joinBlocks', () => {
       street(DEFAULT, [0, 500], [100, 500]),
       street(DEFAULT, [0, 0], [0.1, 0]),
     ])).toHaveLength(2);
+  });
+});
+
+describe('blocks the map draws nothing for', () => {
+  const bank = { road: 'rue Bank St.' };
+  const block = street({ ...DEFAULT, ...bank }, [0, 0], [200, 0]);
+
+  it('are those that lost their line to a few meters', () => {
+    const meters = [street({ kind: 'paid', curb: 1, ...bank }, [0, 5], [120, 5]), street({ kind: 'paid', curb: -1, ...bank }, [150, 5], [170, 5])];
+    const streets = onePerCurb([], [block], meters);
+    expect(describeAll(streets)).toEqual(describeAll(meters));
+    expect(undrawnBlocks([block], streets)).toEqual([street({ kind: 'undrawn', ...bank }, [0, 0], [200, 0])]);
+  });
+
+  it('are also blocks with a line of their own for a part only, or one of another street', () => {
+    const half = street({ kind: 'noParking', basis: 'osm', curb: 1, ...bank }, [0, 0], [120, 0]);
+    expect(undrawnBlocks([block], [half])).toHaveLength(1);
+    expect(undrawnBlocks([block], [street({ ...DEFAULT, road: 'rue Elgin St.' }, [0, 8], [200, 8])])).toHaveLength(1);
+  });
+
+  it('are none where the street has its line, under any spelling', () => {
+    expect(undrawnBlocks([block], [block])).toEqual([]);
+    expect(undrawnBlocks([block], [street({ ...UNCHECKED, road: 'Bank Street' }, [0, 4], [200, 4])])).toEqual([]);
+    expect(undrawnBlocks([street(DEFAULT, [0, 0], [200, 0])], [])).toEqual([]);
   });
 });

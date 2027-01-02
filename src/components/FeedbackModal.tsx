@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { useLocale } from '../contexts/LocaleContext';
 import { useToast } from '../contexts/ToastContext';
-import { useDataset } from '../hooks/useDataset';
+import { useEveryStreet } from '../hooks/useDataset';
 import { usePlace } from '../hooks/usePlace';
 import { t } from '../i18n';
 import { prettyRoad } from '../i18n/roads';
@@ -35,7 +35,7 @@ interface Props {
 export const FeedbackModal: React.FC<Props> = ({ visible, onClose, blockedAt = null }) => {
   const toast = useToast();
   const { locale } = useLocale();
-  const { overlays } = useDataset();
+  const streets = useEveryStreet();
   const { place, state: placeState, locate, move, reset: resetPlace } = usePlace(blockedAt);
   const [kind, setKind] = useState<FeedbackKind>(blockedAt ? 'blocked' : 'problem');
   const [reason, setReason] = useState<BlockedReason | null>(null);
@@ -74,7 +74,7 @@ export const FeedbackModal: React.FC<Props> = ({ visible, onClose, blockedAt = n
 
   /** On the line of its street, where drivers look for it. A pin on the map stays where it is. */
   const markAt = ({ lat, lng, road }: FeedbackPlace) => {
-    const street = road ? snapToStreet(overlays, { lat, lng }) : null;
+    const street = road ? snapToStreet(streets, { lat, lng }) : null;
     const [markLng, markLat] = street ? pointOnStreet(street) : [lng, lat];
     return { lat: markLat, lng: markLng, road };
   };
