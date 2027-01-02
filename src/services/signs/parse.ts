@@ -439,6 +439,8 @@ const SHORT_DAYS = LANGUAGES.map(language => ({ language, names: DAYS[language].
 /** "MON-FRT", "CUN-VEN" or "MONKFRE": one of the two is certain, and tells the language of the other */
 function readBlurredDays(reading: Reading): void {
   const found: number[][] = [];
+  /** The last day where only the first one was certain */
+  const ends: { language: Language; day: number }[] = [];
   const use = (first: string, last: string): string | null => {
     for (const { language, names } of SHORT_DAYS) {
       const at = (word: string) => {
@@ -448,6 +450,7 @@ function readBlurredDays(reading: Reading): void {
       if ((names.includes(first) || names.includes(last)) && at(first) >= 0 && at(last) >= 0) {
         const days = daysBetween(at(first), at(last));
         found.push(days);
+        if (!names.includes(last)) ends.push({ language, day: at(last) });
         return reading.mark({ type: 'days', days, language });
       }
     }
@@ -468,7 +471,11 @@ function readBlurredDays(reading: Reading): void {
   // The other language says the same, so both were read right
   const written = [...reading.text.matchAll(new RegExp(`\\b(${DAY})${TO}(${DAY})`, 'g'))].map(([, first, last]) => daysBetween(dayOf(first), dayOf(last)));
   const all = [...found, ...written].map(String);
-  if (all.length < 2 || new Set(all).size > 1) reading.doubts.add('days');
+  // Of "MON-FEI" and "DOVEN", one tells how it starts and both how it ends
+  const isEnd = ({ language, day }: typeof ends[number]) => SHORT_DAYS.some(other => (
+    other.language !== language && new RegExp(`\\b[A-Z]{1,4}${other.names[day]}\\b`).test(reading.text)
+  ));
+  if ((all.length < 2 && !ends.some(isEnd)) || new Set(all).size > 1) reading.doubts.add('days');
 }
 
 function readDays(reading: Reading): void {
@@ -656,6 +663,9 @@ export function parsePlate(text: string): ParsedPlate {
   if (!reading.items.some(item => item.type === 'days') && unread.some(word => SHORT_DAYS.some(({ names }) => (
     names.includes(word.slice(0, 3)) || names.includes(word.slice(-3))
   )))) reading.doubts.add('days');
+  // Ottawa's signs name each day in both languages. "MON" beside a word it can't read may be all that's left of "MON-FRI"
+  const named = reading.items.flatMap(item => (item.type === 'days' ? [item] : []));
+  if (unread.some(word => word.length < 8) && named.length > 0 && named.every(item => item.days.length === 1) && new Set(named.map(item => item.language)).size === 1) reading.doubts.add('days');
   if (except.length === 0 && (reservedAt >= 0
     || (exceptAt >= 0 && (!forTimes || /[A-Z]{3}/.test(words.slice(exceptAt).replace(EXCEPT, '')))))) {
     except.push('other');

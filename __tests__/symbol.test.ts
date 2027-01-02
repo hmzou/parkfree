@@ -17,6 +17,23 @@ describe('findSymbols', () => {
     expect(actions(photo(sign, { squeeze: 0.65 }))).toEqual([action]);
   });
 
+  it('knows them behind a windshield, where hardly any colour is left', () => {
+    for (const [symbol, action] of [
+      [{ ring: RED, inside: letterP, slash: true }, 'noParking'], [{ ring: RED, inside: octagon, slash: true }, 'noStopping'], [{ ring: GREEN, inside: letterP, slash: false }, 'parking'],
+    ] as const) {
+      for (const haze of [0.5, 0.7, 0.8]) expect(findSymbols(photo([{ ...symbol, ...at }], { haze }))).toMatchObject([{ action }]);
+      const [clear] = findSymbols(photo([{ ...symbol, ...at }]));
+      const [pale] = findSymbols(photo([{ ...symbol, ...at }], { haze: 0.7 }));
+      expect(clear.veil!).toBeLessThan(0.3);
+      expect(pale.veil!).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('takes no pale ring without a letter for a sign', () => {
+    expect(findSymbols(photo([{ ring: RED, inside: () => false, slash: true, ...at }], { haze: 0.85 }))).toEqual([]);
+    expect(findSymbols(photo([{ ring: RED, inside: letterP, slash: false, ...at }], { haze: 0.85 }))).toEqual([]);
+  });
+
   it('lists the symbols on a post from top to bottom, with their place', () => {
     const found = findSymbols(photo([
       { ring: GREEN, inside: letterP, slash: false, radius: 30, x: 120, y: 230 },

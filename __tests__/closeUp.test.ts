@@ -58,6 +58,21 @@ describe('reading a sign from close up', () => {
     expect(await read(phoneOn([signWith(hours)], { clock: '6:00 AM - 6:30 PM' }))).toEqual(['N|12345:360-1110|||']);
   });
 
+  it('reads the hours behind a windshield', async () => {
+    const sign = signWith([{ text: '', v: 1.5, raised: ['600AM', '630PM'], read: [null] }, { ...WEEKDAYS, v: 2.05 }]);
+    expect(await read(phoneOn([sign], { haze: 0.7, clock: '6:00 AM - 6:30 PM' }))).toEqual(['N|12345:360-1110|||']);
+  });
+
+  it('asks for the days under the hours when nobody can read them', async () => {
+    const sign = signWith([{ text: '', v: 1.5, raised: ['600AM', '630PM'], read: [null] }, { ...WEEKDAYS, v: 2.05, read: [null] }]);
+    expect(await read(phoneOn([sign], { clock: '6:00 AM - 6:30 PM' }))).toEqual([expect.stringMatching(/days.*\?$/)]);
+  });
+
+  it('takes no hours it cannot read for days in the other language', async () => {
+    const hours = { text: '15h - 18h', v: 1.5, read: ['URI e USL', null, 'bh a l8h'], upsideDown: true };
+    expect(await read(phoneOn([signWith([hours, { text: 'LUN À VEN', v: 2, read: ['LUN A VEN', null, 'N A VEN'] }])]))).toEqual([expect.stringMatching(/(hours|words).*\?$/)]);
+  });
+
   it('asks about print it can see but not read', async () => {
     expect(await read(phoneOn([signWith([])]))).toEqual(['N||||']);
     expect(await read(phoneOn([signWith([{ text: '7h - 9h', v: 1.5, read: [null] }])]))).toEqual([expect.stringContaining('words?')]);

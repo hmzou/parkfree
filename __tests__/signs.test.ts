@@ -183,6 +183,8 @@ describe('the days of a sign in two languages', () => {
     ['MON FRI 8 AM-6 PM LUN-VEN', '12345'],
     ['7 AM-6 PM MONFRI LUNVEN', '12345'],
     ['7 AM-6 PM MONFR LINVEN', '12345'],
+    // One tells how it starts, and both how it ends
+    ['MON-FEI DOVEN', '12345'],
   ])('needs only one of the two whole: %j', (text, days) => expect(daysOf(text)).toBe(days));
 
   it.each([
@@ -194,6 +196,9 @@ describe('the days of a sign in two languages', () => {
     ['8 AM-6 PM MONER', '0123456?'],
     ['TUE-FRI LUN-VEN', '12345?'],
     ['MON-SAT 8 AM-6 PM LUN-VEN', '123456?'],
+    ['MON-FEI DOSAM', '12345?'],
+    // All that's left of "MON-FRI LUN-VEN"
+    ['MON LONTN', '1?'],
   ])('asks when neither is certain, or they differ: %j', (text, days) => expect(daysOf(text)).toBe(days));
 });
 
@@ -309,6 +314,9 @@ describe('a post with several plates', () => {
 
   it('takes no time limit from a plate that forbids', () => {
     expect(parsePost([line('7h', 0.3)], [ring('red', 'noParking', 0.1)])[0].doubts).toEqual(['hours']);
+    // A limit that names its days has hours too
+    expect(parsePost([line('2 H', 0.3), line('MON-FRI', 0.35)], [ring('green', 'parking', 0.1)])[0].doubts).toEqual(['hours']);
+    expect(parsePost([line('2 H', 0.3)], [ring('green', 'parking', 0.1)])[0].doubts).toEqual([]);
   });
 
   it('never takes something green for permission to park', () => {

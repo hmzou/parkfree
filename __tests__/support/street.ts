@@ -3,7 +3,7 @@ import type { GreyPicture } from '../../src/services/signs/ink';
 import { Plane, pointOn } from '../../src/services/signs/ring';
 import { Part, PhotoLine, placeOn } from '../../src/services/signs/sheet';
 import type { SignPicture } from '../../src/services/signs/symbol';
-import { BLACK, Color, colorOf, GREEN, letterP, octagon, RED, Symbol, WHITE } from './signPhoto';
+import { BLACK, Color, colorOf, GREEN, letterP, octagon, RED, Symbol, through, WHITE } from './signPhoto';
 
 /**
  * A street with signs, and a phone that looks at it: its text reader only sees
@@ -89,8 +89,8 @@ export interface Phone extends Eyes {
   looks: (Part | null)[];
 }
 
-/** `light` darkens the photo. `clock` is what the reader makes of a picture of hours the app drew. */
-export function phoneOn(signs: StreetSign[], { light = 1, clock = '' } = {}): Phone {
+/** `light` darkens the photo, `haze` is a windshield in between. `clock` is what the reader makes of a picture of hours the app drew. */
+export function phoneOn(signs: StreetSign[], { light = 1, haze = 0, clock = '' } = {}): Phone {
   const looks: (Part | null)[] = [];
   const seen = new Map<Row, number>();
   const whole: Part = { x: 0, y: 0, across: [1, 0], down: [0, 1], ratio: HEIGHT / WIDTH };
@@ -134,7 +134,8 @@ export function phoneOn(signs: StreetSign[], { light = 1, clock = '' } = {}): Ph
       const rgb = new Uint8Array(width * height * 3);
       for (let i = 0; i < width * height; i++) {
         const [x, y] = pointOn(part, ((i % width) + 0.5) / width, (Math.floor(i / width) + 0.5) / height);
-        colorAt(x, y).forEach((value, c) => { rgb[i * 3 + c] = value * light; });
+        const [r, g, b] = colorAt(x, y);
+        through(haze, [r * light, g * light, b * light]).forEach((value, c) => { rgb[i * 3 + c] = value; });
       }
       return { width, height, rgb };
     },

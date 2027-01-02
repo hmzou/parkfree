@@ -34,6 +34,9 @@ const PATCH = 16;
 /** How many of them around count: the white of the plate is right next to the ring */
 const AROUND = 2;
 
+/** Share of a patch that may be brighter than its white: the glint of a bolt */
+const GLINT = 0.1;
+
 /** What white looks like in each patch of the picture. */
 function whiteOf({ width, height, rgb }: SignPicture): { columns: number; white: Uint8Array } {
   const columns = Math.ceil(width / PATCH);
@@ -41,21 +44,33 @@ function whiteOf({ width, height, rgb }: SignPicture): { columns: number; white:
   const own = new Uint8Array(columns * rows * 3);
   // White is bright in all three colours, a lamp or an orange plate isn't
   const least = new Uint8Array(columns * rows);
-  for (let y = 0; y < height - 1; y++) {
-    for (let x = 0; x < width - 1; x++) {
-      // Two pixels together, so that a single bright speck isn't white
-      const i = (y * width + x) * 3;
-      const j = i + (width + 1) * 3;
-      const r = (rgb[i] + rgb[j]) >> 1;
-      const g = (rgb[i + 1] + rgb[j + 1]) >> 1;
-      const b = (rgb[i + 2] + rgb[j + 2]) >> 1;
-      const low = Math.min(r, g, b);
-      const at = Math.floor(y / PATCH) * columns + Math.floor(x / PATCH);
-      if (low <= least[at]) continue;
+  const counts = new Uint16Array(256);
+  const sums = new Uint32Array(256 * 3);
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      counts.fill(0);
+      sums.fill(0);
+      let total = 0;
+      for (let y = row * PATCH; y < Math.min(height - 1, (row + 1) * PATCH); y++) {
+        for (let x = column * PATCH; x < Math.min(width - 1, (column + 1) * PATCH); x++) {
+          // Two pixels together, so that a single bright speck isn't white
+          const i = (y * width + x) * 3;
+          const j = i + (width + 1) * 3;
+          const [r, g, b] = [(rgb[i] + rgb[j]) >> 1, (rgb[i + 1] + rgb[j + 1]) >> 1, (rgb[i + 2] + rgb[j + 2]) >> 1];
+          const low = Math.min(r, g, b);
+          counts[low]++;
+          sums[low * 3] += r;
+          sums[low * 3 + 1] += g;
+          sums[low * 3 + 2] += b;
+          total++;
+        }
+      }
+      if (total === 0) continue;
+      let low = 255;
+      for (let brighter = counts[low]; low > 0 && brighter <= total * GLINT;) brighter += counts[--low];
+      const at = row * columns + column;
       least[at] = low;
-      own[at * 3] = r;
-      own[at * 3 + 1] = g;
-      own[at * 3 + 2] = b;
+      for (let c = 0; c < 3; c++) own[at * 3 + c] = sums[low * 3 + c] / counts[low];
     }
   }
   const white = new Uint8Array(own.length);
@@ -73,14 +88,19 @@ function whiteOf({ width, height, rgb }: SignPicture): { columns: number; white:
   return { columns, white };
 }
 
+/** How much redder or greener than the plate a ring is at least, behind a windshield or on a sign the sun has bleached */
+const FAINT = 0.045;
+
 /**
  * The colour of each pixel next to the white around it. A street lamp makes a
  * red ring brown and a white plate yellow, but the ring is still redder than the plate.
+ * `faint` holds everything that is redder or greener at all: bricks and lawns too, so it takes more than a ring there.
  */
-export function badLightMask(picture: SignPicture): Uint8Array {
+export function badLightMask(picture: SignPicture): { mask: Uint8Array; faint: Uint8Array } {
   const { width, height, rgb } = picture;
   const { columns, white } = whiteOf(picture);
   const mask = new Uint8Array(width * height);
+  const faint = new Uint8Array(width * height);
   const down = width * 3;
   for (let y = 1; y < height - 1; y++) {
     for (let x = 1; x < width - 1; x++) {
@@ -93,6 +113,9 @@ export function badLightMask(picture: SignPicture): Uint8Array {
       const b = (2 * rgb[i + 2] + rgb[i - 1] + rgb[i + 5] + rgb[i + 2 - down] + rgb[i + 2 + down]) / 6 / white[at + 2];
       const max = Math.max(r, g, b);
       const range = max - Math.min(r, g, b);
+      if (max === r && 1 - (g + b) / 2 / r > FAINT && 60 * (g - b) < range * 24) faint[y * width + x] = RED;
+      // Ottawa's green has some blue in it, but never more than green
+      else if (max === g && 1 - r / g > FAINT && g - b > range * 0.15) faint[y * width + x] = GREEN;
       if (range < 0.09 || range / max < 0.16) continue;
       if (max === r) {
         const hue = (60 * (g - b)) / range;
@@ -103,7 +126,7 @@ export function badLightMask(picture: SignPicture): Uint8Array {
       }
     }
   }
-  return mask;
+  return { mask, faint };
 }
 
 export interface Blob {
@@ -116,8 +139,8 @@ export interface Blob {
   to: number[];
 }
 
-/** Groups of touching pixels of one colour. A gap of one pixel, from glare or a scratch, still counts as touching. */
-export function blobsOf(mask: Uint8Array, width: number, height: number, color: SignColor, smallest: number): Blob[] {
+/** Groups of touching pixels of one colour. A gap of one pixel, from glare or a scratch, still counts as touching. `reach` allows wider ones. */
+export function blobsOf(mask: Uint8Array, width: number, height: number, color: SignColor, smallest: number, reach = 2): Blob[] {
   const seen = new Uint8Array(mask.length);
   const stack: number[] = [];
   const blobs: Blob[] = [];
@@ -138,8 +161,8 @@ export function blobsOf(mask: Uint8Array, width: number, height: number, color: 
       if (y > bottom) bottom = y;
       if (x < from[y]) from[y] = x;
       if (x > to[y]) to[y] = x;
-      for (let ny = Math.max(0, y - 2); ny <= Math.min(height - 1, y + 2); ny++) {
-        for (let nx = Math.max(0, x - 2); nx <= Math.min(width - 1, x + 2); nx++) {
+      for (let ny = Math.max(0, y - reach); ny <= Math.min(height - 1, y + reach); ny++) {
+        for (let nx = Math.max(0, x - reach); nx <= Math.min(width - 1, x + reach); nx++) {
           const next = ny * width + nx;
           if (mask[next] === color && !seen[next]) {
             seen[next] = 1;

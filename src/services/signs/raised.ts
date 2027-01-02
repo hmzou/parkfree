@@ -9,7 +9,13 @@ import type { GreyPicture } from './ink';
 interface Piece { left: number; right: number; top: number; bottom: number }
 
 /** One time of day on the picture. `half` is AM or PM. */
-export interface RaisedClock { hour: Piece; minutes: Piece; half: Piece }
+export interface RaisedClock {
+  hour: Piece;
+  minutes: Piece;
+  half: Piece;
+  /** Found by looking for print that is hardly there */
+  pale: boolean;
+}
 
 const heightOf = ({ top, bottom }: Piece) => bottom - top + 1;
 const around = (pieces: Piece[]): Piece => ({
@@ -118,7 +124,7 @@ function withoutLine(picture: GreyPicture, within: Piece, cut: number, large: nu
 }
 
 /** The minutes and the AM or PM right beside a large digit. Null if there's anything else. */
-function smallPrint(picture: GreyPicture, digit: Piece): Pick<RaisedClock, 'minutes' | 'half'> | null {
+function smallPrint(picture: GreyPicture, digit: Piece, pale: boolean): Pick<RaisedClock, 'minutes' | 'half'> | null {
   const large = heightOf(digit);
   const middle = (digit.top + digit.bottom) / 2;
   // Small print is paler than large print once a photo is blurred
@@ -159,6 +165,10 @@ function smallPrint(picture: GreyPicture, digit: Piece): Pick<RaisedClock, 'minu
   // A blurred dash runs into the AM before it, and starts higher
   if (half.right > minutes.right + large * 0.35) half.right = Math.min(picture.width - 1, Math.round(minutes.right + large * 0.2));
   if (heightOf(half) > heightOf(minutes) * 1.2) half.top = half.bottom - heightOf(minutes) + 1;
+  // On Ottawa's signs both start at the same place. Without its pale first half, 30 would be read as 00
+  const wideOf = ({ left, right }: Piece) => right - left + 1;
+  if (pale || wideOf(minutes) < wideOf(half) * 0.58) minutes.left = Math.min(minutes.left, half.left);
+  if (pale) half.left = minutes.left;
   // Two characters each, even when a blurred photo makes one shape of them, and both about half as tall as the digit
   const isSmallPrint = (piece: Piece) => {
     const [wide, tall] = [piece.right - piece.left + 1, heightOf(piece)];
@@ -167,36 +177,118 @@ function smallPrint(picture: GreyPicture, digit: Piece): Pick<RaisedClock, 'minu
   return isSmallPrint(minutes) && isSmallPrint(half) && minutes.left < half.right && half.left < minutes.right ? { minutes, half } : null;
 }
 
-/** The clock times with small raised minutes. `ring` is the radius of the sign's ring, or what it would be, in pixels. */
-function raisedClocks(picture: GreyPicture, ring: number): RaisedClock[] {
-  const calm = calmed(picture);
-  const large = shapes(calm, { left: 0, right: picture.width, top: 0, bottom: picture.height }, 140).filter(piece => (
-    heightOf(piece) >= ring * 0.28 && heightOf(piece) <= ring * 0.8 && piece.right - piece.left < heightOf(piece) * 1.1
-  ));
-  return large.flatMap(digit => {
-    const small = smallPrint(calm, digit);
-    if (!small) return [];
-    // The 1 of 10, 11 and 12
-    const tall = heightOf(digit);
-    const before = large.filter(piece => (
-      piece !== digit && Math.abs(piece.top - digit.top) < tall * 0.2 && Math.abs(piece.bottom - digit.bottom) < tall * 0.2
-      && piece.right < digit.left + tall * 0.1 && piece.right > digit.left - tall * 0.4
-      // Not the edge of the sign
-      && piece.right - piece.left > tall * 0.1
-    ));
-    return [{ hour: around([...before.slice(-1), digit]), ...small }];
-  });
+/** An arrow is as tall as a digit and has the days beside it, but it's solid: from its point to its end, each column is one piece around the middle. */
+function isArrow({ width, grey }: GreyPicture, { left, right, top, bottom }: Piece, cut: number): boolean {
+  const tall = bottom - top + 1;
+  const wide = right - left + 1;
+  // A 1 is solid too
+  if (wide < tall * 0.5) return false;
+  let solid = 0;
+  for (let x = left; x <= right; x++) {
+    let [first, last, count] = [-1, -1, 0];
+    for (let y = top; y <= bottom; y++) {
+      if (grey[y * width + x] >= cut) continue;
+      if (first < 0) first = y;
+      last = y;
+      count++;
+    }
+    if (count > 0 && count > (last - first + 1) * 0.9 && Math.abs((first + last) / 2 - (top + bottom) / 2) < tall * 0.12) solid++;
+  }
+  return solid > wide * 0.75;
 }
 
-/** The same, row by row. "From" and "to" make two; with any other number, some weren't found. */
-export function raisedRows(picture: GreyPicture, ring: number): RaisedClock[][] {
+/** The same by their place, for a pale photo on which each letter falls to pieces: two lines on top of each other, about as wide as the digit is tall. */
+function palePrint({ width, height, grey }: GreyPicture, digit: Piece): Pick<RaisedClock, 'minutes' | 'half'> | null {
+  const large = heightOf(digit);
+  const [left, right] = [digit.right + 1 + Math.round(large * 0.03), Math.min(width - 1, Math.round(digit.right + large * 1.5))];
+  const inkAt = (x: number, y: number) => Math.max(0, 246 - grey[y * width + x]);
+  /** From its first to its last ink, within a band this far down the digit */
+  const lineIn = (from: number, to: number): Piece | null => {
+    const [top, bottom] = [Math.max(0, Math.round(digit.top + large * from)), Math.min(height - 1, Math.round(digit.top + large * to))];
+    const columns = Array.from({ length: Math.max(0, right - left + 1) }, (_, i) => {
+      let sum = 0;
+      for (let y = top; y <= bottom; y++) sum += inkAt(left + i, y);
+      return sum / (bottom - top + 1);
+    });
+    const most = [...columns].sort((a, b) => b - a)[Math.floor(columns.length * 0.15)] ?? 0;
+    if (most < 5) return null;
+    const isInk = (i: number) => columns[i] > most * 0.25;
+    // The digit's own blurred edge comes first
+    let start = 0;
+    while (start < large * 0.2 && columns[start + 1] < columns[start]) start++;
+    const first = columns.findIndex((_, i) => i >= start && isInk(i));
+    let last = first;
+    for (let i = first; i < columns.length && i - last <= large * 0.2; i++) if (isInk(i)) last = i;
+    return { left: left + first, right: left + last, top, bottom };
+  };
+  const [minutes, half] = [lineIn(-0.06, 0.46), lineIn(0.58, 1.06)];
+  if (!minutes || !half || Math.abs(minutes.left - half.left) > large * 0.3) return null;
+  // Both are as wide on every sign. A scratch or the dash can make one of them longer, and half a 3 gone would leave a 0 behind
+  const from = Math.min(minutes.left, half.left);
+  const [short, long] = [Math.min(minutes.right, half.right), Math.max(minutes.right, half.right)];
+  const to = long - short > large * 0.2 ? Math.round(short + large * 0.06) : long;
+  const wide = (to - from + 1) / large;
+  if (wide < 0.7 || wide > 1.35 || from - digit.right > large * 0.4) return null;
+  const fitted = [minutes, half].map(({ top, bottom }): Piece => {
+    const rows = Array.from({ length: bottom - top + 1 }, (_, i) => {
+      let sum = 0;
+      for (let x = from; x <= to; x++) sum += inkAt(x, top + i);
+      return sum;
+    });
+    const fullest = Math.max(...rows);
+    const inked = rows.flatMap((ink, i) => (ink > fullest * 0.3 ? [i] : []));
+    return { left: from, right: to, top: top + inked[0], bottom: top + inked[inked.length - 1] };
+  });
+  return fitted.every(line => heightOf(line) > large * 0.25 && heightOf(line) < large * 0.55) ? { minutes: fitted[0], half: fitted[1] } : null;
+}
+
+/** How dark a large digit is, at least. Behind a windshield or in fog, black is no more than grey. */
+const DARK = 140;
+const PALE = [DARK, 175, 210];
+
+/** The clock times with small raised minutes. `ring` is the radius of the sign's ring, or what it would be, in pixels. */
+function raisedClocks(picture: GreyPicture, ring: number, pale: boolean): RaisedClock[] {
+  const calm = calmed(picture);
+  const found: RaisedClock[] = [];
+  for (const cut of pale ? PALE : [DARK]) {
+    const large = shapes(calm, { left: 0, right: picture.width, top: 0, bottom: picture.height }, cut).filter(piece => (
+      heightOf(piece) >= ring * 0.28 && heightOf(piece) <= ring * 0.8 && piece.right - piece.left < heightOf(piece) * 1.1
+    ));
+    for (const digit of large) {
+      // Found already, where it's darker
+      if (found.some(({ hour }) => cut > DARK && hour.left <= digit.right && digit.left <= hour.right && hour.top <= digit.bottom && digit.top <= hour.bottom)) continue;
+      const small = isArrow(calm, digit, cut) ? null : smallPrint(calm, digit, pale) ?? (pale ? palePrint(calm, digit) : null);
+      if (!small) continue;
+      // The 1 of 10, 11 and 12
+      const tall = heightOf(digit);
+      const before = large.filter(piece => (
+        piece !== digit && Math.abs(piece.top - digit.top) < tall * 0.2 && Math.abs(piece.bottom - digit.bottom) < tall * 0.2
+        && piece.right < digit.left + tall * 0.1 && piece.right > digit.left - tall * 0.4
+        // Not the edge of the sign
+        && piece.right - piece.left > tall * 0.1
+      ));
+      found.push({ hour: around([...before.slice(-1), digit]), ...small, pale });
+    }
+  }
+  return found;
+}
+
+/**
+ * The same, row by row. "From" and "to" make two; with any other number, some weren't found.
+ * `pale` looks for print that is hardly there as well. It finds words and dirt too, so that only counts once it's read.
+ */
+export function raisedRows(picture: GreyPicture, ring: number, pale = false): RaisedClock[][] {
   const rows: RaisedClock[][] = [];
-  for (const clock of raisedClocks(picture, ring).sort((a, b) => a.hour.top - b.hour.top)) {
+  for (const clock of raisedClocks(picture, ring, pale).sort((a, b) => a.hour.top - b.hour.top)) {
     const row = rows.find(([first]) => Math.abs(first.hour.top - clock.hour.top) < heightOf(first.hour) * 0.4);
     if (row) row.push(clock);
     else rows.push([clock]);
   }
-  return rows.map(row => row.sort((a, b) => a.hour.left - b.hour.left));
+  return rows.map(row => {
+    // Both hours are as tall. The dash between them can look like a small pale one
+    const least = pale ? Math.max(...row.map(({ hour }) => heightOf(hour))) * 0.7 : 0;
+    return row.filter(({ hour }) => heightOf(hour) > least).sort((a, b) => a.hour.left - b.hour.left);
+  });
 }
 
 /** From the top of a line of text to the bottom, in pixels */
@@ -298,20 +390,21 @@ function inkIn(dark: Float32Array, left: number, right: number, top: number, bot
 const MINUTES = ['00', '15', '30', '45'];
 
 /** The small digits, from what the reader made of them and from their shape. Null when that leaves a choice. */
-function minutesFrom(read: string, picture: GreyPicture, piece: Piece): string | null {
+function minutesFrom(read: string, picture: GreyPicture, { minutes: piece, pale }: RaisedClock): string | null {
   // A 0 is closed on both sides, the 3 of "30" is open to the left
   const first = character(picture, piece, 0, 0.46);
   const closed = inkIn(first, 0, 4, 4, 10) / (inkIn(first, 6, 10, 4, 10) + 1);
-  if (read === '00') return closed > 0.72 ? read : null;
-  if (read === '30') return closed < 0.64 ? read : null;
-  // Readers often drop one of the two. Of all minutes on signs, only "00" and "30" have a 0 or a 3
-  if (closed < 0.56) return read === '0' || read === '3' ? '30' : MINUTES.includes(read) ? read : null;
-  if (closed > 0.8 && read === '0') return '00';
   // "00" is one character twice, which no other minutes are
   let alike = 0;
   for (let next = 0.44; next < 0.63; next += 0.02) {
     alike = Math.max(alike, likeness(character(picture, piece, 0, 1 - next), character(picture, piece, next, 1)));
   }
+  if (read === '00') return closed > 0.72 || (closed > 0.6 && alike > 0.7) ? read : null;
+  if (read === '30') return closed < 0.64 ? read : null;
+  // Readers often drop one of the two. Of all minutes on signs, only "00" and "30" have a 0 or a 3.
+  // Where the print is hardly there, a 0 can look as open as a 3
+  if (closed < 0.56) return read === '0' || read === '3' ? (pale ? null : '30') : MINUTES.includes(read) ? read : null;
+  if (closed > 0.8 && read === '0') return '00';
   if (closed > 0.8 && alike > 0.75) return /[135]/.test(read) ? null : '00';
   return MINUTES.includes(read) ? read : null;
 }
@@ -335,7 +428,7 @@ export function hoursFrom(read: string, picture: GreyPicture, clocks: RaisedCloc
   if (times.length !== 2 || clocks.length !== 2) return null;
   const said = clocks.map((clock, i) => {
     const [, hour, digits, letter] = times[i];
-    const [minutes, half] = [minutesFrom(digits, picture, clock.minutes), halfFrom(letter, picture, clock.half)];
+    const [minutes, half] = [minutesFrom(digits, picture, clock), halfFrom(letter, picture, clock.half)];
     return minutes && half && +hour >= 1 && +hour <= 12 ? `${hour}:${minutes} ${half}M` : null;
   });
   return said.includes(null) ? null : said.join(' - ');

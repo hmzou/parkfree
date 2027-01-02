@@ -166,6 +166,8 @@ function finish({ symbol, reserved, lines, unsure = [] }: Draft, picked: SignAct
   if (isEmpty(plate) && (action === 'parking' || (symbol?.pixels ?? READABLE) < READABLE)) doubts.add('words');
   // "7H" where nobody may park is no time limit, but what's left of "7H-9H"
   if (action && action !== 'parking' && plate.limit !== null && plate.except.length === 0) doubts.add('hours');
+  // A time limit that names its days names its hours too: "2 H / MON-FRI" has lost them
+  if (action === 'parking' && plate.limit !== null && plate.times.length > 0 && plate.times.every(({ hours }) => hours.length === 0)) doubts.add('hours');
   return {
     ...plate,
     action,
