@@ -3,7 +3,7 @@ import { blurredHours, CLEAR_VIEW, flatten, GreyPicture, printRows, wordsOver, w
 import { normaliseSign, parsePlate, ParsedPlate } from './parse';
 import { greenPlate } from './payment';
 import { completePlates, inFront, parsePost, SignLine, startsLoadingZone } from './post';
-import { hoursFrom, onOneLine, RaisedClock, raisedRows } from './raised';
+import { calmed, hoursFrom, onOneLine, RaisedClock, raisedRows } from './raised';
 import { Plane, pointOn, turnedBy } from './ring';
 import { Area, boxFrom, boxOn, lineFrom, lineOn, moved, Part, partOf, PhotoLine, placeOn, planeFrom, sheetOfWords, slopeOn } from './sheet';
 import { Box, CLOSE_UP_SIZE, findSymbols, isSame, Known, PICTURE_SIZE, SignPicture, SignSymbol } from './symbol';
@@ -447,8 +447,9 @@ async function readPrint(eyes: Eyes, sheet: Plane, area: Area, symbol: SignSymbo
     return { text, half: !hasRing && clocks.length < 2, x: strip.left + left / radius, y: strip.top + top / radius, width: (right - left) / radius, height: (bottom - top) / radius };
   };
   const raised: RaisedRow[] = [];
-  for (const clocks of raisedRows(print, radius)) raised.push(await readRow(clocks));
-  for (const clocks of raisedRows(print, radius, true).filter(({ length }) => length === 2)) {
+  const calm = calmed(print);
+  for (const clocks of raisedRows(calm, radius)) raised.push(await readRow(clocks));
+  for (const clocks of raisedRows(calm, radius, true).filter(({ length }) => length === 2)) {
     const row = await readRow(clocks);
     const at = raised.findIndex(other => Math.abs(middle(other).y - middle(row).y) < other.height / 2);
     if (row.text !== null && at >= 0 && raised[at].text === null) raised[at] = row;

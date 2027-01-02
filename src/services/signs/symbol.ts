@@ -351,9 +351,10 @@ export function findSymbols(picture: SignPicture, known?: Known): SignSymbol[] {
     search(faint, [RED, GREEN], true);
     return faint;
   };
-  searchIn(lightOf(picture));
+  const { around, near } = lightOf(picture);
+  searchIn(around);
   // Next to itself, the middle of a stop sign isn't red: that makes a ring of it
-  if (known || !found.some(({ action }) => action)) searchIn(lightOf(picture, 0), true);
+  if (known || !found.some(({ action }) => action)) searchIn(near, true);
   if (known) {
     const red = searchIn(lightIn(picture, known.x, known.y, known.radius * INNER));
     for (const blob of blobsOf(red, width, height, RED, known.radius)) {

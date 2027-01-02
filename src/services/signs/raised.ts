@@ -1,4 +1,5 @@
 import type { GreyPicture } from './ink';
+import { groupsOf } from './touch';
 
 /**
  * Ottawa prints 3:30 PM as a large 3 with a small 30 and PM on top of each other
@@ -26,14 +27,17 @@ const around = (pieces: Piece[]): Piece => ({
 });
 
 /** Specks of a dark photo hold no letters together */
-function calmed({ width, height, grey }: GreyPicture): GreyPicture {
+export function calmed({ width, height, grey }: GreyPicture): GreyPicture {
   const calm = grey.slice();
+  // Three pixels beside each other, then three such rows
+  const threes = new Uint16Array(grey.length);
+  for (let y = 0; y < height; y++) {
+    const end = (y + 1) * width - 1;
+    for (let i = y * width + 1; i < end; i++) threes[i] = grey[i - 1] + grey[i] + grey[i + 1];
+  }
   for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      const i = y * width + x;
-      calm[i] = (grey[i - width - 1] + grey[i - width] + grey[i - width + 1] + grey[i - 1] + grey[i] + grey[i + 1]
-        + grey[i + width - 1] + grey[i + width] + grey[i + width + 1]) / 9;
-    }
+    const end = (y + 1) * width - 1;
+    for (let i = y * width + 1; i < end; i++) calm[i] = (threes[i - width] + threes[i] + threes[i + width]) / 9;
   }
   return { width, height, grey: calm };
 }
@@ -42,38 +46,35 @@ function calmed({ width, height, grey }: GreyPicture): GreyPicture {
 export function shapes({ width, height, grey }: GreyPicture, within: Piece, cut: number): Piece[] {
   const [left, top] = [Math.max(0, Math.round(within.left)), Math.max(0, Math.round(within.top))];
   const [right, bottom] = [Math.min(width - 1, Math.round(within.right)), Math.min(height - 1, Math.round(within.bottom))];
-  const across = right - left + 1;
-  if (across <= 0 || bottom < top) return [];
-  const seen = new Uint8Array(across * (bottom - top + 1));
-  const found: Piece[] = [];
-  const stack: number[] = [];
-  const visit = (x: number, y: number) => {
-    const at = (y - top) * across + x - left;
-    if (seen[at] || grey[y * width + x] >= cut) return false;
-    seen[at] = 1;
-    stack.push(at);
-    return true;
-  };
-  for (let firstY = top; firstY <= bottom; firstY++) {
-    for (let firstX = left; firstX <= right; firstX++) {
-      if (!visit(firstX, firstY)) continue;
-      const piece: Piece = { left: firstX, right: firstX, top: firstY, bottom: firstY };
-      while (stack.length > 0) {
-        const at = stack.pop()!;
-        const x = left + (at % across);
-        const y = top + Math.floor(at / across);
-        if (x < piece.left) piece.left = x;
-        if (x > piece.right) piece.right = x;
-        if (y < piece.top) piece.top = y;
-        if (y > piece.bottom) piece.bottom = y;
-        for (let ny = Math.max(top, y - 1); ny <= Math.min(bottom, y + 1); ny++) {
-          for (let nx = Math.max(left, x - 1); nx <= Math.min(right, x + 1); nx++) visit(nx, ny);
-        }
+  if (right < left || bottom < top) return [];
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const firstOn = new Int32Array(bottom - top + 2);
+  for (let y = top; y <= bottom; y++) {
+    const row = y * width;
+    const end = row + right;
+    for (let i = row + left; i <= end; i++) {
+      if (grey[i] >= cut) continue;
+      starts.push(i - row);
+      while (i < end && grey[i + 1] < cut) i++;
+      ends.push(i - row);
+    }
+    firstOn[y - top + 1] = starts.length;
+  }
+  const group = groupsOf(starts, ends, firstOn, 1);
+  const pieces = new Map<number, Piece>();
+  for (let y = top; y <= bottom; y++) {
+    for (let run = firstOn[y - top]; run < firstOn[y - top + 1]; run++) {
+      const piece = pieces.get(group[run]);
+      if (!piece) pieces.set(run, { left: starts[run], right: ends[run], top: y, bottom: y });
+      else {
+        if (starts[run] < piece.left) piece.left = starts[run];
+        if (ends[run] > piece.right) piece.right = ends[run];
+        piece.bottom = y;
       }
-      found.push(piece);
     }
   }
-  return found.sort((a, b) => a.left - b.left);
+  return [...pieces.values()].sort((a, b) => a.left - b.left);
 }
 
 /** Without the thin line between the minutes and the AM or PM, which a blurred photo joins to either. */
@@ -246,12 +247,11 @@ function palePrint({ width, height, grey }: GreyPicture, digit: Piece): Pick<Rai
 const DARK = 140;
 const PALE = [DARK, 175, 210];
 
-/** The clock times with small raised minutes. `ring` is the radius of the sign's ring, or what it would be, in pixels. */
-function raisedClocks(picture: GreyPicture, ring: number, pale: boolean): RaisedClock[] {
-  const calm = calmed(picture);
+/** The clock times with small raised minutes, on a calm picture. `ring` is the radius of the sign's ring, or what it would be, in pixels. */
+function raisedClocks(calm: GreyPicture, ring: number, pale: boolean): RaisedClock[] {
   const found: RaisedClock[] = [];
   for (const cut of pale ? PALE : [DARK]) {
-    const large = shapes(calm, { left: 0, right: picture.width, top: 0, bottom: picture.height }, cut).filter(piece => (
+    const large = shapes(calm, { left: 0, right: calm.width, top: 0, bottom: calm.height }, cut).filter(piece => (
       heightOf(piece) >= ring * 0.28 && heightOf(piece) <= ring * 0.8 && piece.right - piece.left < heightOf(piece) * 1.1
     ));
     for (const digit of large) {
@@ -284,9 +284,9 @@ function raisedClocks(picture: GreyPicture, ring: number, pale: boolean): Raised
  * The same, row by row. "From" and "to" make two; with any other number, some weren't found.
  * `pale` looks for print that is hardly there as well. It finds words and dirt too, so that only counts once it's read.
  */
-export function raisedRows(picture: GreyPicture, ring: number, pale = false): RaisedClock[][] {
+export function raisedRows(calm: GreyPicture, ring: number, pale = false): RaisedClock[][] {
   const rows: RaisedClock[][] = [];
-  for (const clock of raisedClocks(picture, ring, pale).sort((a, b) => a.hour.top - b.hour.top)) {
+  for (const clock of raisedClocks(calm, ring, pale).sort((a, b) => a.hour.top - b.hour.top)) {
     const row = rows.find(([first]) => Math.abs(first.hour.top - clock.hour.top) < heightOf(first.hour) * 0.4);
     if (row) row.push(clock);
     else rows.push([clock]);

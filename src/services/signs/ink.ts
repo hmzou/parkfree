@@ -11,52 +11,87 @@ export interface Print extends GreyPicture {
   plate: Float32Array;
 }
 
-/** The brightest (or darkest) value within `reach` pixels to either side, along one line of a picture. */
-function extreme(from: Float32Array, to: Float32Array, start: number, step: number, length: number, reach: number, sign: 1 | -1) {
-  // The places that can still be the best one of a window, best first
-  const queue = new Int32Array(length);
-  let first = 0;
-  let last = 0;
-  for (let at = 0; at < length + reach; at++) {
-    if (at < length) {
-      const value = from[start + at * step] * sign;
-      while (last > first && from[start + queue[last - 1] * step] * sign <= value) last--;
-      queue[last++] = at;
-    }
-    const middle = at - reach;
-    if (middle < 0) continue;
-    while (queue[first] < middle - reach) first++;
-    to[start + middle * step] = from[start + queue[first] * step];
-  }
-}
-
-function spread(picture: Float32Array, width: number, height: number, reach: number, sign: 1 | -1): Float32Array {
-  const rows = new Float32Array(picture.length);
+/**
+ * The brightest value within `reach` pixels to either side of each one, along the rows. The picture it returns has
+ * them as columns, so that a second time does the same up and down. In blocks as wide as that window (van Herk's
+ * way), for each window is the end of one block and the start of the next.
+ */
+function brightestAcross(picture: Float32Array, width: number, height: number, reach: number): Float32Array {
   const out = new Float32Array(picture.length);
-  for (let y = 0; y < height; y++) extreme(picture, rows, y * width, 1, width, reach, sign);
-  for (let x = 0; x < width; x++) extreme(rows, out, x, width, height, reach, sign);
+  const window = 2 * reach + 1;
+  const row = new Float32Array(width + 2 * reach).fill(-Infinity);
+  // The brightest from each place to the end of its block
+  const ends = new Float32Array(row.length);
+  for (let y = 0; y < height; y++) {
+    row.set(picture.subarray(y * width, (y + 1) * width), reach);
+    for (let start = 0; start < row.length; start += window) {
+      let most = -Infinity;
+      for (let i = Math.min(row.length, start + window) - 1; i >= start; i--) {
+        const value = row[i];
+        if (value > most) most = value;
+        ends[i] = most;
+      }
+    }
+    let to = y;
+    for (let first = 0; first < width; first += window) {
+      let most = -Infinity;
+      const end = Math.min(width, first + window);
+      // The window that starts at `i` ends at `last`, in the next block for all but the first one
+      for (let i = first, last = first + window - 1; i < end; i++, last++) {
+        if (i > first) {
+          const value = row[last];
+          if (value > most) most = value;
+        }
+        const value = ends[i];
+        out[to] = value > most ? value : most;
+        to += height;
+      }
+    }
+  }
   return out;
 }
+
+const brightest = (picture: Float32Array, width: number, height: number, reach: number) => (
+  brightestAcross(brightestAcross(picture, width, height, reach), height, width, reach)
+);
 
 /** How light each pixel is, on a picture made this wide */
 function lightness({ width, height, rgb }: SignPicture, wide: number): { light: Float32Array; tall: number } {
   const tall = Math.max(1, Math.round((height * wide) / width));
-  const at = (x: number, y: number) => {
-    const i = (y * width + x) * 3;
-    return rgb[i] * 0.3 + rgb[i + 1] * 0.59 + rgb[i + 2] * 0.11;
+  // Between which two columns each new one is, and how close to the second
+  const lefts = new Int32Array(wide);
+  const besides = new Int32Array(wide);
+  const rights = new Float64Array(wide);
+  for (let x = 0; x < wide; x++) {
+    const px = Math.min(width - 1, Math.max(0, ((x + 0.5) * width) / wide - 0.5));
+    const left = Math.floor(px);
+    lefts[x] = left * 3;
+    besides[x] = Math.min(width - 1, left + 1) * 3;
+    rights[x] = px - left;
+  }
+  const lineOf = (y: number) => {
+    const line = new Float64Array(wide);
+    const start = y * width * 3;
+    for (let x = 0; x < wide; x++) {
+      const i = start + lefts[x];
+      const j = start + besides[x];
+      const right = rights[x];
+      line[x] = (rgb[i] * 0.3 + rgb[i + 1] * 0.59 + rgb[i + 2] * 0.11) * (1 - right) + (rgb[j] * 0.3 + rgb[j + 1] * 0.59 + rgb[j + 2] * 0.11) * right;
+    }
+    return line;
   };
   const light = new Float32Array(wide * tall);
-  for (let y = 0; y < tall; y++) {
+  // A picture made larger has several rows between the same two
+  let [upper, above] = [-1, new Float64Array(0)];
+  let [lower, below] = [-1, above];
+  for (let y = 0, at = 0; y < tall; y++) {
     const py = Math.min(height - 1, Math.max(0, ((y + 0.5) * height) / tall - 0.5));
-    const [top, low] = [Math.floor(py), py - Math.floor(py)];
+    const top = Math.floor(py);
     const under = Math.min(height - 1, top + 1);
-    for (let x = 0; x < wide; x++) {
-      const px = Math.min(width - 1, Math.max(0, ((x + 0.5) * width) / wide - 0.5));
-      const [left, right] = [Math.floor(px), px - Math.floor(px)];
-      const beside = Math.min(width - 1, left + 1);
-      light[y * wide + x] = (at(left, top) * (1 - right) + at(beside, top) * right) * (1 - low)
-        + (at(left, under) * (1 - right) + at(beside, under) * right) * low;
-    }
+    const low = py - top;
+    if (top !== upper) [upper, above] = [top, top === lower ? below : lineOf(top)];
+    if (under !== lower) [lower, below] = [under, lineOf(under)];
+    for (let x = 0; x < wide; x++) light[at++] = above[x] * (1 - low) + below[x] * low;
   }
   return { light, tall };
 }
@@ -73,23 +108,31 @@ export function flatten(picture: SignPicture, width: number, stroke: number, vei
   const { light, tall: height } = lightness(picture, width);
   // Specks of a dark photo are no white
   const calm = light.slice();
-  for (let y = 1; y < height - 1; y++) {
-    for (let x = 1; x < width - 1; x++) {
-      const i = y * width + x;
-      calm[i] = (light[i - width - 1] + light[i - width] + light[i - width + 1] + light[i - 1] + light[i] + light[i + 1]
-        + light[i + width - 1] + light[i + width] + light[i + width + 1]) / 9;
-    }
+  // Three pixels beside each other, then three such rows
+  const threes = new Float64Array(light.length);
+  for (let y = 0; y < height; y++) {
+    const end = (y + 1) * width - 1;
+    for (let i = y * width + 1; i < end; i++) threes[i] = light[i - 1] + light[i] + light[i + 1];
   }
-  // Growing the bright parts swallows the print; shrinking them again keeps a bright sky off the plate
+  for (let y = 1; y < height - 1; y++) {
+    const end = (y + 1) * width - 1;
+    for (let i = y * width + 1; i < end; i++) calm[i] = (threes[i - width] + threes[i] + threes[i + width]) / 9;
+  }
+  // Growing the bright parts swallows the print; shrinking them again keeps a bright sky off the plate.
+  // That's the same as growing the dark ones
   const reach = Math.max(1, Math.round(stroke / 2));
-  const plate = spread(spread(calm, width, height, reach, 1), width, height, reach, -1);
-  const grey = new Uint8Array(light.length);
+  const grown = brightest(calm, width, height, reach);
+  for (let i = 0; i < grown.length; i++) grown[i] = -grown[i];
+  const plate = brightest(grown, width, height, reach);
+  const grey = new Uint8ClampedArray(light.length);
   const lift = (1 - CLEAR_VIEW) / (1 - Math.min(0.7, Math.max(CLEAR_VIEW, veil)));
   for (let i = 0; i < grey.length; i++) {
-    const ink = 1 - light[i] / Math.max(1, plate[i]);
-    grey[i] = Math.max(0, Math.min(255, Math.round((1 - ink * lift) * 268)));
+    const white = -plate[i];
+    plate[i] = white;
+    const ink = 1 - light[i] / (white > 1 ? white : 1);
+    grey[i] = Math.round((1 - ink * lift) * 268);
   }
-  return { width, height, grey, plate };
+  return { width, height, grey: new Uint8Array(grey.buffer), plate };
 }
 
 /** The first and the last row of something on a picture, in pixels */
@@ -146,10 +189,20 @@ function wordsFrom({ width, height, grey }: GreyPicture, center: number, unit: n
  * halfway. Arrows stand at the sides too, but with nothing or a round bolt in between.
  */
 export function blurredHours({ width, height, grey }: GreyPicture, center: number, unit: number): [top: number, bottom: number][] {
+  // Everything above and to the left of each place, which gives the sum of any square in four steps
+  const sums = new Float64Array((width + 1) * (height + 1));
+  for (let y = 0, i = 0; y < height; y++) {
+    let row = 0;
+    for (let to = (y + 1) * (width + 1) + 1, end = to + width; to < end; to++) {
+      row += grey[i++];
+      sums[to] = sums[to - width - 1] + row;
+    }
+  }
   const inkAt = (x: number, y: number) => {
-    let sum = 0;
-    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) sum += grey[(y + j) * width + x + i];
-    return Math.max(0, 232 - sum / 25);
+    const top = (y - 2) * (width + 1) + x - 2;
+    const low = top + 5 * (width + 1);
+    const ink = 232 - (sums[low + 5] - sums[low] - sums[top + 5] + sums[top]) / 25;
+    return ink > 0 ? ink : 0;
   };
   const columns = (from: number, to: number) => {
     const [left, right] = [Math.max(2, Math.round(center + unit * from)), Math.min(width - 3, Math.round(center + unit * to))];
